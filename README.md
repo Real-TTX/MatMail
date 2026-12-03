@@ -175,7 +175,7 @@ one go.
 
 ### Message files
 
-![A message from an Outlook file, opened for reading](docs/images/mail-file.png)
+![A message from an .eml file, opened for reading](docs/images/mail-file.png)
 
 An `.eml` or an Outlook `.msg` – dropped anywhere on the web client, or chosen with the button over
 the list – opens in the reader with its pictures and attachments, marked as a file: it is in no

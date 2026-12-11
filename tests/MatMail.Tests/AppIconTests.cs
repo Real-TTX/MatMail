@@ -4,7 +4,7 @@ using System.Xml.Linq;
 
 namespace MatMail.Tests;
 
-/// <summary>The app icon (the M envelope, <c>scripts/build-app-icons.mjs</c>): the pictures have the sizes that the manifest and the head of the page promise, the masters are made so that the script can work with them, every icon that a page names exists.</summary>
+/// <summary>The app icon (the icon system of Matthix.Apps, sources in <c>branding/icon.svg</c> and <c>branding/icon-bleed.svg</c>): the pictures have the sizes that the manifest and the head of the page promise, the masters are the tile of the system, every icon that a page names exists.</summary>
 public class AppIconTests
 {
     private static readonly string Root = FindRoot();
@@ -62,14 +62,13 @@ public class AppIconTests
     [InlineData("logo.svg")]
     [InlineData("mark.svg")]
     [InlineData("favicon.svg")]
-    public void A_master_is_well_formed_and_marks_its_background_and_its_picture(string file)
+    public void A_master_is_well_formed_and_is_the_tile_of_the_icon_system(string file)
     {
         XDocument svg = XDocument.Load(Path.Combine(Web, "icons", file));
         XNamespace ns = "http://www.w3.org/2000/svg";
 
-        Assert.Equal("0 0 64 64", svg.Root!.Attribute("viewBox")?.Value);
-        Assert.Contains(svg.Descendants(ns + "rect"), r => r.Attribute("class")?.Value == "bg" && r.Attribute("rx")?.Value == "14");   // the script makes the full-bleed pictures from them
-        Assert.Single(svg.Descendants(ns + "g"), g => g.Attribute("id")?.Value == "art");                                            // ... and the picture inside the safe zone
+        Assert.Equal("0 0 256 256", svg.Root!.Attribute("viewBox")?.Value);                                                              // the 256 grid of the icon system (Matthix.Apps docs/ICONS.md)
+        Assert.Contains(svg.Descendants(ns + "rect"), r => r.Attribute("width")?.Value == "224" && r.Attribute("rx")?.Value == "52");   // the tile: 224 with a margin of 16, radius 52
     }
 
     [Fact]

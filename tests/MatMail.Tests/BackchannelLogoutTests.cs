@@ -113,7 +113,7 @@ public sealed class BackchannelLogoutTests(IdentityPlatformFactory site) : IClas
     }
 
     private static MatIdentityPerson Person(string subject, string email, string? sessionId)
-        => new(subject, email, subject, null, null, subject + ".id.token", new ClaimsPrincipal()) { SessionId = sessionId };
+        => new(subject, email, subject, null, null, subject + ".id.token", new ClaimsPrincipal()) { SessionId = sessionId, EmailVerified = true };
 
     /// <summary>A logout token as MatIdentity writes it (OpenID Connect Back-Channel Logout 1.0).</summary>
     private static string Token(string? subject, string? sessionId, SigningCredentials? credentials = null)

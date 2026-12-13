@@ -183,7 +183,7 @@ public sealed class PendingLinkTests(IdentityPlatformFactory site) : IClassFixtu
     }
 
     private static MatIdentityPerson Person(string subject, string email, string? role)
-        => new(subject, email, subject, null, role, subject + ".id.token", new ClaimsPrincipal()) { SessionId = subject + ".sid" };
+        => new(subject, email, subject, null, role, subject + ".id.token", new ClaimsPrincipal()) { SessionId = subject + ".sid", EmailVerified = true };
 
     private async Task<User> AddUserAsync(string login, string email)
     {

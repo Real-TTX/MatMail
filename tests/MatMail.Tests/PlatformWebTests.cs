@@ -50,7 +50,7 @@ public sealed class PlatformApiTests(PlatformFactory site) : IClassFixture<Platf
 
         using JsonDocument doc = JsonDocument.Parse(json);
         JsonElement root = doc.RootElement;
-        Assert.Equal(1, root.GetProperty("contract").GetInt32());
+        Assert.Equal(2, root.GetProperty("contract").GetInt32());
         JsonElement app = root.GetProperty("app");
         Assert.Equal("matmail", app.GetProperty("id").GetString());
         Assert.Equal("MatMail", app.GetProperty("name").GetString());

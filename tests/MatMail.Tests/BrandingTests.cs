@@ -141,7 +141,7 @@ public class BrandingStorageTests : IAsyncLifetime
         Assert.Equal("The logo is larger than 512 KB.", await _branding.SaveAsync(_seed.Tenant.Id, new BrandingInput { NewLogo = Png.Concat(new byte[BrandingService.MaxLogoBytes]).ToArray() }));
         Assert.Equal("The tenant does not exist.", await _branding.SaveAsync(long.MaxValue, new BrandingInput()));
 
-        Assert.Equal(Brand.None with { Slug = null }, await _branding.GetAsync(_seed.Tenant.Id));
+        Assert.Equal(Brand.None with { TenantId = _seed.Tenant.Id, TenantName = _seed.Tenant.Name }, await _branding.GetAsync(_seed.Tenant.Id));
     }
 
     [DbFact]

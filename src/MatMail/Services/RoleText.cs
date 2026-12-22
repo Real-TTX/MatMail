@@ -18,6 +18,14 @@ public static class RoleText
         _ => role.Name,
     };
 
+    /// <summary>All roles of a person in one line. "Mail only" is said only when it is true: beside another role it would contradict it.</summary>
+    public static string Names(IEnumerable<RoleLabel> roles, IStringLocalizer l)
+    {
+        List<RoleLabel> all = roles.ToList();
+        IEnumerable<RoleLabel> said = all.Count == 1 ? all : all.Where(r => r is not { IsBuiltIn: true, Name: TenantService.UserRoleName });
+        return string.Join(", ", said.Select(r => Name(r, l)));
+    }
+
     /// <summary>What somebody becomes here when MatIdentity decides their role; null: it does not, or MatMail does not know the word.</summary>
     public static string? OfPlatform(string? claim, IStringLocalizer l) => claim switch
     {

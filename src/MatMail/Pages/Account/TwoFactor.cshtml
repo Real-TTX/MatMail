@@ -12,13 +12,13 @@
         <p class="mat-muted">@L["Enter the code from your authenticator app."]</p>
     </div>
 
-    <mm-form>
+    <form method="post" class="mat-form" novalidate>
         <mm-field asp-for="Input.Code" label='@L["Code"]' help='@L["Lost your phone? Enter a recovery code."]' autocomplete="one-time-code" autofocus="autofocus"
                   autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="123 456" inputmode="text" />
 
-        <mm-button-row>
+        <mm-button-row class="mat-btn-row--plain">
             <mm-button variant="primary" type="submit" icon="login">@L["Sign in"]</mm-button>
             <mm-button variant="secondary" href="@Model.BackUrl" icon="back">@L["Back"]</mm-button>
         </mm-button-row>
-    </mm-form>
+    </form>
 </div>

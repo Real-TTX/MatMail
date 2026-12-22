@@ -151,7 +151,7 @@ public class ConnectModel(
     {
         if (!Proof.TakeError(ModelState, nameof(Proof), error, l[error]))
         {
-            ModelState.AddModelError(string.Empty, l[error]);
+            this.NotifyNow(l[error].Value, NoticeKind.Danger);
         }
 
         return Page();

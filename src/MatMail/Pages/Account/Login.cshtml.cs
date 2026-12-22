@@ -59,6 +59,9 @@ public class LoginModel(
     /// <summary>What went wrong at MatIdentity (a key): it did not let the person in, it failed, or it cannot be reached.</summary>
     public string? Trouble { get; private set; }
 
+    /// <summary>Why the local sign-in was refused, in the language of the page.</summary>
+    public string? Error { get; private set; }
+
     /// <summary>A person of MatIdentity waits for an account here to be linked by its own sign-in (null: none, or it expired).</summary>
     public MatIdentityPendingLink? PendingLink { get; private set; }
 
@@ -134,12 +137,12 @@ public class LoginModel(
         SignInOutcome result = await signIn.ValidateCredentialsAsync(Input.LoginName, Input.Password, HttpContext.ClientAddress(), companyId: company?.TenantId);
         if (!result.Succeeded)
         {
-            ModelState.AddModelError(string.Empty, result.Status switch
+            Error = l[result.Status switch
             {
-                SignInStatus.LockedOut => l[SignInService.LockedMessage],
-                SignInStatus.Disabled => l[SignInService.NotActiveMessage],
-                _ => l["The e-mail or the password is wrong."],
-            });
+                SignInStatus.LockedOut => SignInService.LockedMessage,
+                SignInStatus.Disabled => SignInService.NotActiveMessage,
+                _ => Texts.TextKey("The e-mail or the password is wrong."),
+            }].Value;
             Input.Password = string.Empty;
             await PrepareAsync();
             return Page();
@@ -158,6 +161,10 @@ public class LoginModel(
         // A pending link of MatIdentity counts for exactly the account that matched; it is gone either way.
         MatIdentityPendingLink? link = await identityUsers.LinkPendingAsync(HttpContext, result.User!, HttpContext.RequestAborted);
         long startedIn = await signIn.SignInAsync(result.User!, Input.Remember, link?.IdToken, link?.SessionId, companyId);
+        if (link is not null)
+        {
+            this.Notify(l["Connected with MatIdentity."].Value);
+        }
 
         // Bound to two-factor authentication without having set it up: straight to the set-up (the rest of the site is closed to them anyway).
         return result.TwoFactor is { SetupRequired: true } ? Redirect(TwoFactorSetupMiddleware.SecurityPath)

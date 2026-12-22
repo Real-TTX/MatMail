@@ -5,6 +5,7 @@
     ViewData["Title"] = L["Sign in"].Value;
     bool found = Model.PendingLink is not null;
     bool passwordFirst = Model.Refusal == ExternalRefusal.Exists;
+    bool passwordNext = !string.IsNullOrEmpty(Model.Input.LoginName);   // the address is there already: found by MatIdentity, or typed before
 }
 
 <div class="mat-auth__card">
@@ -28,16 +29,22 @@
         </mm-alert>
     }
 
+    @if (Model.Error is { } error)
+    {
+        <mm-alert kind="danger" id="login-error">@error</mm-alert>
+    }
+
     @if (Model.ShowLocalForm)
     {
-        <mm-form id="login-form">
+        @* A plain form: one sentence says what is wrong, no summary of a list above it. *@
+        <form method="post" class="mat-form" id="login-form" novalidate>
             <input type="hidden" asp-for="ReturnUrl" />
             <mm-field asp-for="Input.LoginName" label='@L["E-mail"]' help='@(Model.UsernamesInUse ? L["Or your username."].Value : null)'
-                      autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" autofocus="@(found ? null : "autofocus")" />
-            <mm-field asp-for="Input.Password" kind="password" label='@L["Password"]' autocomplete="current-password" reveal="true" autofocus="@(found ? "autofocus" : null)" />
+                      autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" autofocus="@(passwordNext ? null : "autofocus")" />
+            <mm-field asp-for="Input.Password" kind="password" label='@L["Password"]' autocomplete="current-password" reveal="true" autofocus="@(passwordNext ? "autofocus" : null)" />
             <mm-field asp-for="Input.Remember" kind="checkbox" label='@L["Stay signed in"]' />
 
-            <mm-button-row>
+            <mm-button-row class="mat-btn-row--plain">
                 @if (found)
                 {
                     <mm-button variant="primary" type="submit" icon="link">@L["Sign in and connect"]</mm-button>
@@ -48,25 +55,33 @@
                     <mm-button variant="primary" type="submit" icon="login">@L["Sign in"]</mm-button>
                     @if (Model.IdentityEnabled)
                     {
-                        <mm-button variant="secondary" href="@Model.IdentitySignInUrl" icon="key">@L["Sign in with MatIdentity"]</mm-button>
+                        <mm-button variant="secondary" href="@Model.IdentitySignInUrl" icon="shield">@L["Sign in with MatIdentity"]</mm-button>
                     }
                 }
             </mm-button-row>
-        </mm-form>
+        </form>
         <p class="mat-muted mat-small mm-auth-hint">@L["Forgot your password? Ask your administrator."]</p>
     }
     else
     {
         <div class="mm-auth-choice">
-            @if (Model.Refusal == ExternalRefusal.None)
+            @if (passwordFirst)
             {
-                <mm-button variant="primary" href="@Model.IdentitySignInUrl" icon="key">@L["Sign in with MatIdentity"]</mm-button>
+                <mm-button variant="primary" href="@Model.LocalSignInUrl" icon="key">@L["Sign in with a password"]</mm-button>
+                <mm-button variant="secondary" href="@Model.AnotherAccountUrl" icon="user">@L["Use another account"]</mm-button>
             }
             else
             {
-                <mm-button variant="@(passwordFirst ? "secondary" : "primary")" href="@Model.AnotherAccountUrl" icon="user">@L["Use another account"]</mm-button>
+                @if (Model.Refusal == ExternalRefusal.None)
+                {
+                    <mm-button variant="primary" href="@Model.IdentitySignInUrl" icon="shield">@L["Sign in with MatIdentity"]</mm-button>
+                }
+                else
+                {
+                    <mm-button variant="primary" href="@Model.AnotherAccountUrl" icon="user">@L["Use another account"]</mm-button>
+                }
+                <mm-button variant="secondary" href="@Model.LocalSignInUrl" icon="key">@L["Sign in with a password"]</mm-button>
             }
-            <mm-button variant="@(passwordFirst ? "primary" : "secondary")" href="@Model.LocalSignInUrl" icon="key">@L["Sign in with a password"]</mm-button>
         </div>
     }
 </div>

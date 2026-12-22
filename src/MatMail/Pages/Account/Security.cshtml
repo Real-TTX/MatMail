@@ -76,7 +76,7 @@
                 <form class="mat-accordion__body mat-form" method="post" asp-page-handler="Renew" novalidate>
                     <p class="mat-muted">@L["The old codes stop working."]</p>
                     <partial name="_ConfirmIdentity" for="Renew" />
-                    <div><mm-button variant="primary" type="submit" icon="refresh">@L["Create"]</mm-button></div>
+                    <div><mm-button variant="primary" type="submit" icon="refresh">@L["Create codes"]</mm-button></div>
                 </form>
             </details>
             <details class="mat-collapse" open="@Model.IsOpen(nameof(Model.Disable))">
@@ -133,8 +133,8 @@ else
     </form>
 }
 
-@* ---- App passwords for mail programs ---- *@
-@if (Model.CanCreateAppPasswords)
+@* ---- App passwords for mail programs: not while the code is being set up, one thing at a time ---- *@
+@if (Model.CanCreateAppPasswords && !setUpRunning)
 {
     <mm-card title='@L["App passwords"]' icon="key">
         <p class="mat-muted">@L["Create a separate password for each mail program."]</p>

@@ -201,31 +201,36 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 
 /* ==== Account pages ==== */
 /* Sign-in: whose page it is below the logo, the ways in as a choice of equal width, one quiet line at the end. */
-.mm-auth-company { margin: 0; text-align: center; color: var(--mat-text-muted); overflow-wrap: anywhere; }
+.mm-auth-company { margin: 0; color: var(--mat-text-muted); overflow-wrap: anywhere; }
 .mm-auth-choice { display: flex; flex-direction: column; gap: var(--mat-space-2); }
-.mm-auth-choice > .mat-btn { justify-content: center; }
-.mm-auth-hint { margin: 0; text-align: center; }
+.mm-auth-choice > .mat-btn, .mat-auth__card .mat-btn-row--plain > .mat-btn { flex-grow: 1; justify-content: center; }
+.mm-auth-hint { margin: 0; }
 
 /* Facts of the own account, one per row: what it is, its value, and at the right what can be done with it. */
-.mm-account { grid-template-columns: max-content 1fr; gap: 0 var(--mat-space-5); }
+.mm-account { grid-template-columns: 12.5rem minmax(0, 1fr); gap: 0; }
 .mm-account > dt, .mm-account > dd { display: flex; align-items: center; min-height: 2.75rem; padding: var(--mat-space-1) 0; border-top: 1px solid var(--mat-border); }
+.mm-account > dt { padding-right: var(--mat-space-5); }
 .mm-account > dt:first-of-type, .mm-account > dd:first-of-type { border-top: 0; }
 .mm-account > dd { flex-wrap: wrap; gap: var(--mat-space-1) var(--mat-space-2); }
 .mm-account__value { display: flex; flex: 1 1 12rem; flex-wrap: wrap; align-items: center; gap: var(--mat-space-1) var(--mat-space-2); min-width: 0; overflow-wrap: anywhere; }
 .mm-account__line { flex: 1 0 100%; color: var(--mat-text-muted); }
 @media (max-width: 700px) {
-  .mm-account { grid-template-columns: 1fr; }
+  .mm-account { grid-template-columns: minmax(0, 1fr); }
   .mm-account > dt { min-height: 0; padding: var(--mat-space-3) 0 0; }
-  .mm-account > dd { border-top: 0; padding: 0 0 var(--mat-space-2); }
-  .mm-account__value { flex-basis: 9rem; }
+  .mm-account > dt:first-of-type { padding-top: 0; }
+  .mm-account > dd { min-height: 0; border-top: 0; margin-bottom: var(--mat-space-3); }
+  .mm-account__value { flex-basis: auto; }   /* a long address goes above its button instead of breaking beside it */
 }
+
+/* What is good to know at the end of a page, one quiet line each. */
+.mm-notes { display: grid; gap: var(--mat-space-1); margin: 0; padding: 0; list-style: none; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
 
 /* What a page asks before it does something. */
 .mm-question { margin: 0; font-size: var(--mat-fs-md); font-weight: 600; overflow-wrap: anywhere; }
 
 /* Invitations somebody chooses from, one block each. */
 .mm-join { display: flex; flex-direction: column; gap: var(--mat-space-3); }
-.mm-join__offer { display: flex; flex-direction: column; gap: var(--mat-space-3); }
+.mm-join__offer { display: flex; flex-direction: column; gap: var(--mat-space-4); }
 .mm-join__offer:not(:only-child) { padding: var(--mat-space-3); border: 1px solid var(--mat-border); border-radius: var(--mat-radius); }
 .mm-join__offer p, .mm-join__offer h2 { margin: 0; }
 .mm-join__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mat-space-2); overflow-wrap: anywhere; }

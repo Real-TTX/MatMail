@@ -92,7 +92,7 @@ public sealed class PendingLinkTests(IdentityPlatformFactory site) : IClassFixtu
         Assert.Equal("sub-vera", (await FindAsync(vera.Id)).ExternalSubject);
         Assert.Contains(TenantService.AdministratorRoleName, await RoleNamesAsync(vera.Id));
         Assert.False(browser.HasPendingLink);
-        Assert.Equal(HttpStatusCode.OK, (await browser.Client.GetAsync("/Account")).StatusCode);
+        Assert.Contains("Connected with MatIdentity.", await browser.Client.GetStringAsync("/Account"));   // signed in, and told what happened
         Assert.True(await LoggedAsync(vera.Id, "linked with MatIdentity"));
 
         // The session keeps the ID token of the person: the sign-out ends the session at MatIdentity too.

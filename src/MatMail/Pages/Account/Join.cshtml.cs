@@ -22,14 +22,14 @@ public class JoinModel(
     /// <summary>The role MatIdentity has for the person: they get this one, whatever the invitation says. Null: it has none.</summary>
     private string? _platformRole;
 
-    public string RoleOf(InvitationOffer offer) => _platformRole ?? string.Join(", ", offer.Roles.Select(r => RoleText.Name(r, l)));
+    public string RoleOf(InvitationOffer offer) => _platformRole ?? RoleText.Names(offer.Roles, l);
 
     public async Task<IActionResult> OnGetAsync()
         => User.Identity?.IsAuthenticated == true ? LocalRedirect("/")
             : Person() is not { } link ? Redirect(SignInPage.Address())
             : await LoadAsync(link) ?? Page();
 
-    public async Task<IActionResult> OnPostAcceptAsync(long id)
+    public async Task<IActionResult> OnPostAcceptAsync(long invitation)
     {
         if (Person() is not { } link)
         {
@@ -37,7 +37,7 @@ public class JoinModel(
             return Redirect(SignInPage.Address(SignInPage.SignedOut));
         }
 
-        ExternalSignInResult result = await external.JoinAsync(MailIdentityUsers.PersonOf(link), id, HttpContext.ClientAddress(), HttpContext.RequestAborted);
+        ExternalSignInResult result = await external.JoinAsync(MailIdentityUsers.PersonOf(link), invitation, HttpContext.ClientAddress(), HttpContext.RequestAborted);
         if (result.User is { } user)
         {
             MatIdentityPendingLink.Clear(HttpContext);

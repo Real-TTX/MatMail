@@ -17,8 +17,8 @@
         <span class="mat-logo" aria-hidden="true"><img src="~/icons/mark.svg" alt="" /></span>
         <p class="mm-auth-name">@productName</p>
     }
+    @if (company is not null)
+    {
+        <p class="mm-auth-company">@company</p>
+    }
 </div>
-@if (company is not null)
-{
-    <p class="mm-auth-company">@company</p>
-}

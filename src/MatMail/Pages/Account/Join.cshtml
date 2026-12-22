@@ -15,7 +15,7 @@
         @foreach (var offer in Model.Offers)
         {
             <form method="post" asp-page-handler="Accept" class="mm-join__offer">
-                <input type="hidden" name="id" value="@offer.Id" />
+                <input type="hidden" name="invitation" value="@offer.Id" />
                 <div>
                     @if (!single) { <h2 class="mat-fs-md">@offer.TenantName</h2> }
                     <p>@string.Format(L["Your role here is then: {0}."].Value, Model.RoleOf(offer))</p>

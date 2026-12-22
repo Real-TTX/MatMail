@@ -62,7 +62,7 @@ public class TwoFactorModel(TwoFactorService twoFactor, TwoFactorTicket ticket, 
             // A refused code is not kept in the field.
             ModelState.Remove("Input.Code");
             Input.Code = string.Empty;
-            ModelState.AddModelError(string.Empty, outcome.Result.Status == SecondFactorStatus.LockedOut
+            ModelState.AddModelError("Input.Code", outcome.Result.Status == SecondFactorStatus.LockedOut
                 ? l[SignInService.LockedMessage]
                 : l[TwoFactorService.WrongCodeMessage]);
             await ApplyBrandAsync(pending);
@@ -79,6 +79,11 @@ public class TwoFactorModel(TwoFactorService twoFactor, TwoFactorTicket ticket, 
             link is null ? pending.IdentityToken : link.IdToken,
             link is null ? pending.IdentitySessionId : link.SessionId,
             pending.CompanyId);
+
+        if (link is not null)
+        {
+            this.Notify(l["Connected with MatIdentity."].Value);
+        }
 
         if (outcome.Result.UsedRecoveryCode)
         {

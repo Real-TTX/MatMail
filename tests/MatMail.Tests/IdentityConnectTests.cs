@@ -7,6 +7,8 @@ using MatMail.Tests.Support;
 using MatPlatform;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
 
 namespace MatMail.Tests;
 
@@ -229,7 +231,7 @@ public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassF
 
         // Yes: the account belongs to this company, and they are signed in.
         Assert.Equal(Join, await browser.SignInThroughIdentityAsync(Person("sub-nora", email)));
-        HttpResponseMessage joined = await SignIn.PostAsync(browser.Client, Join, Join + "?handler=Accept", new() { ["id"] = invitation.ToString(CultureInfo.InvariantCulture) });
+        HttpResponseMessage joined = await SignIn.PostAsync(browser.Client, Join, Join + "?handler=Accept", new() { ["invitation"] = invitation.ToString(CultureInfo.InvariantCulture) });
         Assert.Equal("/", joined.Headers.Location!.OriginalString);
         Assert.False(browser.HasPendingLink);
         User nora = await site.WorkAsync((_, db) => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Email == email));
@@ -260,15 +262,31 @@ public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassF
 
         // The one of somebody else is no choice.
         long foreign = await site.InviteAsync(north, "somebody@join.example");
-        HttpResponseMessage refused = await SignIn.PostAsync(browser.Client, Join, Join + "?handler=Accept", new() { ["id"] = foreign.ToString(CultureInfo.InvariantCulture) });
+        HttpResponseMessage refused = await SignIn.PostAsync(browser.Client, Join, Join + "?handler=Accept", new() { ["invitation"] = foreign.ToString(CultureInfo.InvariantCulture) });
         Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
         Assert.Equal(InvitationState.Open, await StateAsync(foreign));
 
-        await SignIn.PostAsync(browser.Client, Join, Join + "?handler=Accept", new() { ["id"] = second.ToString(CultureInfo.InvariantCulture) });
+        await SignIn.PostAsync(browser.Client, Join, Join + "?handler=Accept", new() { ["invitation"] = second.ToString(CultureInfo.InvariantCulture) });
         User nils = await site.WorkAsync((_, db) => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Email == email));
         Assert.Equal(south.Id, nils.TenantId);
         Assert.Contains(TenantService.AdministratorRoleName, await RolesAsync(nils));
         Assert.Equal((InvitationState.Open, InvitationState.Accepted), (await StateAsync(first), await StateAsync(second)));
+    }
+
+    /// <summary>MatIdentity gives an administrator both built-in roles: "Administrator, Mail only" would say two things that cannot both be true.</summary>
+    [DbFact]
+    public async Task Mail_only_is_said_of_nobody_who_may_more()
+    {
+        RoleLabel user = new(TenantService.UserRoleName, true), administrator = new(TenantService.AdministratorRoleName, true), office = new("Office", false);
+        await site.WorkAsync((services, _) =>
+        {
+            IStringLocalizer l = services.GetRequiredService<IStringLocalizer<SharedResource>>();
+            Assert.Equal("Mail only", RoleText.Names([user], l));
+            Assert.Equal("Administrator", RoleText.Names([administrator, user], l));
+            Assert.Equal("Administrator, Office", RoleText.Names([administrator, user, office], l));
+            Assert.Equal(string.Empty, RoleText.Names([], l));
+            return Task.FromResult(0);
+        });
     }
 
     [DbFact]
@@ -283,7 +301,7 @@ public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassF
         Assert.Contains("Your role here is then: Mail only.", page);
         Assert.DoesNotContain("Administrator", page);
 
-        await SignIn.PostAsync(browser.Client, Join, Join + "?handler=Accept", new() { ["id"] = invitation.ToString(CultureInfo.InvariantCulture) });
+        await SignIn.PostAsync(browser.Client, Join, Join + "?handler=Accept", new() { ["invitation"] = invitation.ToString(CultureInfo.InvariantCulture) });
         User mona = await site.WorkAsync((_, db) => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Email == email));
         Assert.Equal([TenantService.UserRoleName], await RolesAsync(mona));
     }
@@ -302,7 +320,7 @@ public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassF
 
         HttpResponseMessage answer = await browser.Client.PostAsync(Join + "?handler=Accept", new FormUrlEncodedContent(new Dictionary<string, string>
         {
-            ["__RequestVerificationToken"] = token, ["id"] = invitation.ToString(CultureInfo.InvariantCulture),
+            ["__RequestVerificationToken"] = token, ["invitation"] = invitation.ToString(CultureInfo.InvariantCulture),
         }));
 
         Assert.Equal("/Account/Login?refused=nocompany", answer.Headers.Location!.OriginalString);

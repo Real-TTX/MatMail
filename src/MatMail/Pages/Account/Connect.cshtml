@@ -9,7 +9,7 @@
 
 @if (Model.Pending is { } person)
 {
-    <mm-form>
+    <form method="post" class="mat-form" novalidate>
         <mm-form-section>
             <div>
                 <p class="mm-question">@string.Format(L["Connect the MatIdentity account {0}?"].Value, person.Email)</p>
@@ -28,7 +28,7 @@
             <mm-button variant="secondary" type="submit" handler="Cancel" icon="x">@L["Cancel"]</mm-button>
             <mm-button variant="ghost" type="submit" handler="Another" icon="user">@L["Use another account"]</mm-button>
         </mm-button-row>
-    </mm-form>
+    </form>
 }
 else if (!Model.Me.SignsInWithPassword)
 {
@@ -39,7 +39,7 @@ else if (!Model.Me.SignsInWithPassword)
 }
 else
 {
-    <mm-form>
+    <form method="post" class="mat-form" novalidate>
         <mm-form-section>
             <p class="mm-question">@L["Disconnect from MatIdentity? You then sign in with e-mail and password."]</p>
             <partial name="_ConfirmIdentity" for="Proof" />
@@ -48,5 +48,5 @@ else
             <mm-button variant="danger" type="submit" handler="Disconnect" icon="x-circle">@L["Disconnect"]</mm-button>
             <mm-button variant="secondary" href="/Account" icon="back">@L["Back"]</mm-button>
         </mm-button-row>
-    </mm-form>
+    </form>
 }

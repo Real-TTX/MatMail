@@ -43,7 +43,7 @@
     </mm-card>
 }
 
-@if (Model.CanUseMail && Model.PushEnabled)
+@if (Model.CanUseMail && Model.PushEnabled && Model.Devices.Count > 0)
 {
     <mm-card title='@L["Devices that get notifications"]' icon="smartphone">
         <mm-list>

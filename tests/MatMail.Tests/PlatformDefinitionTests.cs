@@ -43,13 +43,22 @@ public sealed class PlatformDefinitionTests
         Assert.Equal(["en-US", "de-DE"], definition.Configure.Single(f => f.Key == "culture").Options!.Select(o => o.Value));
     }
 
+    [Theory]
+    [InlineData("de", "Firmen", "Personen", "Unverteilt", "Externe Konten")]
+    [InlineData("en", "Companies", "People", "Unassigned", "External accounts")]
+    public void The_tiles_have_the_words_of_the_pages_and_keep_their_keys(string language, params string[] labels)
+    {
+        MatApiDefinition definition = MatPlatformBuilder.Build(MailPlatform.Describe, language);
+        Assert.Equal(labels, new[] { "tenants", "users", "unassigned", "accounts" }.Select(key => definition.State.Single(s => s.Key == key).Label));
+    }
+
     [Fact]
     public void The_roles_are_those_of_the_installation_most_powerful_first()
     {
         MatApiDefinition definition = MatPlatformBuilder.Build(MailPlatform.Describe, "en");
 
         Assert.Equal(PlatformRoles.All, definition.Roles!.Select(r => r.Key));
-        Assert.Equal(["System administrator", "Tenant administrator", "User"], definition.Roles!.Select(r => r.Label));
+        Assert.Equal(["Platform administrator", "Company administrator", "Person"], definition.Roles!.Select(r => r.Label));
     }
 
     [Fact]

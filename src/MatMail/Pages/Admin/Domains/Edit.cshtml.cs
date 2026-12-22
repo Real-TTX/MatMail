@@ -4,12 +4,11 @@ using MatMail.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Admin.Domains;
 
-public class EditModel(MatMailDbContext db, DomainService domains, AppConfig config, IStringLocalizer<SharedResource> l) : PageModel
+public class EditModel(DomainService domains, AppConfig config, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
@@ -34,16 +33,15 @@ public class EditModel(MatMailDbContext db, DomainService domains, AppConfig con
 
     public async Task<IActionResult> OnGetAsync()
     {
-        await LoadListsAsync();
+        Domain? domain = await LoadAsync();
         if (!IsEdit)
         {
             return Page();
         }
 
-        Domain? domain = await db.Domains.AsNoTracking().FirstOrDefaultAsync(d => d.Id == Id);
         if (domain is null)
         {
-            return NotFound();
+            return Gone();
         }
 
         Input = new InputModel { Name = domain.Name, IsActive = domain.IsActive, CatchAllMailboxId = domain.CatchAllMailboxId, Notes = domain.Notes };
@@ -52,10 +50,10 @@ public class EditModel(MatMailDbContext db, DomainService domains, AppConfig con
 
     public async Task<IActionResult> OnPostAsync()
     {
-        await LoadListsAsync();
-        if (IsEdit && !await db.Domains.AnyAsync(d => d.Id == Id))
+        Domain? domain = await LoadAsync();
+        if (IsEdit && domain is null)
         {
-            return NotFound();
+            return Gone();
         }
 
         (long? id, string? error) = await domains.SaveAsync(
@@ -63,6 +61,7 @@ public class EditModel(MatMailDbContext db, DomainService domains, AppConfig con
             new DomainInput { Name = Input.Name, IsActive = Input.IsActive, CatchAllMailboxId = Input.CatchAllMailboxId, Notes = Input.Notes });
         if (id is null)
         {
+            Input.Name = domain?.Name ?? Input.Name;   // the name of a domain never changes, whatever was sent
             ModelState.AddModelError(error == MailboxService.NoMailbox ? "Input.CatchAllMailboxId" : "Input.Name", l[error!]);
             return Page();
         }
@@ -73,12 +72,12 @@ public class EditModel(MatMailDbContext db, DomainService domains, AppConfig con
 
     public async Task<IActionResult> OnPostDeleteAsync()
     {
-        if (!await db.Domains.AnyAsync(d => d.Id == Id))
+        string? error = await domains.DeleteAsync(Id);
+        if (error == DomainService.NoDomain)
         {
-            return NotFound();
+            return Gone();
         }
 
-        string? error = await domains.DeleteAsync(Id);
         if (error is not null)
         {
             this.Notify(l[error].Value, NoticeKind.Danger);
@@ -89,17 +88,18 @@ public class EditModel(MatMailDbContext db, DomainService domains, AppConfig con
         return RedirectToPage("Index");
     }
 
-    private async Task LoadListsAsync()
+    /// <summary>What the page needs around the form. Returns the domain; null: a new one, or it is gone.</summary>
+    private async Task<Domain?> LoadAsync()
     {
-        MailboxItems = await db.Mailboxes.AsNoTracking()
-            .Where(m => m.Type != MailboxType.Unassigned)
-            .OrderBy(m => m.Name)
-            .Select(m => new SelectListItem(m.Name, m.Id.ToString()))
-            .ToListAsync();
+        MailboxItems = (await domains.CatchAllChoicesAsync(HttpContext.RequestAborted)).Select(m => new SelectListItem(m.Name, m.Id.ToString())).ToList();
+        Domain? domain = IsEdit ? await domains.FindAsync(Id, HttpContext.RequestAborted) : null;
+        Waits = domain is { VerifiedDate: null };
+        return domain;
+    }
 
-        if (IsEdit)
-        {
-            Waits = await db.Domains.AnyAsync(d => d.Id == Id && d.VerifiedDate == null);
-        }
+    private IActionResult Gone()
+    {
+        this.Notify(l["This entry no longer exists."].Value, NoticeKind.Warn);
+        return RedirectToPage("Index");
     }
 }

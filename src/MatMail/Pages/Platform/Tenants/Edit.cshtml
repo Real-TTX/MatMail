@@ -1,39 +1,118 @@
 @page "/Platform/Tenants/Edit"
 @model MatMail.Pages.Platform.Tenants.EditModel
 @{
-    ViewData["Breadcrumb"] = Model.IsEdit ? "Platform / Tenants / Edit tenant" : "Platform / Tenants / New tenant";
-    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["New tenant"].Value;
-    ViewData["Description"] = Model.IsEdit ? null : L["A new tenant starts with the roles Administrator and User, an Unassigned mailbox and its first administrator, who sets a password of their own at the first sign-in."].Value;
+    ViewData["Breadcrumb"] = Model.IsEdit ? "Platform / Companies / Company" : "Platform / Companies / Create company";
+    ViewData["Title"] = Model.Company?.Name ?? L["Create company"].Value;
     ViewData["Width"] = "narrow";
+
+    string delete = string.Empty;
+    if (Model.Company is { } known)
+    {
+        delete = string.Format(L["Delete {0} with all people, mailboxes and messages? This cannot be undone."].Value, known.Name);
+        if (known.AlsoElsewhere.Count > 0)
+        {
+            delete += " " + string.Format(L["Also working in other companies: {0}. Access there ends too."].Value, string.Join(", ", known.AlsoElsewhere));
+        }
+    }
 }
 
 <mm-form>
     <input type="hidden" asp-for="Id" />
 
-    <mm-form-section title='@L["Tenant"]' icon="building">
-        <mm-field asp-for="Input.Name" label='@L["Name"]' placeholder='@L["e.g. Home or Example GmbH"]' autofocus="autofocus" />
-        <mm-field asp-for="Input.Description" kind="textarea" rows="3" label='@L["Description"]' />
-        <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["An inactive tenant cannot sign in or receive mail."]' />
+    <mm-form-section title='@L["Company"]' icon="building">
+        <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" maxlength="200" autofocus="@(Model.IsEdit ? null : "autofocus")" />
+        <mm-field asp-for="Input.Description" kind="textarea" rows="2" label='@L["Description"]' />
+        @if (Model.Company is { IsOwn: false })
+        {
+            <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Off: nobody of this company can sign in, and no mail is fetched."]' />
+        }
     </mm-form-section>
 
-    @if (!Model.IsEdit)
+    @if (Model.Company is { } company)
     {
-        <mm-form-section title='@L["First administrator"]' icon="user-plus"
-                         description='@L["The person who administers the tenant: users, mailboxes, domains, accounts. A platform administrator is not needed for that."]'>
-            <mm-field asp-for="Input.AdminUsername" label='@L["Login name"]' />
-            <mm-field asp-for="Input.AdminDisplayName" label='@L["Name"]' />
-            <mm-field asp-for="Input.AdminPassword" kind="password" label='@L["Initial password"]' help='@L["They set a password of their own at the first sign-in."]' />
+        <mm-form-section title='@L["Administrators"]' icon="shield">
+            @if (company.Administrators.Count + company.Invited.Count == 0)
+            {
+                <p class="mat-muted">@L["Nobody manages this company yet."]</p>
+            }
+            else
+            {
+                <ul class="mat-listgroup">
+                    @foreach (var person in company.Administrators)
+                    {
+                        <li class="mat-listgroup__item">
+                            <span class="mat-listgroup__text"><strong>@person.Name</strong><small>@person.AccountName</small></span>
+                            @if (!person.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
+                            @if (person.IsGuest) { <mm-badge kind="muted">@L["Guest"]</mm-badge> }
+                        </li>
+                    }
+                    @foreach (string address in company.Invited)
+                    {
+                        <li class="mat-listgroup__item">
+                            <span class="mat-listgroup__text"><strong>@address</strong></span>
+                            <mm-badge kind="info">@L["Invited"]</mm-badge>
+                        </li>
+                    }
+                </ul>
+            }
+            @if (!company.Belongs)
+            {
+                <div>
+                    <mm-button variant="secondary" small="true" handler="AddMe" icon="user-plus" confirm-ok='@L["Add me"]'
+                               confirm='@string.Format(L["Add yourself to {0} as an administrator?"].Value, company.Name)'>@L["Add me"]</mm-button>
+                </div>
+            }
+        </mm-form-section>
+    }
+    else
+    {
+        <mm-form-section title='@L["Administrator"]' icon="shield">
+            <div class="mat-choices" role="radiogroup" aria-label="@L["Administrator"]">
+                <label class="mat-choice">
+                    <input type="radio" name="Input.Administrator" value="@EditModel.Myself" checked="@(Model.Input.Administrator != EditModel.SomebodyElse)" />
+                    <span class="mat-choice__text">@L["Myself"]</span>
+                </label>
+                <label class="mat-choice">
+                    <input type="radio" name="Input.Administrator" value="@EditModel.SomebodyElse" checked="@(Model.Input.Administrator == EditModel.SomebodyElse)" />
+                    <span class="mat-choice__text">@L["Somebody else"]</span>
+                </label>
+            </div>
+            <mm-field asp-for="Input.AdminEmail" kind="email" label='@L["E-mail"]' required="true" autocomplete="off" help='@L["Somebody who has an account already gets an invitation."]'
+                      show-when-field="Input.Administrator" show-when-value="@EditModel.SomebodyElse" />
+            <mm-field asp-for="Input.AdminName" label='@L["Name"]' autocomplete="off"
+                      show-when-field="Input.Administrator" show-when-value="@EditModel.SomebodyElse" />
+            <mm-field asp-for="Input.AdminPassword" kind="password" label='@L["Password"]' reveal="true" autocomplete="new-password"
+                      help='@L[Model.PasswordIsOptional ? "Empty: the person gets an invitation and signs in through MatIdentity." : "At least 10 characters."]'
+                      show-when-field="Input.Administrator" show-when-value="@EditModel.SomebodyElse" />
         </mm-form-section>
     }
 
     <mm-button-row>
-        <mm-button variant="primary" type="submit" icon="save">@L["Save"]</mm-button>
-        <mm-button variant="secondary" href="/Platform/Tenants" icon="back">@L["Back"]</mm-button>
-        <mm-button-spacer />
-        @if (Model.IsEdit && !Model.IsCurrent)
+        @if (Model.IsEdit)
         {
-            <mm-button variant="danger" type="submit" handler="Delete" icon="trash"
-                       confirm='@L["Delete this tenant with all its users, mailboxes and messages? This cannot be undone."]' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
+            <mm-button variant="primary" type="submit" icon="save">@L["Save"]</mm-button>
+            <mm-button variant="secondary" href="/Platform/Tenants" icon="back">@L["Back"]</mm-button>
+            <mm-button variant="secondary" form="open-company" icon="arrow-right">@L["Open"]</mm-button>
+            @if (Model.Company is { IsOwn: false })
+            {
+                <mm-button-spacer />
+                <mm-button variant="danger" type="submit" handler="Delete" icon="trash" confirm="@delete" confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
+            }
+        }
+        else
+        {
+            <mm-button variant="primary" type="submit" icon="plus">@L["Create company"]</mm-button>
+            <mm-button variant="secondary" href="/Platform/Tenants" icon="back">@L["Back"]</mm-button>
         }
     </mm-button-row>
 </mm-form>
+
+@if (Model.IsEdit)
+{
+    @* The button "Open" stands in the row of the form above, and a form cannot hold another one. *@
+    <form method="post" action="/Account/SwitchTenant" id="open-company" class="mm-open-form" data-no-busy>
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="tenantId" value="@Model.Id" />
+        <input type="hidden" name="returnUrl" value="/Admin" />
+    </form>
+}

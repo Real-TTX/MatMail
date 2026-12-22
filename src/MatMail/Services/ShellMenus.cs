@@ -100,6 +100,7 @@ public sealed class ShellMenus(CurrentUser user, ShellCompanies companies, IStri
             new(l["Server"].Value,
             [
                 new(l["Server settings"].Value, "/Platform/Settings", "settings"),
+                new(l["Connections"].Value, "/Platform/Connections", "link"),
                 new(l["Backups"].Value, "/Platform/Backup", "archive"),
                 new(l["Platform administrators"].Value, "/Platform/Administrators", "shield"),
             ]),

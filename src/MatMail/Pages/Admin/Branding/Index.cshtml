@@ -3,7 +3,6 @@
 @{
     ViewData["Breadcrumb"] = "Administration / Branding";
     ViewData["Title"] = L["Branding"].Value;
-    ViewData["Description"] = L["How this tenant presents itself: its name and logo in the header and on its own sign-in page, its colour, its web address."].Value;
     ViewData["Width"] = "narrow";
     string productName = Model.Current.Name ?? "MatMail";
     bool logoInvalid = ViewData.ModelState.TryGetValue("Logo", out var logoState) && logoState.Errors.Count > 0;
@@ -11,8 +10,8 @@
 
 <mm-form enctype="multipart/form-data">
     <mm-form-section title='@L["Name and logo"]' icon="image">
-        <mm-field asp-for="Input.BrandName" label='@L["Name shown in the header"]' placeholder="MatMail"
-                  help='@L["Leave empty to keep the name MatMail. With a logo the name is not shown next to it; put it into the logo."]' />
+        <mm-field asp-for="Input.BrandName" label='@L["Name on the sign-in page"]' placeholder="MatMail"
+                  help='@L["Only shown without a logo."]' />
         <div class="mat-field@(logoInvalid ? " is-invalid" : string.Empty)">
             <label class="mat-label" for="Logo">@L["Logo"]</label>
             <div class="mm-logo-row">
@@ -22,7 +21,7 @@
                 }
                 <input class="mat-input" type="file" id="Logo" name="Logo" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" />
             </div>
-            <span class="mat-hint">@L["PNG, JPEG, GIF, WebP or SVG, at most 512 KB. A wide logo with a transparent background works best."]</span>
+            <span class="mat-hint">@L["PNG, JPEG, GIF, WebP or SVG, at most 512 KB."]</span>
             <span class="mat-error" id="Logo-err" aria-live="polite" asp-validation-for="Logo"></span>
         </div>
         @if (Model.Current.HasLogo)
@@ -32,8 +31,8 @@
     </mm-form-section>
 
     <mm-form-section title='@L["Colour"]' icon="palette">
-        <mm-field asp-for="Input.UseAccent" kind="checkbox" label='@L["Use an own accent colour for this tenant"]'
-                  help='@L["Users who chose an accent colour of their own keep it."]' />
+        <mm-field asp-for="Input.UseAccent" kind="checkbox" label='@L["Use an own colour for this company"]'
+                  help='@L["Whoever has chosen a colour of their own keeps it."]' />
         <div class="mat-field" data-show-if="Input.UseAccent" data-show-value="true">
             <label class="mat-label" for="Input_AccentColor">@L["Accent colour"]</label>
             <div class="mat-picker" data-picker="colour">
@@ -61,11 +60,11 @@
     </mm-form-section>
 
     <mm-form-section title='@L["Addresses"]' icon="globe">
-        <mm-field asp-for="Input.Slug" label='@L["Sign-in name"]' placeholder="eine-firma"
-                  help='@L["Gives this tenant an own sign-in page with its logo and colour: /t/name. Lower-case letters, digits and hyphens."]' />
+        <mm-field asp-for="Input.Slug" label='@L["Address of the sign-in page"]' placeholder="example-company"
+                  help='@L["Lower-case letters, digits and hyphens."]' />
         @if (!string.IsNullOrEmpty(Model.SignInAddress))
         {
-            <p class="mat-hint">@L["Sign-in page of this tenant:"] <a href="@Model.SignInAddress" target="_blank" rel="noopener"><code>@Model.SignInAddress</code></a></p>
+            <p class="mat-hint">@L["Sign-in page of this company:"] <a href="@Model.SignInAddress" target="_blank" rel="noopener"><code>@Model.SignInAddress</code></a></p>
         }
         <mm-field asp-for="Input.Website" kind="url" label='@L["Web address of the company"]' placeholder="https://www.example.com"
                   help='@L["Available in signatures as {{Website}}."]' />

@@ -42,6 +42,7 @@ public sealed class MembershipService(
 
     internal const string NotAllowed = "You are not allowed to do this.";
     internal const string NoSuchInvitation = "The invitation does not exist or is no longer valid.";
+    internal const string WasRemoved = "was removed from the tenant";   // the end of the line in the log
     private const string AlreadyHere = "You already belong to this company.";
     private const string TooManyAtOnce = "You have sent a lot of invitations just now. Try again in a while.";
 
@@ -248,7 +249,7 @@ public sealed class MembershipService(
 
         return await UserService.HasMoreRightsAsync(db, current, userId, tenantId)
             ? UserService.MoreRights
-            : await EndMembershipAsync(userId, tenantId, deleteMailbox, "was removed from the tenant");
+            : await EndMembershipAsync(userId, tenantId, deleteMailbox, WasRemoved);
     }
 
     // -----------------------------------------------------------------------------------------------------------------
@@ -453,7 +454,7 @@ public sealed class MembershipService(
     /// what they made in other mailboxes there, is switched off, every session that has the tenant open goes home, and coming back takes a new
     /// invitation: another one that is still open for one of their names is withdrawn.
     /// </summary>
-    private async Task<string?> EndMembershipAsync(long userId, long tenantId, bool deleteMailbox, string what)
+    internal async Task<string?> EndMembershipAsync(long userId, long tenantId, bool deleteMailbox, string what)
     {
         using IServiceScope scope = scopes.CreateScope();
         scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAs(current.UserId, null, true, Permissions.All);

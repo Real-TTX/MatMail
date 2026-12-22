@@ -1,19 +1,18 @@
 @page "/Platform/Administrators"
 @model MatMail.Pages.Platform.Administrators.IndexModel
 @{
-    ViewData["Breadcrumb"] = "Platform / Administrators";
+    ViewData["Breadcrumb"] = "Platform / Platform administrators";
     ViewData["Title"] = L["Platform administrators"].Value;
-    ViewData["Description"] = L["They manage the tenants, the server and its backups, and may work in every tenant. Each of them is a user of one tenant; the administrators of a tenant are given by its roles."].Value;
+    ViewData["Description"] = L["These people manage all companies and the server."].Value;
 }
 
 <mm-list>
-<mm-table item-count="Model.Rows.Count" empty-text='@L["No platform administrators."]' empty-icon="shield">
+<mm-table item-count="Model.Rows.Count" empty-text='@L["No people match."]' empty-icon="shield">
     <thead>
         <tr>
-            <th>@L["User"]</th>
-            <th>@L["Tenant"]</th>
+            <th>@L["Person"]</th>
+            <th>@L["Company"]</th>
             <th class="mat-hide-sm">@L["Last sign-in"]</th>
-            <th>@L["Status"]</th>
             <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
         </tr>
     </thead>
@@ -21,18 +20,29 @@
         @foreach (var admin in Model.Rows)
         {
             <tr>
-                <td><div class="mat-table__name"><span>@admin.DisplayName @if (admin.UserId == Model.Self) { <mm-badge kind="info">@L["You"]</mm-badge> }<small>@admin.AccountName</small></span></div></td>
-                <td>@Model.TenantName(admin.TenantId)</td>
-                <td class="mat-hide-sm">@Fmt.Ago(admin.LastLoginDate)</td>
-                <td>@if (admin.IsActive) { <mm-badge kind="ok">@L["Active"]</mm-badge> } else { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</td>
-                <td class="mat-table__cell-actions">
-                    <div class="mat-table__actions">
-                        <form method="post" asp-page-handler="Revoke" data-no-busy>
-                            <input type="hidden" name="id" value="@admin.UserId" />
-                            <mm-button variant="ghost" type="submit" icon="trash" icon-only="true" small="true"
-                                       confirm='@L["Take the platform away from this person? They stay a user of their tenant."]'>@L["Remove from the platform"]</mm-button>
-                        </form>
+                <td>
+                    <div class="mat-table__name">
+                        <span>
+                            @admin.DisplayName
+                            @if (admin.UserId == Model.Self) { <mm-badge kind="info">@L["You"]</mm-badge> }
+                            @if (!admin.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
+                            <small>@admin.AccountName</small>
+                        </span>
                     </div>
+                </td>
+                <td>@admin.Company</td>
+                <td class="mat-hide-sm mat-nowrap">@(admin.LastLoginDate is null ? L["Never"].Value : Fmt.Ago(admin.LastLoginDate))</td>
+                <td class="mat-table__cell-actions">
+                    @if (admin.IsDecided)
+                    {
+                        <span class="mat-muted mat-small">@L["MatIdentity sets the role at every sign-in."]</span>
+                    }
+                    else if (!Model.IsLastOne(admin))
+                    {
+                        <div class="mat-table__actions">
+                            <mm-button variant="secondary" small="true" type="button" data-dialog-open="@($"revoke-{admin.UserId}")">@L["Remove the right"]</mm-button>
+                        </div>
+                    }
                 </td>
             </tr>
         }
@@ -43,3 +53,25 @@
     <mm-button variant="primary" href="/Platform/Administrators/Add" icon="user-plus">@L["Add a platform administrator"]</mm-button>
 </mm-list-actions>
 </mm-list>
+
+@foreach (var admin in Model.Rows.Where(r => !r.IsDecided && !Model.IsLastOne(r)))
+{
+    <form method="post" asp-page-handler="Revoke">
+        <input type="hidden" name="id" value="@admin.UserId" />
+        <mm-dialog id="@($"revoke-{admin.UserId}")" title='@L["Remove the right"]' icon="shield" size="sm">
+            <p>@string.Format(L["Take the right of a platform administrator away from {0}? The account stays."].Value, admin.DisplayName)</p>
+            @if (admin.AdministersToo.Count > 0)
+            {
+                <label class="mat-check">
+                    <input type="checkbox" name="leaveCompanies" value="true" checked />
+                    <span class="mat-check__text">@string.Format(L["Also remove them from: {0}"].Value, string.Join(", ", admin.AdministersToo))</span>
+                </label>
+            }
+            <mm-dialog-foot>
+                <mm-button variant="secondary" type="button" data-dialog-close="data-dialog-close">@L["Cancel"]</mm-button>
+                <mm-button-spacer />
+                <mm-button variant="danger" class="mat-btn--solid">@L["Remove the right"]</mm-button>
+            </mm-dialog-foot>
+        </mm-dialog>
+    </form>
+}

@@ -3,11 +3,8 @@
 @{
     ViewData["Breadcrumb"] = "Platform / Server settings / TLS certificate";
     ViewData["Title"] = L["TLS certificate"].Value;
-    ViewData["Description"] = L["The web interface, SMTP and IMAP are encrypted with this certificate. Without one, a self-signed certificate is created; mail programs and browsers then warn."].Value;
     ViewData["Width"] = "narrow";
 }
-
-<partial name="_SettingsTabs" model='"certificate"' />
 
 <mm-card title='@L["Active certificate"]' icon="lock">
     @if (Model.Info is { } info)
@@ -40,8 +37,7 @@
 </mm-card>
 
 <mm-form enctype="multipart/form-data">
-    <mm-form-section title='@L["Install a certificate"]' icon="upload"
-                     description='@L["Upload either a PEM certificate chain with its private key, or a PKCS#12 (.pfx) file. It replaces the current certificate at once. Renewed files that you place in the certs folder of the data volume are picked up automatically."]'>
+    <mm-form-section title='@L["Install a certificate"]' icon="upload">
         <div class="mat-field">
             <label class="mat-label" for="CertificateFile">@L["Certificate (PEM, with the chain) or PKCS#12 file"]</label>
             <input class="mat-input" type="file" id="CertificateFile" name="CertificateFile" />
@@ -54,6 +50,14 @@
             <label class="mat-label" for="PfxPassword">@L["Password of the PKCS#12 file (if any)"]</label>
             <input class="mat-input" type="password" id="PfxPassword" name="PfxPassword" autocomplete="off" />
         </div>
+        <details class="mat-collapse">
+            <summary>@L["More about this"]<mm-icon name="chevron-down" class="mat-accordion__chev" /></summary>
+            <div class="mat-accordion__body mat-stack mat-muted">
+                <p>@L["The web interface, SMTP and IMAP are encrypted with it."]</p>
+                <p>@L["Mail programs and browsers warn of a self-signed certificate."]</p>
+                <p>@L["MatMail also takes renewed files from the folder “certs” of the data volume."]</p>
+            </div>
+        </details>
     </mm-form-section>
 
     <mm-button-row>

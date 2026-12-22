@@ -1,35 +1,62 @@
 using MatMail.Data;
+using MatPlatform;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace MatMail.Services;
 
-/// <summary>The first administrator of a new tenant: a user with the built-in Administrator role, who sets a password of their own at the first sign-in.</summary>
-/// <param name="Username">The name the person signs in with: an e-mail address, or a username.</param>
-public sealed record FirstAdministrator(string Username, string DisplayName, string Password);
+/// <summary>
+/// Who administers a new tenant: whoever creates it, or somebody else. Somebody else with a free address becomes a new person with the built-in
+/// role Administrator, who sets a password of their own at the first sign-in. An address that belongs to somebody already, or no password while
+/// people sign in through MatIdentity, becomes an invitation: only its owner can accept it.
+/// </summary>
+public sealed record FirstAdministrator(bool Myself, string? Email = null, string? DisplayName = null, string? Password = null);
 
-/// <summary>Creating and removing tenants. A new tenant gets its built-in roles, its "Unassigned" mailbox and, from the platform, its first administrator.</summary>
+/// <summary>Somebody who administers a tenant.</summary>
+/// <param name="IsGuest">At home in another tenant.</param>
+public sealed record TenantAdministrator(string Name, string AccountName, bool IsGuest, bool IsActive);
+
+/// <summary>A tenant as the platform shows it.</summary>
+/// <param name="Invited">Addresses that have an open invitation as an administrator.</param>
+/// <param name="Belongs">Whoever looks is at home there or a member.</param>
+/// <param name="IsOwn">Whoever looks is at home there: it can be neither switched off nor deleted.</param>
+/// <param name="AlsoElsewhere">People who are at home there and work in other tenants as well.</param>
+public sealed record TenantDetails(
+    long Id, string Name, string? Description, bool IsActive, IReadOnlyList<TenantAdministrator> Administrators, IReadOnlyList<string> Invited, bool Belongs,
+    bool IsOwn, IReadOnlyList<string> AlsoElsewhere);
+
+/// <summary>Creating, changing and removing tenants. A new tenant gets its built-in roles, its "Unassigned" mailbox and, from the platform, its first administrator.</summary>
 public sealed class TenantService
 {
     public const string AdministratorRoleName = "Administrator";
     public const string UserRoleName = "User";
+    public const string NameTaken = "A company with this name already exists.";
+    public const string NoTenant = "The company does not exist.";
+    public const string OwnStaysOn = "You cannot switch off your own company.";
+    public const string HasPlatformAdministrator = "A platform administrator belongs to this company. Take that right away first.";
 
     private readonly IServiceScopeFactory _scopes;
     private readonly CurrentUser _current;
+    private readonly InvitationNotice _notice;
+    private readonly ActivityLogger _log;
+    private readonly MatPlatformSettings? _platform;
 
-    public TenantService(IServiceScopeFactory scopes, CurrentUser current)
+    /// <param name="platform">Whether people sign in through MatIdentity; not there outside the web application.</param>
+    public TenantService(IServiceScopeFactory scopes, CurrentUser current, InvitationNotice notice, ActivityLogger log, MatPlatformSettings? platform = null)
     {
         _scopes = scopes;
         _current = current;
+        _notice = notice;
+        _log = log;
+        _platform = platform;
     }
 
+    // ---- a new tenant ----------------------------------------------------------------------------------------------------------------------
+
     /// <summary>Creates a tenant, with its first administrator or not at all. Returns the tenant or an error text (English source string).</summary>
-    public async Task<(Tenant? Tenant, string? Error)> CreateAsync(string? name, string? description, long? actingUserId = null, FirstAdministrator? firstAdministrator = null)
+    public async Task<(Tenant? Tenant, string? Error)> CreateAsync(string? name, string? description, FirstAdministrator? firstAdministrator = null)
     {
-        // Writes to a tenant other than the one the actor works in are refused by the DbContext guard, so
-        // this runs in its own unrestricted scope (still attributed to the acting user).
-        using IServiceScope scope = _scopes.CreateScope();
-        scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAs(actingUserId ?? _current.UserId, null, true, Permissions.All);
+        using IServiceScope scope = OwnScope();
         IServiceProvider services = scope.ServiceProvider;
         var db = services.GetRequiredService<MatMailDbContext>();
 
@@ -40,33 +67,108 @@ public sealed class TenantService
             return (null, error);
         }
 
-        if (firstAdministrator is not null)
+        // Inside the same transaction: a tenant nobody can administer is not left behind.
+        FirstOne? first = firstAdministrator is null ? null : await AddFirstAsync(services, db, tenant.Id, firstAdministrator);
+        if (first?.Error is not null)
         {
-            (string? email, string? username) = AccountNames.Split(firstAdministrator.Username);
-            (User? administrator, string? userError) = await services.GetRequiredService<UserService>().CreateAsync(
-                new UserInput
-                {
-                    Email = email,
-                    Username = username,
-                    DisplayName = firstAdministrator.DisplayName,
-                    Password = firstAdministrator.Password,
-                    MustChangePassword = true,
-                    RoleIds = new[] { await AdministratorRoleIdAsync(db, tenant.Id) },
-                    CreateMailbox = false,
-                },
-                tenant.Id);
-            if (administrator is null)
-            {
-                return (null, userError);   // rolled back: a tenant nobody can administer is not left behind
-            }
+            return (null, first.Error);
         }
 
-        if (transaction is not null)
+        await transaction!.CommitAsync();
+
+        await _log.InfoAsync(ActivityCategory.Admin, $"The tenant '{tenant.Name}' was created.", tenantId: tenant.Id, userId: _current.UserId);
+        if (first is not null)
         {
-            await transaction.CommitAsync();
+            await TellAsync(services, tenant.Id, first);
         }
 
         return (tenant, null);
+    }
+
+    /// <summary>What became of the first administrator: what to write into the log and who has to be told once it is certain, or what is wrong.</summary>
+    private sealed record FirstOne(string? Error, string Line = "", long? UserId = null, TenantInvitation? Invitation = null);
+
+    private async Task<FirstOne> AddFirstAsync(IServiceProvider services, MatMailDbContext db, long tenantId, FirstAdministrator wanted)
+    {
+        long role = await AdministratorRoleIdAsync(db, tenantId);
+        if (wanted.Myself)
+        {
+            return await AddMyselfAsync(db, tenantId, role);
+        }
+
+        string address = AccountNames.Normalize(wanted.Email);
+        if (address.Length == 0)
+        {
+            return new FirstOne(UserService.EmailMissing);
+        }
+
+        string? taken = await services.GetRequiredService<AccountNames>().CheckEmailAsync(address, null, tenantId);
+        bool withoutPassword = string.IsNullOrEmpty(wanted.Password) && _platform is { IdentityEnabled: true };
+        if (taken == AccountNames.EmailTaken || (taken is null && withoutPassword))
+        {
+            return await InviteFirstAsync(db, tenantId, role, address);
+        }
+
+        (User? person, string? error) = await services.GetRequiredService<UserService>().CreateAsync(
+            new UserInput
+            {
+                Email = address,
+                DisplayName = wanted.DisplayName ?? string.Empty,
+                Password = wanted.Password,
+                MustChangePassword = true,
+                RoleIds = [role],
+                CreateMailbox = false,
+            },
+            tenantId);
+        return person is null ? new FirstOne(error) : new FirstOne(null, $"The person '{person.DisplayName}' was added.");
+    }
+
+    private async Task<FirstOne> AddMyselfAsync(MatMailDbContext db, long tenantId, long role)
+    {
+        User? me = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == _current.UserId && u.IsActive && u.IsSystemAdmin);   // as it is now, not as the session has it
+        if (me is null)
+        {
+            return new FirstOne(MembershipService.NotAllowed);
+        }
+
+        MembershipService.AddMember(db, tenantId, me.Id, [role]);
+        await db.SaveChangesAsync();
+        return new FirstOne(null, $"The platform administrator '{me.AccountName}' was added as an administrator.", me.Id);
+    }
+
+    private static async Task<FirstOne> InviteFirstAsync(MatMailDbContext db, long tenantId, long role, string address)
+    {
+        var invitation = new TenantInvitation { TenantId = tenantId, Identifier = address, RoleIds = [role], ExpiresDate = DateTime.UtcNow + MembershipService.InvitationLifetime };
+        db.TenantInvitations.Add(invitation);
+        await db.SaveChangesAsync();
+        return new FirstOne(null, $"'{address}' was invited to join the tenant.", null, invitation);
+    }
+
+    private async Task TellAsync(IServiceProvider services, long tenantId, FirstOne first)
+    {
+        await _log.InfoAsync(ActivityCategory.Admin, first.Line, tenantId: tenantId, userId: _current.UserId);
+        long? sees = first.Invitation is null ? first.UserId : await services.GetRequiredService<AccountNames>().FindProvenAsync(first.Invitation.Identifier);
+        if (sees is long userId)
+        {
+            services.GetRequiredService<SessionCache>().InvalidateUser(userId);   // one more tenant or invitation at their switcher
+        }
+
+        if (first.Invitation is { Id: long id })
+        {
+            long? by = _current.UserId;
+            _ = Task.Run(() => _notice.SendAsync(id, by));   // the message to the person must not hold up the answer
+        }
+    }
+
+    /// <summary>
+    /// Writes to a tenant other than the one the actor works in are refused by the guard of the database context, so this service works in a scope of
+    /// its own that is not bound to a tenant (still in the name of whoever acts).
+    /// </summary>
+    private IServiceScope OwnScope()
+    {
+        IServiceScope scope = _scopes.CreateScope();
+        scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAs(_current.UserId, null, true, Permissions.All);
+        return scope;
     }
 
     internal static Task<long> AdministratorRoleIdAsync(MatMailDbContext db, long tenantId)
@@ -83,7 +185,7 @@ public sealed class TenantService
 
         if (await db.Tenants.AnyAsync(t => t.Name.ToLower() == trimmed.ToLower()))
         {
-            return (null, "A tenant with that name already exists.");
+            return (null, NameTaken);
         }
 
         var tenant = new Tenant { Name = trimmed, Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim() };
@@ -113,22 +215,79 @@ public sealed class TenantService
         return (tenant, null);
     }
 
+    // ---- one tenant ------------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>A tenant with the people who administer it; null: it does not exist (any more).</summary>
+    public async Task<TenantDetails?> FindAsync(long tenantId, CancellationToken cancel = default)
+    {
+        using IServiceScope scope = OwnScope();
+        var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+        Tenant? tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantId, cancel);
+        if (tenant is null)
+        {
+            return null;
+        }
+
+        long? role = (await MembershipService.BuiltInRoleAsync(db, tenantId, administrator: true, cancel))?.Id;
+        List<TenantAdministrator> administrators = await db.Users.AsNoTracking()
+            .Where(u => db.UserRoles.Any(ur => ur.UserId == u.Id && ur.RoleId == role))
+            .OrderBy(u => u.DisplayName).ThenBy(u => u.Id)
+            .Select(u => new TenantAdministrator(u.DisplayName, u.Email ?? u.Username ?? string.Empty, u.TenantId != tenantId, u.IsActive && u.DirectoryDisabledDate == null))
+            .ToListAsync(cancel);
+
+        DateTime now = DateTime.UtcNow;
+        List<TenantInvitation> invited = await db.TenantInvitations.AsNoTracking()
+            .Where(i => i.TenantId == tenantId && i.State == InvitationState.Open && i.ExpiresDate > now).OrderBy(i => i.Identifier).ToListAsync(cancel);
+        bool own = await db.Users.AnyAsync(u => u.Id == _current.UserId && u.TenantId == tenantId, cancel);
+        bool belongs = own || await db.TenantMemberships.AnyAsync(m => m.UserId == _current.UserId && m.TenantId == tenantId, cancel);
+        List<string> elsewhere = await db.Users
+            .Where(u => u.TenantId == tenantId && db.TenantMemberships.Any(m => m.UserId == u.Id))
+            .OrderBy(u => u.DisplayName).Select(u => u.DisplayName).ToListAsync(cancel);
+        return new TenantDetails(
+            tenant.Id, tenant.Name, tenant.Description, tenant.IsActive, administrators,
+            invited.Where(i => role is long id && i.RoleIds.Contains(id)).Select(i => i.Identifier).ToList(), belongs, own, elsewhere);
+    }
+
+    /// <summary>Saves the name, the description and whether the tenant is on. Returns an error text or null.</summary>
+    public async Task<string?> UpdateAsync(long tenantId, string? name, string? description, bool isActive)
+    {
+        using IServiceScope scope = OwnScope();
+        var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+        Tenant? tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId);
+        if (tenant is null)
+        {
+            return NoTenant;
+        }
+
+        string trimmed = (name ?? string.Empty).Trim();
+        string? error = trimmed.Length == 0 ? UserService.NameMissing
+            : await db.Tenants.AnyAsync(t => t.Id != tenantId && t.Name.ToLower() == trimmed.ToLower()) ? NameTaken
+            : !isActive && tenantId == (_current.HomeTenantId ?? _current.TenantId) ? OwnStaysOn   // whoever does it could not sign in any more
+            : null;
+        if (error is not null)
+        {
+            return error;
+        }
+
+        tenant.Name = trimmed;
+        tenant.Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+        tenant.IsActive = isActive;
+        await db.SaveChangesAsync();
+        scope.ServiceProvider.GetRequiredService<SessionCache>().Clear();   // the name is in every session of its people; one that has it open ends or goes home when it is off
+        return null;
+    }
+
     /// <summary>Deletes a tenant with everything in it (users, mailboxes, messages). Returns an error text or null.</summary>
     public async Task<string?> DeleteAsync(long tenantId)
     {
-        if (_current.TenantId == tenantId)
-        {
-            return "You cannot delete the tenant you are working in. Switch to another tenant first.";
-        }
-
-        using IServiceScope scope = _scopes.CreateScope();
-        scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAs(_current.UserId, null, true, Permissions.All);
+        using IServiceScope scope = OwnScope();
         var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
         var mailboxes = scope.ServiceProvider.GetRequiredService<MailboxService>();
 
+        // Also keeps whoever asks from deleting their own home.
         if (await db.Users.IgnoreQueryFilters().AnyAsync(u => u.TenantId == tenantId && u.IsSystemAdmin))
         {
-            return "This tenant contains a system administrator. Move or remove that user first.";
+            return HasPlatformAdministrator;
         }
 
         // Its people go with it, also where they are guests: what they forward out of other tenants stops, as when one of them is deleted.

@@ -3,31 +3,54 @@
 @{
     ViewData["Breadcrumb"] = "Platform";
     ViewData["Title"] = L["Platform"].Value;
-    ViewData["Description"] = L["The whole installation: every tenant and what is in it. The lists in the menu show everything of all tenants at once; a row opens in its tenant."].Value;
-    string openLabel = L["Open the administration of this tenant"].Value;
 }
 
-<div class="mat-cols">
-    <mm-card class="mat-col-12" title='@L["Server"]' icon="server">
-        <dl class="mat-kv">
-            <dt>@L["Version"]</dt><dd class="mat-mono">@AppInfo.Version</dd>
-            <dt>@L["Host name"]</dt><dd>@Model.Hostname</dd>
-            <dt>@L["Started"]</dt><dd>@Fmt.DateTimeText(AppInfo.StartedAt)</dd>
-            <dt>@L["Certificate"]</dt>
-            <dd>
-                @if (Model.Certificate is { } cert)
+<div class="mat-cols mm-overview">
+    <div class="mat-col-12 mat-col-lg-8">
+        <mm-table item-count="Model.Rows.Count" empty-text='@L["No companies match."]' empty-icon="building" caption='@L["Companies"]'>
+            <thead>
+                <tr>
+                    <th>@L["Company"]</th>
+                    <th class="mat-num">@L["People"]</th>
+                    <th class="mat-num mat-hide-sm">@L["Mailboxes"]</th>
+                    <th class="mat-num mat-hide-sm">@L["Domains"]</th>
+                    <th class="mat-num">@L["External accounts"]</th>
+                    <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var company in Model.Rows)
                 {
-                    <div>@cert.Subject</div>
-                    <div class="mat-muted">
-                        @if (cert.IsSelfSigned) { <mm-badge kind="warn">@L["Self-signed"]</mm-badge> }
-                        @string.Format(L["valid until {0}"].Value, Fmt.DateText(cert.NotAfter))
-                    </div>
+                    <tr data-row-href="/Platform/Tenants/Edit?id=@company.Id">
+                        <td>
+                            <div class="mat-table__name"><span><a href="/Platform/Tenants/Edit?id=@company.Id">@company.Name</a> @if (!company.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</span></div>
+                        </td>
+                        <td class="mat-num">@company.People</td>
+                        <td class="mat-num mat-hide-sm">@company.Mailboxes</td>
+                        <td class="mat-num mat-hide-sm">@company.Domains</td>
+                        <td class="mat-num">
+                            @if (company.AccountErrors > 0) { <mm-badge kind="danger">@L["{0} failing", company.AccountErrors]</mm-badge> } else { @company.Accounts }
+                        </td>
+                        <td class="mat-table__cell-actions">
+                            <div class="mat-table__actions"><partial name="_OpenInTenant" model='new OpenInTenant(company.Id, "/Admin", L["Open"].Value, IsButton: true)' /></div>
+                        </td>
+                    </tr>
                 }
-                else
-                {
-                    <mm-badge kind="danger">@L["None"]</mm-badge>
-                }
-            </dd>
+            </tbody>
+        </mm-table>
+    </div>
+
+    <mm-card class="mat-col-12 mat-col-lg-4" title='@L["Server"]' icon="server">
+        @if (Model.DomainsToConfirm > 0)
+        {
+            <div class="mm-step mm-server-step">
+                <span>@string.Format(L["Domains to confirm: {0}"].Value, Model.DomainsToConfirm)</span>
+                <mm-button variant="secondary" small="true" href="/Platform/Domains?Status=waiting">@L["Show"]</mm-button>
+            </div>
+        }
+        <dl class="mat-kv mm-kv-short">
+            <dt>@L["MatIdentity"]</dt>
+            <dd><a href="/Platform/Connections">@(Model.IdentityConnected ? L["Connected"] : L["Not connected"])</a></dd>
             <dt>@L["Backup"]</dt>
             <dd>
                 @if (Model.Backup.Plans == 0)
@@ -47,41 +70,21 @@
                     <a href="/Platform/Backup"><mm-badge kind="warn">@(Model.Backup.LastBackup is null ? L["No backup yet"].Value : string.Format(L["Last: {0}"].Value, Fmt.Ago(Model.Backup.LastBackup)))</mm-badge></a>
                 }
             </dd>
+            <dt>@L["Certificate"]</dt>
+            <dd>
+                @if (Model.Certificate is { } cert)
+                {
+                    <a href="/Platform/Settings/Certificate">@string.Format(L["valid until {0}"].Value, Fmt.DateText(cert.NotAfter))</a>
+                    @if (cert.IsSelfSigned) { <mm-badge kind="warn">@L["Self-signed"]</mm-badge> }
+                }
+                else
+                {
+                    <a href="/Platform/Settings/Certificate"><mm-badge kind="danger">@L["None"]</mm-badge></a>
+                }
+            </dd>
+            <dt>@L["Host name"]</dt><dd>@Model.Hostname</dd>
+            <dt>@L["Version"]</dt><dd>@AppInfo.Version</dd>
+            <dt>@L["Started"]</dt><dd>@Fmt.DateTimeText(AppInfo.StartedAt)</dd>
         </dl>
     </mm-card>
 </div>
-
-<mm-table item-count="Model.Rows.Count" empty-text='@L["No tenants yet."]' empty-icon="building">
-    <thead>
-        <tr>
-            <th>@L["Tenant"]</th>
-            <th class="mat-num">@L["Users"]</th>
-            <th class="mat-num mat-hide-sm">@L["Members"]</th>
-            <th class="mat-num mat-hide-sm">@L["Mailboxes"]</th>
-            <th class="mat-num mat-hide-sm">@L["Domains"]</th>
-            <th>@L["Connected accounts"]</th>
-            <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var tenant in Model.Rows)
-        {
-            <tr data-row-submit>
-                <td>
-                    <div class="mat-table__name"><span><partial name="_OpenInTenant" model='new OpenInTenant(tenant.Id, "/Admin", tenant.Name)' />@if (!tenant.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</span></div>
-                </td>
-                <td class="mat-num">@tenant.Users</td>
-                <td class="mat-num mat-hide-sm">@tenant.Members</td>
-                <td class="mat-num mat-hide-sm">@tenant.Mailboxes</td>
-                <td class="mat-num mat-hide-sm">@tenant.Domains</td>
-                <td>
-                    <span>@tenant.Accounts</span>
-                    @if (tenant.AccountErrors > 0) { <mm-badge kind="danger">@L["{0} failing", tenant.AccountErrors]</mm-badge> }
-                </td>
-                <td class="mat-table__cell-actions">
-                    <div class="mat-table__actions"><partial name="_OpenInTenant" model='new OpenInTenant(tenant.Id, "/Admin", openLabel, OpenInTenant.OpenIcon)' /></div>
-                </td>
-            </tr>
-        }
-    </tbody>
-</mm-table>

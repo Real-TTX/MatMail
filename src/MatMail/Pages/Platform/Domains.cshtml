@@ -2,22 +2,22 @@
 @model MatMail.Pages.Platform.DomainsModel
 @{
     ViewData["Breadcrumb"] = "Platform / Domains";
-    ViewData["Title"] = L["Domains of all tenants"].Value;
-    ViewData["Description"] = L["Every domain of every tenant and the tenant it belongs to (a domain exists once on the server). A row opens in its tenant."].Value;
-    string openLabel = L["Open in its tenant"].Value;
+    ViewData["Title"] = L["Domains"].Value;
+    string openLabel = L["Open in its company"].Value;
 }
 
 <mm-list>
 <mm-toolbar count="Model.Paged.Total">
     <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search domains…"]' />
-    <mm-toolbar-select name="TenantId" label='@L["Tenant"]' value="@Model.TenantId?.ToString()">
-        <option value="">@L["All tenants"]</option>
+    <mm-toolbar-select name="TenantId" label='@L["Company"]' value="@Model.TenantId?.ToString()">
+        <option value="">@L["All companies"]</option>
         @foreach (var tenant in Model.Tenants) { <option value="@tenant.Id">@tenant.Name</option> }
     </mm-toolbar-select>
     <mm-toolbar-select name="Status" label='@L["Status"]' value="@Model.Status">
         <option value="">@L["All"]</option>
         <option value="active">@L["Active"]</option>
         <option value="inactive">@L["Inactive"]</option>
+        <option value="waiting">@L["Not confirmed"]</option>
     </mm-toolbar-select>
     <mm-toolbar-select name="Sort" label='@L["Sort"]' value="@Model.Sort">
         <option value="name_asc">@L["Name (A–Z)"]</option>
@@ -26,14 +26,13 @@
     </mm-toolbar-select>
 </mm-toolbar>
 
-<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No domains yet."]' empty-icon="globe">
+<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No domains match."]' empty-icon="globe">
     <thead>
         <tr>
             <th>@L["Domain"]</th>
-            <th>@L["Tenant"]</th>
+            <th>@L["Company"]</th>
             <th class="mat-num mat-hide-sm">@L["Addresses"]</th>
             <th class="mat-hide-sm">@L["Unknown addresses"]</th>
-            <th>@L["Status"]</th>
             <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
         </tr>
     </thead>
@@ -43,14 +42,23 @@
             string target = "/Admin/Domains/Edit?id=" + domain.Id;
             <tr data-row-submit>
                 <td>
-                    <div class="mat-table__name"><span><partial name="_OpenInTenant" model="new OpenInTenant(domain.TenantId, target, domain.Name)" />@if (!string.IsNullOrEmpty(domain.Notes)) { <small>@domain.Notes</small> }</span></div>
+                    <div class="mat-table__name"><span><partial name="_OpenInTenant" model="new OpenInTenant(domain.TenantId, target, domain.Name)" /> @if (!domain.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> } @if (domain.Waits) { <mm-badge kind="warn">@L["Not confirmed"]</mm-badge> }@if (!string.IsNullOrEmpty(domain.Notes)) { <small>@domain.Notes</small> }</span></div>
                 </td>
                 <td>@Model.TenantName(domain.TenantId)</td>
                 <td class="mat-num mat-hide-sm">@domain.Addresses</td>
-                <td class="mat-hide-sm">@(domain.CatchAllMailbox is null ? L["Go to “Unassigned”"].Value : domain.CatchAllMailbox)</td>
-                <td>@if (domain.IsActive) { <mm-badge kind="ok">@L["Active"]</mm-badge> } else { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</td>
+                <td class="mat-hide-sm">@(domain.CatchAllMailbox is null ? L["Unassigned"].Value : domain.CatchAllMailbox)</td>
                 <td class="mat-table__cell-actions">
-                    <div class="mat-table__actions"><partial name="_OpenInTenant" model='new OpenInTenant(domain.TenantId, target, openLabel, OpenInTenant.OpenIcon)' /></div>
+                    <div class="mat-table__actions">
+                        @if (domain.Waits)
+                        {
+                            <form method="post" asp-page-handler="Confirm" asp-route-Search="@Model.Search" asp-route-TenantId="@Model.TenantId" asp-route-Status="@Model.Status" asp-route-Sort="@Model.Sort" data-no-busy>
+                                <input type="hidden" name="id" value="@domain.Id" />
+                                <mm-button variant="secondary" small="true" confirm-ok='@L["Confirm"]'
+                                           confirm='@string.Format(L["Does {0} belong to {1}?"].Value, domain.Name, Model.TenantName(domain.TenantId))'>@L["Confirm"]</mm-button>
+                            </form>
+                        }
+                        <partial name="_OpenInTenant" model='new OpenInTenant(domain.TenantId, target, openLabel, OpenInTenant.OpenIcon)' />
+                    </div>
                 </td>
             </tr>
         }
@@ -60,6 +68,6 @@
 <mm-pagination current-page="Model.Paged.PageNumber" total-pages="Model.Paged.TotalPages" total-count="Model.Paged.Total" page-size="Model.Paged.PageSize" />
 
 <mm-list-actions>
-    <mm-button variant="primary" href="/Platform/New?What=domain" icon="plus">@L["New domain"]</mm-button>
+    <mm-button variant="primary" href="/Platform/New?What=domain" icon="plus">@L["Add domain"]</mm-button>
 </mm-list-actions>
 </mm-list>

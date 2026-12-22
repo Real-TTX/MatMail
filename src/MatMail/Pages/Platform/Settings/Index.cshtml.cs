@@ -1,3 +1,4 @@
+using System.Globalization;
 using MatMail.Configuration;
 using MatMail.Data;
 using MatMail.Services;
@@ -8,12 +9,15 @@ using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Platform.Settings;
 
-public class IndexModel(AppConfig effective, ActivityLogger log, CurrentUser currentUser, IStringLocalizer<SharedResource> l, ServerName serverName) : PageModel
+public class IndexModel(
+    ActivityLogger log, CurrentUser currentUser, IStringLocalizer<SharedResource> l, ServerName serverName, SystemMailSetting systemMail,
+    CertificateProvider certificates) : PageModel
 {
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
-    public int WebPort => effective.Server.WebPort;
+    /// <summary>What the servers show; it has a page of its own.</summary>
+    public CertificateInfo? Certificate => certificates.Describe();
 
     public IReadOnlyList<SelectListItem> CultureItems => new[] { new SelectListItem("Deutsch", "de-DE"), new SelectListItem("English", "en-US") };
     public IReadOnlyList<SelectListItem> ThemeItems => new[]
@@ -21,6 +25,9 @@ public class IndexModel(AppConfig effective, ActivityLogger log, CurrentUser cur
         new SelectListItem(l["System"].Value, "system"), new SelectListItem(l["Light"].Value, "light"), new SelectListItem(l["Dark"].Value, "dark"),
     };
     public IReadOnlyList<SelectListItem> AccentItems => ThemeService.AccentChoices(l).Select(a => new SelectListItem(a.Label, a.Key)).ToList();
+
+    /// <summary>The accounts messages of MatMail can leave through, each with its tenant: its administrators read what is sent there.</summary>
+    public IReadOnlyList<SelectListItem> SystemMailItems { get; private set; } = [];
 
     public class InputModel
     {
@@ -44,6 +51,9 @@ public class IndexModel(AppConfig effective, ActivityLogger log, CurrentUser cur
         public string QueueRetryMinutes { get; set; } = string.Empty;
         public int QueueMaxAgeHours { get; set; }
         public bool QueueAllowDirectDelivery { get; set; }
+
+        /// <summary>The account messages of MatMail itself leave through; null: chosen automatically. In the database, not in the file.</summary>
+        public long? SystemMailAccountId { get; set; }
         public bool SyncEnabled { get; set; }
         public int SyncMaxParallel { get; set; }
         public bool PushEnabled { get; set; }
@@ -66,10 +76,16 @@ public class IndexModel(AppConfig effective, ActivityLogger log, CurrentUser cur
 
     public string? SuggestedName => ServerName.PublicNameOf(Request.Host);
 
-    public void OnGet() => Input = ToInput(AppConfigLoader.LoadFile(AppInfo.DataDir));
+    public async Task OnGetAsync()
+    {
+        Input = ToInput(AppConfigLoader.LoadFile(AppInfo.DataDir));
+        Input.SystemMailAccountId = await systemMail.ChosenAsync(HttpContext.RequestAborted);
+        await LoadAccountsAsync();
+    }
 
     public async Task<IActionResult> OnPostAsync()
     {
+        await LoadAccountsAsync();
         Validate();
         if (!ModelState.IsValid)
         {
@@ -89,13 +105,24 @@ public class IndexModel(AppConfig effective, ActivityLogger log, CurrentUser cur
             return Page();
         }
 
+        await systemMail.SaveAsync(Input.SystemMailAccountId);
         await log.InfoAsync(ActivityCategory.Admin, "Server settings were changed.", userId: currentUser.UserId);
         this.Notify(l["The settings were saved. Ports and server switches apply after a restart of the container."].Value);
         return RedirectToPage();
     }
 
+    private async Task LoadAccountsAsync()
+        => SystemMailItems = (await systemMail.ChoicesAsync(HttpContext.RequestAborted))
+            .Select(a => new SelectListItem($"{a.Address} – {a.Company}", a.Id.ToString(CultureInfo.InvariantCulture)))
+            .Prepend(new SelectListItem(l["Automatic"].Value, string.Empty)).ToList();
+
     private void Validate()
     {
+        if (Input.SystemMailAccountId is long account && SystemMailItems.All(i => i.Value != account.ToString(CultureInfo.InvariantCulture)))
+        {
+            ModelState.AddModelError("Input.SystemMailAccountId", l["Choose one of the options."]);
+        }
+
         if (string.IsNullOrWhiteSpace(Input.Hostname))
         {
             ModelState.AddModelError("Input.Hostname", l["The host name is required."]);

@@ -481,12 +481,12 @@ public class AccountNamesTests : IAsyncLifetime
                 using (IServiceScope platform = _host.Scope())
                 {
                     var tenants = platform.ServiceProvider.GetRequiredService<TenantService>();
-                    foreach ((string name, string error) in new[] { (address, AccountNames.EmailTaken), ("eva", AccountNames.UsernameTaken) })
-                    {
-                        Assert.Equal((null, error), await tenants.CreateAsync("Thieves", null, firstAdministrator: new FirstAdministrator(name, "Thief", Password)));
-                    }
-
-                    Assert.Null((await tenants.CreateAsync("Thieves", null, firstAdministrator: new FirstAdministrator("free@thieves.example", "Free", Password))).Error);
+                    Assert.Equal((null, AccountNames.EmailInvalid), await tenants.CreateAsync("Thieves", null, new FirstAdministrator(false, "eva", "Thief", Password)));
+                    (Tenant? tenant, string? error) = await tenants.CreateAsync("Thieves", null, new FirstAdministrator(false, address, "Thief", Password));
+                    Assert.Null(error);   // Eva is asked whether she wants to: no second person gets her address
+                    Assert.False(await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().AnyAsync(u => u.TenantId == tenant!.Id)));
+                    Assert.Null((await tenants.CreateAsync("More thieves", null, new FirstAdministrator(false, "free@thieves.example", "Free", Password))).Error);
+                    Assert.Equal(1, await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().CountAsync(u => u.Email == "free@thieves.example")));
                 }
 
                 break;

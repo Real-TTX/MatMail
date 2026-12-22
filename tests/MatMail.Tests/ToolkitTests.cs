@@ -342,7 +342,7 @@ public partial class ToolkitTests
         string[] platform = menus.Single(m => m.Id == "platform").Pages.Select(p => p.Href!).ToArray();
         string[] administration = menus.Single(m => m.Id == "admin").Pages.Select(p => p.Href!).ToArray();
 
-        foreach (string wholeInstallation in new[] { "/Platform/Tenants", "/Platform/Settings", "/Platform/Backup", "/Platform", "/Platform/Accounts", "/Platform/Mailboxes", "/Platform/Domains", "/Platform/Users" })
+        foreach (string wholeInstallation in new[] { "/Platform/Tenants", "/Platform/Settings", "/Platform/Connections", "/Platform/Backup", "/Platform", "/Platform/Accounts", "/Platform/Mailboxes", "/Platform/Domains", "/Platform/Users" })
         {
             Assert.Contains(wholeInstallation, platform);
             Assert.DoesNotContain(wholeInstallation, administration);

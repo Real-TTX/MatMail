@@ -2,22 +2,21 @@
 @model MatMail.Pages.Platform.MailboxesModel
 @{
     ViewData["Breadcrumb"] = "Platform / Mailboxes";
-    ViewData["Title"] = L["Mailboxes of all tenants"].Value;
-    ViewData["Description"] = L["Every mailbox of every tenant with its addresses and how full it is. A row opens in its tenant."].Value;
-    string openLabel = L["Open in its tenant"].Value;
+    ViewData["Title"] = L["Mailboxes"].Value;
+    string openLabel = L["Open in its company"].Value;
 }
 
 <mm-list>
 <mm-toolbar count="Model.Paged.Total">
     <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search name, address or owner…"]' />
-    <mm-toolbar-select name="TenantId" label='@L["Tenant"]' value="@Model.TenantId?.ToString()">
-        <option value="">@L["All tenants"]</option>
+    <mm-toolbar-select name="TenantId" label='@L["Company"]' value="@Model.TenantId?.ToString()">
+        <option value="">@L["All companies"]</option>
         @foreach (var tenant in Model.Tenants) { <option value="@tenant.Id">@tenant.Name</option> }
     </mm-toolbar-select>
     <mm-toolbar-select name="Type" label='@L["Type"]' value="@Model.Type">
         <option value="">@L["All types"]</option>
         <option value="Personal">@L["Personal"]</option>
-        <option value="Shared">@L["Public folder"]</option>
+        <option value="Shared">@L["Shared mailbox"]</option>
     </mm-toolbar-select>
     <mm-toolbar-select name="Status" label='@L["Status"]' value="@Model.Status">
         <option value="">@L["All"]</option>
@@ -37,12 +36,11 @@
     <thead>
         <tr>
             <th>@L["Mailbox"]</th>
-            <th>@L["Tenant"]</th>
+            <th>@L["Company"]</th>
             <th class="mat-hide-sm">@L["Type"]</th>
             <th>@L["Addresses"]</th>
             <th class="mat-num mat-hide-sm">@L["Messages"]</th>
             <th class="mat-num mat-hide-sm">@L["Storage"]</th>
-            <th>@L["Status"]</th>
             <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
         </tr>
     </thead>
@@ -52,12 +50,11 @@
             string target = "/Admin/Mailboxes/Edit?id=" + mailbox.Id;
             <tr data-row-submit>
                 <td>
-                    <div class="mat-table__name"><span><partial name="_OpenInTenant" model="new OpenInTenant(mailbox.TenantId, target, mailbox.Name)" />@if (mailbox.OwnerName is not null) { <small>@mailbox.OwnerName</small> }</span></div>
+                    <div class="mat-table__name"><span><partial name="_OpenInTenant" model="new OpenInTenant(mailbox.TenantId, target, mailbox.Name)" /> @if (!mailbox.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }@if (mailbox.OwnerName is not null && mailbox.OwnerName != mailbox.Name) { <small>@mailbox.OwnerName</small> }</span></div>
                 </td>
                 <td>@Model.TenantName(mailbox.TenantId)</td>
                 <td class="mat-hide-sm">
-                    @if (mailbox.Type == MailboxType.Shared) { <mm-badge kind="info" icon="users">@L["Public folder"]</mm-badge> }
-                    else { <mm-badge kind="muted" icon="user">@L["Personal"]</mm-badge> }
+                    @(mailbox.Type == MailboxType.Shared ? L["Shared mailbox"] : L["Personal"])
                 </td>
                 <td>
                     @if (mailbox.PrimaryAddress is null) { <span class="mat-muted">–</span> }
@@ -76,7 +73,6 @@
                     }
                     else { <span class="mat-nowrap">@(mailbox.UsedBytes == 0 ? "–" : Fmt.Size(mailbox.UsedBytes))</span> }
                 </td>
-                <td>@if (mailbox.IsActive) { <mm-badge kind="ok">@L["Active"]</mm-badge> } else { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</td>
                 <td class="mat-table__cell-actions">
                     <div class="mat-table__actions"><partial name="_OpenInTenant" model='new OpenInTenant(mailbox.TenantId, target, openLabel, OpenInTenant.OpenIcon)' /></div>
                 </td>
@@ -88,6 +84,6 @@
 <mm-pagination current-page="Model.Paged.PageNumber" total-pages="Model.Paged.TotalPages" total-count="Model.Paged.Total" page-size="Model.Paged.PageSize" />
 
 <mm-list-actions>
-    <mm-button variant="primary" href="/Platform/New?What=mailbox" icon="plus">@L["New mailbox"]</mm-button>
+    <mm-button variant="primary" href="/Platform/New?What=mailbox" icon="plus">@L["Create a mailbox"]</mm-button>
 </mm-list-actions>
 </mm-list>

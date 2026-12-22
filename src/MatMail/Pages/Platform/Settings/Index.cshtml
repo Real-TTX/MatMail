@@ -2,32 +2,49 @@
 @model MatMail.Pages.Platform.Settings.IndexModel
 @{
     ViewData["Breadcrumb"] = "Platform / Server settings";
-    ViewData["Description"] = L["Settings of the whole installation (stored in config/app.json in the data volume). Environment variables MATMAIL__Section__Key override them."].Value;
+    ViewData["Title"] = L["Server settings"].Value;
     ViewData["Width"] = "narrow";
 }
 
-<partial name="_SettingsTabs" model='"settings"' />
-
 @if (Model.NameIsUnset)
 {
-    <mm-alert kind="warn">@(Model.SuggestedName is { } suggested
-        ? string.Format(L["The server has no public name yet. Mail programs, the certificate and other mail servers need one – probably {0}, the name you opened this page under."].Value, suggested)
-        : L["The server has no public name yet. Mail programs, the certificate and other mail servers need one: enter the name it is reached under, e.g. mail.example.com."].Value)</mm-alert>
+    <mm-alert kind="warn">
+        @L["This server has no public name yet. Enter the name it is reached under."]
+        @if (Model.SuggestedName is { } suggested)
+        {
+            @string.Format(L["Probably {0}."].Value, suggested)
+        }
+    </mm-alert>
 }
 
 <mm-form>
     <mm-tabs class="mm-tabs">
         <mm-tab-panel title='@L["Server"]' icon="server">
-            <mm-form-section title='@L["Address and web interface"]' icon="globe" columns="2"
-                             description='@string.Format(L["The web interface listens on port {0} (set by the container)."].Value, Model.WebPort)'>
+            <mm-form-section title='@L["Address and web interface"]' icon="globe" columns="2">
                 <mm-field asp-for="Input.Hostname" label='@L["Public host name"]' placeholder="mail.example.com" full="true"
-                          help='@L["The name mail programs connect to and other mail servers see (greeting, HELO, the generated certificate). It holds at once."]' />
+                          help='@L["Mail programs and other mail servers reach this server under this name."]' />
                 <mm-field asp-for="Input.MaxUploadMb" kind="number" label='@L["Largest message / attachment upload"]' suffix="MB" />
+            </mm-form-section>
+            <mm-form-section title='@L["TLS certificate"]' icon="lock">
+                <div class="mm-step">
+                    <span>
+                        @if (Model.Certificate is { } certificate)
+                        {
+                            @($"{certificate.Subject.Replace("CN=", string.Empty)}, {string.Format(L["valid until {0}"].Value, Fmt.DateText(certificate.NotAfter))}")
+                            @if (certificate.IsSelfSigned) { <mm-badge kind="warn">@L["Self-signed"]</mm-badge> }
+                        }
+                        else
+                        {
+                            <mm-badge kind="danger">@L["No certificate"]</mm-badge>
+                        }
+                    </span>
+                    <mm-button variant="secondary" small="true" href="/Platform/Settings/Certificate">@L["Show"]</mm-button>
+                </div>
             </mm-form-section>
         </mm-tab-panel>
 
         <mm-tab-panel title='@L["Mail servers"]' icon="mail">
-            <mm-form-section title="SMTP" icon="send" description='@L["Receives mail from other servers, accepts mail from mail programs and relays for trusted networks. Port 0 switches a listener off."]'>
+            <mm-form-section title="SMTP" icon="send" description='@L["Port 0 switches a port off."]'>
                 <mm-field asp-for="Input.SmtpEnabled" kind="checkbox" label='@L["SMTP server enabled"]' />
                 <div class="mat-form__grid mat-form__grid--3">
                     <mm-field asp-for="Input.SmtpPort" kind="number" label='@L["Port (servers, relay)"]' />
@@ -40,7 +57,7 @@
                 </div>
                 <mm-field asp-for="Input.SmtpRequireTlsForAuth" kind="checkbox" label='@L["Sign-in only over an encrypted connection"]' />
             </mm-form-section>
-            <mm-form-section title="IMAP" icon="inbox" description='@L["Lets Outlook, Thunderbird and phones read and organise mail."]'>
+            <mm-form-section title="IMAP" icon="inbox">
                 <mm-field asp-for="Input.ImapEnabled" kind="checkbox" label='@L["IMAP server enabled"]' />
                 <div class="mat-form__grid">
                     <mm-field asp-for="Input.ImapPort" kind="number" label='@L["Port (STARTTLS)"]' />
@@ -56,14 +73,16 @@
                 <mm-field asp-for="Input.QueueEnabled" kind="checkbox" label='@L["Deliver queued mail"]' full="true" />
                 <mm-field asp-for="Input.QueueRetryMinutes" label='@L["Waiting times between attempts"]' suffix='@L["minutes"]' help='@L["Comma separated: after the first failure, the second, …; the last value repeats."]' />
                 <mm-field asp-for="Input.QueueMaxAgeHours" kind="number" label='@L["Give up after"]' suffix='@L["hours"]' />
-                <mm-field asp-for="Input.QueueAllowDirectDelivery" kind="checkbox" label='@L["Deliver directly to the recipient’s server when no provider account applies"]' full="true" />
+                <mm-field asp-for="Input.QueueAllowDirectDelivery" kind="checkbox" label='@L["Deliver directly to the recipient’s server when no external account applies"]' full="true" />
+                <mm-field asp-for="Input.SystemMailAccountId" kind="select" label='@L["Account for messages of MatMail"]' asp-items="Model.SystemMailItems" full="true"
+                          help='@L["Choose one only platform administrators can read."]' />
             </mm-form-section>
-            <mm-form-section title='@L["Provider synchronisation"]' icon="refresh" columns="2">
-                <mm-field asp-for="Input.SyncEnabled" kind="checkbox" label='@L["Fetch mail from connected accounts"]' full="true" />
+            <mm-form-section title='@L["External accounts"]' icon="refresh" columns="2">
+                <mm-field asp-for="Input.SyncEnabled" kind="checkbox" label='@L["Fetch mail from external accounts"]' full="true" />
                 <mm-field asp-for="Input.SyncMaxParallel" kind="number" label='@L["Accounts synchronised at the same time"]' />
             </mm-form-section>
             <mm-form-section title='@L["Notifications"]' icon="bell">
-                <mm-field asp-for="Input.PushEnabled" kind="checkbox" label='@L["Notify devices about new mail"]' help='@L["People turn this on per device in their account (App). The push service of the browser carries the message; it needs https."]' />
+                <mm-field asp-for="Input.PushEnabled" kind="checkbox" label='@L["Notify devices about new mail"]' help='@L["Everybody turns it on for each device in their account."]' />
             </mm-form-section>
         </mm-tab-panel>
 
@@ -80,7 +99,7 @@
         </mm-tab-panel>
 
         <mm-tab-panel title='@L["Display"]' icon="sliders">
-            <mm-form-section title='@L["Defaults for new users"]' icon="user" columns="2">
+            <mm-form-section title='@L["Defaults for new people"]' icon="user" columns="2">
                 <mm-field asp-for="Input.TimeZone" label='@L["Time zone"]' placeholder="Europe/Berlin" />
                 <mm-field asp-for="Input.Culture" kind="select" label='@L["Language"]' asp-items="Model.CultureItems" />
                 <mm-field asp-for="Input.ThemeMode" kind="select" label='@L["Theme"]' asp-items="Model.ThemeItems" />
@@ -91,6 +110,6 @@
 
     <mm-button-row>
         <mm-button variant="primary" type="submit" icon="save">@L["Save"]</mm-button>
-        <mm-button variant="secondary" href="/Admin" icon="back">@L["Back"]</mm-button>
+        <mm-button variant="secondary" href="/Platform" icon="back">@L["Back"]</mm-button>
     </mm-button-row>
 </mm-form>

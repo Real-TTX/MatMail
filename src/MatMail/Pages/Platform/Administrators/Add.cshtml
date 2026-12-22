@@ -1,19 +1,37 @@
 @page "/Platform/Administrators/Add"
 @model MatMail.Pages.Platform.Administrators.AddModel
 @{
-    ViewData["Breadcrumb"] = "Platform / Administrators / Add";
+    ViewData["Breadcrumb"] = "Platform / Platform administrators / Add a platform administrator";
     ViewData["Title"] = L["Add a platform administrator"].Value;
-    ViewData["Description"] = L["An existing user of any tenant gets the platform as well. They keep their tenant and their roles there."].Value;
     ViewData["Width"] = "narrow";
 }
 
 <mm-form>
-    <mm-form-section title='@L["Who"]' icon="shield">
-        <mm-field asp-for="Username" label='@L["Login name"]' autofocus="autofocus" />
-    </mm-form-section>
+    @if (Model.Person is { } person)
+    {
+        <input type="hidden" name="id" value="@person.UserId" />
+        <mm-form-section title="@person.DisplayName" icon="user">
+            <dl class="mat-kv">
+                <dt>@L["E-mail"]</dt><dd>@person.AccountName</dd>
+                <dt>@L["Company"]</dt><dd>@person.Company</dd>
+            </dl>
+            <p class="mat-muted">@string.Format(L["The administrators of {0} manage this account."].Value, person.Company)</p>
+        </mm-form-section>
 
-    <mm-button-row>
-        <mm-button variant="primary" type="submit" icon="save">@L["Save"]</mm-button>
-        <mm-button variant="secondary" href="/Platform/Administrators" icon="back">@L["Back"]</mm-button>
-    </mm-button-row>
+        <mm-button-row>
+            <mm-button variant="primary" type="submit" handler="Give" icon="shield">@L["Give the right"]</mm-button>
+            <mm-button variant="secondary" href="/Platform/Administrators/Add" icon="back">@L["Back"]</mm-button>
+        </mm-button-row>
+    }
+    else
+    {
+        <mm-form-section>
+            <mm-field asp-for="Email" label='@L["E-mail"]' autocomplete="off" autofocus="autofocus" />
+        </mm-form-section>
+
+        <mm-button-row>
+            <mm-button variant="primary" type="submit" icon="arrow-right">@L["Continue"]</mm-button>
+            <mm-button variant="secondary" href="/Platform/Administrators" icon="back">@L["Back"]</mm-button>
+        </mm-button-row>
+    }
 </mm-form>

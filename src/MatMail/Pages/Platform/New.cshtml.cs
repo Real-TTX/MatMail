@@ -8,7 +8,7 @@ using Microsoft.Extensions.Localization;
 namespace MatMail.Pages.Platform;
 
 /// <summary>
-/// Something new from a list of the platform: a connected account, a mailbox, a domain or a user always belongs to one tenant, so this page asks
+/// Something new from a list of the platform: an external account, a mailbox, a domain or a person always belongs to one tenant, so this page asks
 /// which, switches the session into it and opens the form of that tenant's administration (where the platform administrator then works with
 /// the warning bar and the log of <see cref="PlatformAdminAuditMiddleware"/>).
 /// </summary>
@@ -29,10 +29,10 @@ public class NewModel(PlatformListService lists, SignInService signIn, IStringLo
 
     private IReadOnlyList<Kind> Kinds =>
     [
-        new("account", l["New connected account"].Value, "/Admin/Accounts/Edit", "/Platform/Accounts"),
-        new("mailbox", l["New mailbox"].Value, "/Admin/Mailboxes/Edit", "/Platform/Mailboxes"),
-        new("domain", l["New domain"].Value, "/Admin/Domains/Edit", "/Platform/Domains"),
-        new("user", l["New user"].Value, "/Admin/Users/Edit", "/Platform/Users"),
+        new("account", l["Add account"].Value, "/Admin/Accounts/Edit", "/Platform/Accounts"),
+        new("mailbox", l["Create a mailbox"].Value, "/Admin/Mailboxes/Edit", "/Platform/Mailboxes"),
+        new("domain", l["Add domain"].Value, "/Admin/Domains/Edit", "/Platform/Domains"),
+        new("user", l["Add person"].Value, "/Admin/Users/New", "/Platform/Users"),
     ];
 
     public async Task<IActionResult> OnGetAsync()
@@ -54,13 +54,13 @@ public class NewModel(PlatformListService lists, SignInService signIn, IStringLo
 
         if (TenantId is not long tenantId || TenantItems.All(t => t.Value != tenantId.ToString()))
         {
-            ModelState.AddModelError(nameof(TenantId), l["Choose the tenant it belongs to."]);
+            ModelState.AddModelError(nameof(TenantId), l["Choose a company."]);
             return Page();
         }
 
         if (!Guid.TryParse(User.FindFirstValue(AppClaims.SessionToken), out Guid token) || !await signIn.SwitchTenantAsync(token, tenantId))
         {
-            ModelState.AddModelError(nameof(TenantId), l["The tenant could not be opened."]);
+            ModelState.AddModelError(nameof(TenantId), l[MembershipService.CannotBeOpened]);
             return Page();
         }
 

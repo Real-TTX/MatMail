@@ -106,7 +106,7 @@ public sealed partial class BrandingService
         string? slug = string.IsNullOrWhiteSpace(input.Slug) ? null : input.Slug.Trim().ToLowerInvariant();
         if (slug is not null && !SlugPattern().IsMatch(slug))
         {
-            return "The sign-in name may only contain lower-case letters, digits and hyphens (3 to 40 characters).";
+            return "The address may only contain lower-case letters, digits and hyphens (3 to 40 characters).";
         }
 
         string? color = NormalizeColor(input.AccentColor);
@@ -141,12 +141,12 @@ public sealed partial class BrandingService
         Tenant? tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId, cancel);
         if (tenant is null)
         {
-            return "The tenant does not exist.";
+            return TenantService.NoTenant;
         }
 
         if (slug is not null && await db.Tenants.AnyAsync(t => t.Slug == slug && t.Id != tenantId, cancel))
         {
-            return "This sign-in name is already taken.";
+            return "This address is already taken.";
         }
 
         tenant.Slug = slug;

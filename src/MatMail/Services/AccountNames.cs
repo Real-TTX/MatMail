@@ -200,7 +200,7 @@ public sealed class AccountNames(MatMailDbContext db)
     }
 
     /// <summary>The addresses of personal mailboxes at the home of their owner whose domain is confirmed for that tenant.</summary>
-    private IQueryable<MailboxAlias> ProvenMailboxAddresses()
+    internal IQueryable<MailboxAlias> ProvenMailboxAddresses()
         => db.MailboxAliases.IgnoreQueryFilters().AsNoTracking()
             .Where(a => a.Mailbox!.Type == MailboxType.Personal && a.Mailbox.OwnerUser!.TenantId == a.Mailbox.TenantId && !a.Address.StartsWith(MailAddresses.CatchAllPrefix))
             .Where(a => db.Domains.Any(d => d.TenantId == a.Mailbox!.TenantId && d.VerifiedDate != null && a.Address.EndsWith("@" + d.Name)));

@@ -1,10 +1,14 @@
 @model MatMail.Pages.Platform.OpenInTenant
 @* The tenant is switched by a POST of the session, then the page is opened (SwitchTenant takes a local return address only). A click on the row submits it (data-row-form). *@
-<form method="post" action="/Account/SwitchTenant" class="mm-open-form" data-no-busy data-row-form>
+<form method="post" action="/Account/SwitchTenant" class="mm-open-form" data-no-busy data-row-form="@(Model.IsButton ? null : string.Empty)">
     @Html.AntiForgeryToken()
     <input type="hidden" name="tenantId" value="@Model.TenantId" />
     <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
-    @if (Model.Icon is null)
+    @if (Model.IsButton)
+    {
+        <mm-button variant="secondary" small="true">@Model.Text</mm-button>
+    }
+    else if (Model.Icon is null)
     {
         <button type="submit" class="mm-linkbutton">@Model.Text</button>
     }

@@ -40,6 +40,7 @@ public static class ServiceRegistration
         services.AddScoped<AccountNames>();
         services.AddScoped<DomainService>();
         services.AddScoped<SystemMail>();
+        services.AddScoped<SystemMailSetting>();
         services.TryAddSingleton<IMxResolver, DnsMxResolver>();   // SystemMail sends without the worker of the queue
         services.AddSingleton<TryLimiter>();
         services.AddSingleton<WebAddress>();
@@ -70,6 +71,7 @@ public static class ServiceRegistration
         services.AddScoped<MatMail.Platform.MailIdentityUsers>();   // also IMatIdentityUsers (AddMatIdentitySignIn); the pages link a pending account with it
         services.AddScoped<InstanceOverviewService>();
         services.AddScoped<PlatformListService>();
+        services.AddScoped<DashboardService>();
         services.AddScoped<LogListService>();
         services.AddScoped<PlatformAdminService>();
         services.AddSingleton<ServerName>();

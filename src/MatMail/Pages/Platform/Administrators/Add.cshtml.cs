@@ -5,11 +5,17 @@ using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Platform.Administrators;
 
-/// <summary>Makes an existing user (of any tenant) a platform administrator.</summary>
+/// <summary>
+/// Makes somebody who has an account (in any tenant) a platform administrator, in two steps on one page: the address finds the person, then the page
+/// says who it is and who manages the account. The second step sends the person and not the address again: it could be somebody else's by then.
+/// </summary>
 public class AddModel(PlatformAdminService admins, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty]
-    public string? Username { get; set; }
+    public string? Email { get; set; }
+
+    /// <summary>Who was found; null: the first step.</summary>
+    public PlatformCandidate? Person { get; private set; }
 
     public void OnGet()
     {
@@ -17,14 +23,25 @@ public class AddModel(PlatformAdminService admins, IStringLocalizer<SharedResour
 
     public async Task<IActionResult> OnPostAsync()
     {
-        string? error = await admins.GrantAsync(Username);
+        (Person, string? error) = await admins.FindAsync(Email);
         if (error is not null)
         {
-            ModelState.AddModelError(nameof(Username), l[error]);
+            ModelState.AddModelError(nameof(Email), l[error]);
+        }
+
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostGiveAsync(long id)
+    {
+        string? error = await admins.GrantAsync(id);
+        if (error is not null)
+        {
+            ModelState.AddModelError(nameof(Email), l[error]);
             return Page();
         }
 
-        this.Notify(l["The person now administers the platform."].Value);
+        this.Notify(l["The right was given."].Value);
         return RedirectToPage("Index");
     }
 }

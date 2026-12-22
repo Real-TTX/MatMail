@@ -15,6 +15,11 @@ public sealed class DomainInput
     public string? Notes { get; set; }
 }
 
+/// <summary>A domain in the list of its tenant.</summary>
+/// <param name="Waits">A platform administrator still has to say that it belongs to the tenant.</param>
+/// <param name="CatchAllMailbox">Where mail for unknown addresses goes; null: to the unassigned messages.</param>
+public sealed record DomainRow(long Id, string Name, string? Notes, bool IsActive, bool Waits, string? CatchAllMailbox, int Addresses);
+
 /// <summary>
 /// The only writer of <see cref="Domain"/>. A domain is confirmed at once when a platform administrator (or the system) registers it or while there
 /// is only one tenant; every other one waits until a platform administrator says that it belongs to the tenant (<see cref="Domain.VerifiedDate"/>).
@@ -26,8 +31,51 @@ public sealed class DomainService(MatMailDbContext db, AccountNames names, Curre
     public const string NameInvalid = "This is not a valid domain name.";
     public const string NameTaken = "This domain is already registered.";
 
-    private const string NoDomain = "The domain does not exist.";
+    public const string NoDomain = "The domain does not exist.";
     private const string HasAddresses = "Remove the addresses of this domain first.";
+
+    // ---- reading ---------------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>The domains of the open tenant. Status: <c>active</c>, <c>inactive</c>; sort: <c>name_desc</c>, <c>addresses_desc</c>, else by name.</summary>
+    public async Task<PageResult<DomainRow>> ListAsync(string? search, string? status, string? sort, int page)
+    {
+        IQueryable<Domain> query = db.Domains.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            string pattern = Pager.ContainsPattern(search);
+            query = query.Where(d => EF.Functions.ILike(d.Name, pattern) || (d.Notes != null && EF.Functions.ILike(d.Notes, pattern)));
+        }
+
+        query = status switch
+        {
+            "active" => query.Where(d => d.IsActive),
+            "inactive" => query.Where(d => !d.IsActive),
+            _ => query,
+        };
+
+        query = sort switch
+        {
+            "name_desc" => query.OrderByDescending(d => d.Name),
+            "addresses_desc" => query.OrderByDescending(d => db.MailboxAliases.Count(a => a.Address.EndsWith("@" + d.Name))).ThenBy(d => d.Name),
+            _ => query.OrderBy(d => d.Name),
+        };
+
+        return await query
+            .Select(d => new DomainRow(
+                d.Id, d.Name, d.Notes, d.IsActive, d.VerifiedDate == null,
+                d.CatchAllMailbox != null ? d.CatchAllMailbox.Name : null,
+                db.MailboxAliases.Count(a => a.Address.EndsWith("@" + d.Name))))
+            .ToPageAsync(page);
+    }
+
+    /// <summary>A domain of the open tenant; null: it does not exist (any more). Not tracked.</summary>
+    public Task<Domain?> FindAsync(long id, CancellationToken cancel = default) => db.Domains.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id, cancel);
+
+    /// <summary>The mailboxes of the open tenant that can take the mail for unknown addresses.</summary>
+    public async Task<IReadOnlyList<Mailbox>> CatchAllChoicesAsync(CancellationToken cancel = default)
+        => await db.Mailboxes.AsNoTracking().Where(m => m.Type != MailboxType.Unassigned).OrderBy(m => m.Name).ToListAsync(cancel);
+
+    // ---- writing ---------------------------------------------------------------------------------------------------------------------------
 
     /// <summary>A row for a new domain. Whether it is confirmed: <see cref="ConfirmsAtOnceAsync"/>.</summary>
     internal static Domain New(long tenantId, string name, bool confirmed)

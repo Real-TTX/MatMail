@@ -2,16 +2,15 @@
 @model MatMail.Pages.Platform.QueueModel
 @{
     ViewData["Breadcrumb"] = "Platform / Outgoing queue";
-    ViewData["Title"] = L["Outgoing queue of all tenants"].Value;
-    ViewData["Description"] = L["What waits to be delivered to other servers, for every tenant. A row opens in its tenant, where it can be tried again or cancelled."].Value;
-    string openLabel = L["Open in its tenant"].Value;
+    ViewData["Title"] = L["Outgoing queue"].Value;
+    string openLabel = L["Open in its company"].Value;
 }
 
 <mm-list>
 <mm-toolbar count="Model.Paged.Total">
     <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search subject, sender, recipient or error…"]' />
-    <mm-toolbar-select name="TenantId" label='@L["Tenant"]' value="@Model.TenantId?.ToString()">
-        <option value="">@L["All tenants"]</option>
+    <mm-toolbar-select name="TenantId" label='@L["Company"]' value="@Model.TenantId?.ToString()">
+        <option value="">@L["All companies"]</option>
         @foreach (var tenant in Model.Tenants) { <option value="@tenant.Id">@tenant.Name</option> }
     </mm-toolbar-select>
     <mm-toolbar-select name="Status" label='@L["Status"]' value="@Model.Status">
@@ -33,7 +32,7 @@
     <thead>
         <tr>
             <th>@L["Message"]</th>
-            <th>@L["Tenant"]</th>
+            <th>@L["Company"]</th>
             <th class="mat-hide-sm">@L["Recipients"]</th>
             <th>@L["Status"]</th>
             <th class="mat-hide-sm mat-num">@L["Attempts"]</th>

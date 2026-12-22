@@ -1,12 +1,12 @@
 @page "/Admin/Domains/Edit"
 @model MatMail.Pages.Admin.Domains.EditModel
 @{
-    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Domains / Edit domain" : "Administration / Domains / New domain";
-    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["New domain"].Value;
+    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Domains / Domain" : "Administration / Domains / Add domain";
+    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["Add domain"].Value;
     ViewData["Width"] = "narrow";
 
     // An optional choice: its first row is "nothing" (the text of the placeholder), so that a mailbox that was chosen can be taken away again.
-    var mailboxChoices = Model.MailboxItems.Prepend(new SelectListItem(L["Unassigned (an administrator distributes it)"].Value, string.Empty)).ToList();
+    var mailboxChoices = Model.MailboxItems.Prepend(new SelectListItem(L["Unassigned"].Value, string.Empty)).ToList();
 }
 
 @if (Model.Waits)
@@ -18,27 +18,31 @@
     <input type="hidden" asp-for="Id" />
 
     <mm-form-section title='@L["Domain"]' icon="globe">
-        <mm-field asp-for="Input.Name" label='@L["Domain name"]' placeholder="example.com" autofocus="autofocus"
-                  readonly="@(Model.IsEdit ? "readonly" : null)"
-                  help='@(Model.IsEdit ? L["For another name add another domain."].Value : L["Only add domains that belong to you."].Value)' />
-        <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' />
+        @if (Model.IsEdit)
+        {
+            <mm-field asp-for="Input.Name" kind="readonly" label='@L["Domain name"]' help='@L["For another name add another domain."]' />
+        }
+        else
+        {
+            <mm-field asp-for="Input.Name" label='@L["Domain name"]' placeholder="example.com" autofocus="autofocus" help='@L["Only add domains that belong to you."]' />
+        }
+        <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Off: MatMail accepts no mail for this domain."]' />
         <mm-field asp-for="Input.Notes" kind="textarea" rows="2" label='@L["Notes"]' />
     </mm-form-section>
 
-    <mm-form-section title='@L["Unknown addresses"]' icon="alert"
-                     description='@L["What happens to mail for an address of this domain that no mailbox has."]'>
+    <mm-form-section title='@L["Mail for unknown addresses"]' icon="alert">
         <mm-picker asp-for="Input.CatchAllMailboxId" asp-items="mailboxChoices" label='@L["Deliver to"]'
-                   placeholder='@L["Unassigned (an administrator distributes it)"]' />
+                   placeholder='@L["Unassigned"]' />
     </mm-form-section>
 
     @if (Model.IsEdit)
     {
-        <mm-form-section title='@L["DNS"]' icon="server" description='@L["Records your DNS provider needs for mail that arrives at this server directly."]'>
+        <mm-form-section title='@L["DNS"]' icon="server" description='@L["Your DNS provider needs these records when mail arrives here directly."]'>
             <dl class="mat-kv">
                 <dt>MX</dt><dd class="mat-mono">@Model.Input.Name → @Model.Hostname (@L["priority"] 10)</dd>
                 <dt>SPF (TXT)</dt><dd class="mat-mono">v=spf1 mx ~all</dd>
             </dl>
-            <p class="mat-hint">@L["Not needed when the mail of this domain stays at your provider and is only fetched by a connected account."]</p>
+            <p class="mat-hint">@L["Not needed while an external account fetches the mail."]</p>
         </mm-form-section>
     }
 
@@ -48,7 +52,7 @@
         <mm-button-spacer />
         @if (Model.IsEdit)
         {
-            <mm-button variant="danger" type="submit" handler="Delete" icon="trash" confirm='@L["Delete this domain?"]' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
+            <mm-button variant="danger" type="submit" handler="Delete" icon="trash" confirm='@string.Format(L["Delete {0}?"].Value, Model.Input.Name)' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
         }
     </mm-button-row>
 </mm-form>

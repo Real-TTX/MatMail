@@ -61,7 +61,10 @@ public class IndexModel(LogListService logs, CurrentUser currentUser, IStringLoc
 
     public string TenantName(long? tenantId) => tenantId is long id ? Tenants.FirstOrDefault(t => t.Id == id)?.Name ?? "?" : l["Installation"].Value;
 
-    public string CategoryLabel(string name) => name switch
+    public string CategoryLabel(string name) => CategoryText(name, l);
+
+    /// <summary>The name of a category in the language of the page; the dashboard shows it, too.</summary>
+    internal static string CategoryText(string name, IStringLocalizer l) => name switch
     {
         nameof(ActivityCategory.Auth) => l["Sign-in"].Value,
         nameof(ActivityCategory.Admin) => l["Administration"].Value,

@@ -44,7 +44,7 @@ public sealed class MailPlatform(
         o.App(
             AppId,
             AppInfo.Name,
-            T("Mail-Gateway mit Webmail für mehrere Mandanten", "Mail gateway with web mail for several tenants"),
+            T("Mail-Gateway mit Webmail für mehrere Firmen", "Mail gateway with web mail for several companies"),
             AppInfo.Version,
             "/icons/logo.svg",
             Accent);
@@ -61,16 +61,16 @@ public sealed class MailPlatform(
             MatSection.Form(T("Nachrichten", "Messages"), "maxMessageSizeMb", "maxUploadMb", "allowDirectDelivery"),
             MatSection.Form(T("Aufbewahrung", "Retention"), "trashDays", "junkDays", "transferLogDays"));
 
-        o.Tile("tenants", T("Mandanten", "Tenants"), icon: "layers");
-        o.Tile("users", T("Benutzer", "Users"), icon: "users");
+        o.Tile("tenants", T("Firmen", "Companies"), icon: "layers");
+        o.Tile("users", T("Personen", "People"), icon: "users");
         o.Tile("mailboxes", T("Postfächer", "Mailboxes"), icon: "mail");
         o.Tile("domains", T("Domänen", "Domains"), icon: "globe");
         o.Tile("messages", T("Nachrichten", "Messages"), icon: "archive");
         o.Tile("storage", T("Belegter Speicher", "Storage used"), icon: "hard-drive", unit: "bytes");
         o.Tile(new MatStateItem("queue", T("Ausgang: wartend", "Outgoing: waiting")) { Icon = "upload", WarnAbove = 20, ErrorAbove = 200 });
         o.Tile(new MatStateItem("queueFailed", T("Ausgang: aufgegeben", "Outgoing: given up")) { Icon = "x-circle", WarnAbove = 0 });
-        o.Tile(new MatStateItem("unassigned", T("Nicht zugeordnet", "Unassigned")) { Icon = "help-circle", WarnAbove = 0 });
-        o.Tile("accounts", T("Verbundene Konten", "Connected accounts"), icon: "plug");
+        o.Tile(new MatStateItem("unassigned", T("Unverteilt", "Unassigned")) { Icon = "help-circle", WarnAbove = 0 });
+        o.Tile("accounts", T("Externe Konten", "External accounts"), icon: "plug");
         o.Tile(new MatStateItem("accountErrors", T("Konten mit Fehler", "Accounts with errors")) { Icon = "alert", WarnAbove = 0 });
         o.Tile("lastReceived", T("Zuletzt empfangen", "Last received"), "time", icon: "download");
         o.Tile("lastSent", T("Zuletzt gesendet", "Last sent"), "time", icon: "upload");
@@ -146,14 +146,14 @@ public sealed class MailPlatform(
         o.LinkAction("openAdmin", T("Plattform öffnen", "Open the platform"), "external", "/Platform");
         o.LinkAction("openSettings", T("Alle Servereinstellungen", "All server settings"), "settings", "/Platform/Settings");
         o.LinkAction("openConnections", T("Verbindungen", "Connections"), "plug", "/Platform/Connections");
-        o.LinkAction("openQueue", T("Ausgang aller Mandanten öffnen", "Open the queue of all tenants"), "list", "/Platform/Queue");
+        o.LinkAction("openQueue", T("Ausgang aller Firmen öffnen", "Open the queue of all companies"), "list", "/Platform/Queue");
         o.PostAction("fetchMail", T("Jetzt abrufen", "Fetch mail now"), "refresh");
         o.PostAction("retryQueue", T("Ausgang jetzt senden", "Send the queue now"), "upload",
             confirm: T("Alle wartenden und aufgegebenen Nachrichten jetzt erneut senden?", "Try every waiting and given-up message again now?"));
 
-        o.Role(PlatformRoles.Admin, T("Systemadministrator", "System administrator"));
-        o.Role(PlatformRoles.TenantAdmin, T("Mandanten-Administrator", "Tenant administrator"));
-        o.Role(PlatformRoles.User, T("Benutzer", "User"));
+        o.Role(PlatformRoles.Admin, T("Plattform-Administrator", "Platform administrator"));
+        o.Role(PlatformRoles.TenantAdmin, T("Administrator der Firma", "Company administrator"));
+        o.Role(PlatformRoles.User, T("Person", "Person"));
     }
 
     public async Task<IReadOnlyList<MatHealthCheck>> CheckHealthAsync(MatPlatformCall call, CancellationToken ct)
@@ -171,7 +171,7 @@ public sealed class MailPlatform(
             : new MatHealthCheck("setup", "degraded", call.T("Noch nicht eingerichtet: die Einrichtungsseite wartet auf den ersten Administrator.", "Not set up yet: the set-up page waits for the first administrator.")));
         checks.Add(health.AccountErrors == 0
             ? new MatHealthCheck("accounts", "ok")
-            : new MatHealthCheck("accounts", "degraded", call.T($"{health.AccountErrors} verbundene(s) Konto/Konten mit Fehler beim Abruf.", $"{health.AccountErrors} connected account(s) failed to synchronise.")));
+            : new MatHealthCheck("accounts", "degraded", call.T($"Externe Konten mit Fehler beim Abruf: {health.AccountErrors}.", $"External accounts that could not be fetched: {health.AccountErrors}.")));
         checks.Add(health.BackupFailed
             ? new MatHealthCheck("backup", "degraded", call.T("Die letzte geplante Sicherung ist fehlgeschlagen.", "The last scheduled backup failed."))
             : new MatHealthCheck("backup", "ok"));

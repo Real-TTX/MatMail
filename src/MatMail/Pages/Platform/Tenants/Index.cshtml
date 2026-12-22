@@ -1,14 +1,13 @@
 @page "/Platform/Tenants"
 @model MatMail.Pages.Platform.Tenants.IndexModel
 @{
-    ViewData["Breadcrumb"] = "Platform / Tenants";
-    ViewData["Title"] = L["Tenants"].Value;
-    ViewData["Description"] = L["Tenants keep users, mailboxes and settings apart: your family, a company, a hosting customer."].Value;
+    ViewData["Breadcrumb"] = "Platform / Companies";
+    ViewData["Title"] = L["Companies"].Value;
 }
 
 <mm-list>
     <mm-toolbar count="Model.Paged.Total">
-        <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search tenants…"]' />
+        <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search companies…"]' />
         <mm-toolbar-select name="Status" label='@L["Status"]' value="@Model.Status">
             <option value="">@L["All"]</option>
             <option value="active">@L["Active"]</option>
@@ -21,41 +20,33 @@
         </mm-toolbar-select>
     </mm-toolbar>
 
-    <mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No tenants match."]' empty-icon="building">
+    <mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No companies match."]' empty-icon="building">
         <thead>
             <tr>
-                <th>@L["Tenant"]</th>
-                <th class="mat-num mat-hide-sm">@L["Users"]</th>
+                <th>@L["Company"]</th>
+                <th>@L["Administrators"]</th>
+                <th class="mat-num mat-hide-sm">@L["People"]</th>
                 <th class="mat-num mat-hide-sm">@L["Mailboxes"]</th>
-                <th>@L["Status"]</th>
                 <th class="mat-hide-sm">@L["Created"]</th>
                 <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
             </tr>
         </thead>
         <tbody>
-            @foreach (var tenant in Model.Paged.Rows)
+            @foreach (var company in Model.Paged.Rows)
             {
-                <tr data-row-href="/Platform/Tenants/Edit?id=@tenant.Id">
+                <tr data-row-href="/Platform/Tenants/Edit?id=@company.Id">
                     <td>
-                        <div class="mat-table__name"><span><a href="/Platform/Tenants/Edit?id=@tenant.Id">@tenant.Name</a> @if (tenant.Id == Model.CurrentTenantId) { <mm-badge kind="info">@L["Current"]</mm-badge> }@if (!string.IsNullOrEmpty(tenant.Description)) { <small>@tenant.Description</small> }</span></div>
+                        <div class="mat-table__name"><span><a href="/Platform/Tenants/Edit?id=@company.Id">@company.Name</a> @if (!company.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }@if (!string.IsNullOrEmpty(company.Description)) { <small>@company.Description</small> }</span></div>
                     </td>
-                    <td class="mat-num mat-hide-sm">@tenant.Users</td>
-                    <td class="mat-num mat-hide-sm">@tenant.Mailboxes</td>
-                    <td>@if (tenant.IsActive) { <mm-badge kind="ok">@L["Active"]</mm-badge> } else { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</td>
-                    <td class="mat-hide-sm mat-mono mat-nowrap">@Fmt.DateText(tenant.CreateDate)</td>
+                    <td>
+                        @if (company.Administrators.Count == 0) { <mm-badge kind="warn">@L["None"]</mm-badge> }
+                        else { <span>@string.Join(", ", company.Administrators.Take(2))@(company.Administrators.Count > 2 ? $" +{company.Administrators.Count - 2}" : "")</span> }
+                    </td>
+                    <td class="mat-num mat-hide-sm">@company.People</td>
+                    <td class="mat-num mat-hide-sm">@company.Mailboxes</td>
+                    <td class="mat-hide-sm mat-nowrap">@Fmt.DateText(company.CreateDate)</td>
                     <td class="mat-table__cell-actions">
-                        <div class="mat-table__actions">
-                            @if (tenant.Id != Model.CurrentTenantId)
-                            {
-                                <form method="post" action="/Account/SwitchTenant" data-no-busy>
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="tenantId" value="@tenant.Id" />
-                                    <input type="hidden" name="returnUrl" value="/Admin" />
-                                    <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" data-tip="@L["Work in this tenant"]" aria-label="@L["Work in this tenant"]"><mm-icon name="logout" /></button>
-                                </form>
-                            }
-                            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Platform/Tenants/Edit?id=@tenant.Id" data-tip="@L["Edit"]" aria-label="@L["Edit"]"><mm-icon name="edit" /></a>
-                        </div>
+                        <div class="mat-table__actions"><partial name="_OpenInTenant" model='new OpenInTenant(company.Id, "/Admin", L["Open"].Value, IsButton: true)' /></div>
                     </td>
                 </tr>
             }
@@ -65,6 +56,6 @@
     <mm-pagination current-page="Model.Paged.PageNumber" total-pages="Model.Paged.TotalPages" total-count="Model.Paged.Total" page-size="Model.Paged.PageSize" />
 
     <mm-list-actions>
-        <mm-button variant="primary" href="/Platform/Tenants/Edit" icon="plus">@L["New tenant"]</mm-button>
+        <mm-button variant="primary" href="/Platform/Tenants/Edit" icon="plus">@L["Create company"]</mm-button>
     </mm-list-actions>
 </mm-list>

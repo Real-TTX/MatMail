@@ -17,7 +17,7 @@ public class IndexModel(TwoFactorPolicy policy, CurrentUser currentUser, IString
 
     public IReadOnlyList<SelectListItem> ModeItems => new[]
     {
-        new SelectListItem(l["Optional: every user decides for themselves"].Value, nameof(TwoFactorMode.Optional)),
+        new SelectListItem(l["Optional: everybody decides for themselves"].Value, nameof(TwoFactorMode.Optional)),
         new SelectListItem(l["Required for administrators"].Value, nameof(TwoFactorMode.Administrators)),
         new SelectListItem(l["Required for everyone"].Value, nameof(TwoFactorMode.Everyone)),
     };

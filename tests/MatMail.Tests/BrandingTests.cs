@@ -135,11 +135,11 @@ public class BrandingStorageTests : IAsyncLifetime
     {
         Assert.Equal("The colour must look like #1a73e8.", await _branding.SaveAsync(_seed.Tenant.Id, new BrandingInput { AccentColor = "blue" }));
         Assert.Equal("The web address must start with http:// or https://.", await _branding.SaveAsync(_seed.Tenant.Id, new BrandingInput { Website = "javascript:alert(1)" }));
-        Assert.StartsWith("The sign-in name may only contain", await _branding.SaveAsync(_seed.Tenant.Id, new BrandingInput { Slug = "Not OK!" }));
-        Assert.StartsWith("The sign-in name may only contain", await _branding.SaveAsync(_seed.Tenant.Id, new BrandingInput { Slug = "ab" }));
+        Assert.StartsWith("The address may only contain", await _branding.SaveAsync(_seed.Tenant.Id, new BrandingInput { Slug = "Not OK!" }));
+        Assert.StartsWith("The address may only contain", await _branding.SaveAsync(_seed.Tenant.Id, new BrandingInput { Slug = "ab" }));
         Assert.Equal("The logo must be a PNG, JPEG, GIF, WebP or SVG picture.", await _branding.SaveAsync(_seed.Tenant.Id, new BrandingInput { NewLogo = "<script>x</script>"u8.ToArray() }));
         Assert.Equal("The logo is larger than 512 KB.", await _branding.SaveAsync(_seed.Tenant.Id, new BrandingInput { NewLogo = Png.Concat(new byte[BrandingService.MaxLogoBytes]).ToArray() }));
-        Assert.Equal("The tenant does not exist.", await _branding.SaveAsync(long.MaxValue, new BrandingInput()));
+        Assert.Equal("The company does not exist.", await _branding.SaveAsync(long.MaxValue, new BrandingInput()));
 
         Assert.Equal(Brand.None with { TenantId = _seed.Tenant.Id, TenantName = _seed.Tenant.Name }, await _branding.GetAsync(_seed.Tenant.Id));
     }
@@ -156,7 +156,7 @@ public class BrandingStorageTests : IAsyncLifetime
         }
 
         Assert.Null(await _branding.SaveAsync(_seed.Tenant.Id, new BrandingInput { Slug = "shared-name" }));
-        Assert.Equal("This sign-in name is already taken.", await _branding.SaveAsync(other.Id, new BrandingInput { Slug = "shared-name" }));
+        Assert.Equal("This address is already taken.", await _branding.SaveAsync(other.Id, new BrandingInput { Slug = "shared-name" }));
         Assert.Null(await _branding.SaveAsync(_seed.Tenant.Id, new BrandingInput { Slug = "shared-name", BrandName = "Same tenant again" }));
     }
 

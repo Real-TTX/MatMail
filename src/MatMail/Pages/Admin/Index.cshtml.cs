@@ -1,86 +1,30 @@
-using MatMail.Configuration;
 using MatMail.Data;
 using MatMail.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Admin;
 
-/// <summary>The administration dashboard: counts, problems and the latest events.</summary>
+/// <summary>The start page of the administration: what to do next, the numbers and the latest events (<see cref="DashboardService"/>).</summary>
 [Authorize]
-public class IndexModel(MatMailDbContext db, CurrentUser currentUser) : PageModel
+public class IndexModel(DashboardService dashboard, CurrentUser currentUser, IStringLocalizer<SharedResource> l) : PageModel
 {
-    public int UserCount { get; private set; }
-    public int MailboxCount { get; private set; }
-    public int DomainCount { get; private set; }
-    public int AccountCount { get; private set; }
-    public int QueuedCount { get; private set; }
-    public long UnassignedCount { get; private set; }
-    public string TenantName => currentUser.TenantName ?? string.Empty;
-    public IReadOnlyList<MailAccount> AccountProblems { get; private set; } = Array.Empty<MailAccount>();
+    public DashboardView View { get; private set; } = new([], [], null);
 
-    /// <summary>Directories that could not be asked at the last comparison: their people cannot sign in until it works again.</summary>
-    public IReadOnlyList<DirectoryConnection> DirectoryProblems { get; private set; } = Array.Empty<DirectoryConnection>();
-    public IReadOnlyList<ActivityLog> RecentLogs { get; private set; } = Array.Empty<ActivityLog>();
-
-    public bool Can(string permission) => currentUser.Can(permission);
-
-    public async Task<Microsoft.AspNetCore.Mvc.IActionResult> OnGetAsync()
+    public async Task<IActionResult> OnGetAsync()
     {
         if (!currentUser.CanAdminister)
         {
-            return RedirectToPage("/Account/Index");
+            return RedirectToPage("/Account/AccessDenied");
         }
 
-        long? tenantId = currentUser.TenantId;
-        if (Can(Permissions.UsersManage))
-        {
-            UserCount = await db.Users.CountAsync();
-        }
-
-        if (Can(Permissions.MailboxesManage))
-        {
-            MailboxCount = await db.Mailboxes.CountAsync(m => m.Type != MailboxType.Unassigned);
-        }
-
-        if (Can(Permissions.DomainsManage))
-        {
-            DomainCount = await db.Domains.CountAsync();
-        }
-
-        if (Can(Permissions.AccountsManage))
-        {
-            AccountCount = await db.MailAccounts.CountAsync();
-            AccountProblems = await db.MailAccounts.AsNoTracking()
-                .Where(a => a.IsEnabled && a.LastSyncState == SyncState.Error)
-                .OrderBy(a => a.Name).Take(5).ToListAsync();
-        }
-
-        if (Can(Permissions.DirectoriesManage))
-        {
-            DirectoryProblems = await db.DirectoryConnections.AsNoTracking()
-                .Where(d => d.IsActive && (d.LastSyncOk == false || (d.LastSyncDate == null && d.LastCheckOk == false)))   // once compared, the comparison tells
-                .OrderBy(d => d.Name).Take(5).ToListAsync();
-        }
-
-        if (Can(Permissions.QueueManage))
-        {
-            QueuedCount = await db.OutboundMessages.CountAsync(o => o.Status == OutboundStatus.Pending || o.Status == OutboundStatus.Sending);
-        }
-
-        if (Can(Permissions.UnassignedManage))
-        {
-            UnassignedCount = await db.MailMessages.CountAsync(m => db.Mailboxes.Any(b => b.Id == m.MailboxId && b.Type == MailboxType.Unassigned));
-        }
-
-        if (Can(Permissions.LogsView))
-        {
-            RecentLogs = await db.ActivityLogs.AsNoTracking()
-                .Where(l => l.TenantId == tenantId)   // the events of this tenant; those of the installation are the platform's
-                .OrderByDescending(l => l.CreateDate).Take(8).ToListAsync();
-        }
-
+        View = await dashboard.GetAsync(HttpContext.RequestAborted);
         return Page();
     }
+
+    public string SentenceOf(DashboardStep step) => string.Format(l[step.Text].Value, step.Value);
+
+    public string CategoryOf(ActivityLog entry) => Logs.IndexModel.CategoryText(entry.Category.ToString(), l);
 }

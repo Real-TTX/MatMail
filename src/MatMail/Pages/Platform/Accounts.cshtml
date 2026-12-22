@@ -1,21 +1,20 @@
 @page "/Platform/Accounts"
 @model MatMail.Pages.Platform.AccountsModel
 @{
-    ViewData["Breadcrumb"] = "Platform / Connected accounts";
-    ViewData["Title"] = L["Connected accounts of all tenants"].Value;
-    ViewData["Description"] = L["Every mail account of every tenant at one glance: where it connects to and how its last synchronisation went. A row opens in its tenant."].Value;
-    string openLabel = L["Open in its tenant"].Value;
+    ViewData["Breadcrumb"] = "Platform / External accounts";
+    ViewData["Title"] = L["External accounts"].Value;
+    string openLabel = L["Open in its company"].Value;
 }
 
 <mm-list>
 <mm-toolbar count="Model.Paged.Total">
     <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search name, address or server…"]' />
-    <mm-toolbar-select name="TenantId" label='@L["Tenant"]' value="@Model.TenantId?.ToString()">
-        <option value="">@L["All tenants"]</option>
+    <mm-toolbar-select name="TenantId" label='@L["Company"]' value="@Model.TenantId?.ToString()">
+        <option value="">@L["All companies"]</option>
         @foreach (var tenant in Model.Tenants) { <option value="@tenant.Id">@tenant.Name</option> }
     </mm-toolbar-select>
-    <mm-toolbar-select name="Role" label='@L["Role"]' value="@Model.Role">
-        <option value="">@L["All roles"]</option>
+    <mm-toolbar-select name="Role" label='@L["Used for"]' value="@Model.Role">
+        <option value="">@L["All"]</option>
         <option value="Mail">@L["Mail"]</option>
         <option value="Backup">@L["Backup"]</option>
         <option value="Migration">@L["Migration"]</option>
@@ -35,12 +34,12 @@
     </mm-toolbar-select>
 </mm-toolbar>
 
-<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No connected accounts yet."]' empty-icon="plug">
+<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No accounts match."]' empty-icon="plug">
     <thead>
         <tr>
             <th>@L["Account"]</th>
-            <th>@L["Tenant"]</th>
-            <th>@L["Role"]</th>
+            <th>@L["Company"]</th>
+            <th>@L["Used for"]</th>
             <th class="mat-hide-sm">@L["Server"]</th>
             <th>@L["Last synchronisation"]</th>
             <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
@@ -52,10 +51,10 @@
             string target = "/Admin/Accounts/Edit?id=" + account.Id;
             <tr data-row-submit>
                 <td>
-                    <div class="mat-table__name"><span><partial name="_OpenInTenant" model="new OpenInTenant(account.TenantId, target, account.Name)" />@if (!account.IsEnabled) { <mm-badge kind="muted">@L["Disabled"]</mm-badge> }<small>@account.Address</small></span></div>
+                    <div class="mat-table__name"><span><partial name="_OpenInTenant" model="new OpenInTenant(account.TenantId, target, account.Name)" /> @if (!account.IsEnabled) { <mm-badge kind="muted">@L["Disabled"]</mm-badge> }<small>@account.Address</small></span></div>
                 </td>
                 <td>@Model.TenantName(account.TenantId)</td>
-                <td><mm-badge>@Model.RoleLabel(account.Role)</mm-badge></td>
+                <td>@Model.RoleLabel(account.Role)</td>
                 <td class="mat-hide-sm">
                     @if (account.Role == MailAccountRole.SendOnly) { <span>SMTP @account.SendHost</span> }
                     else { <span>@account.ReceiveProtocol.ToString().ToUpperInvariant() @account.ReceiveHost</span> }
@@ -87,6 +86,6 @@
 <mm-pagination current-page="Model.Paged.PageNumber" total-pages="Model.Paged.TotalPages" total-count="Model.Paged.Total" page-size="Model.Paged.PageSize" />
 
 <mm-list-actions>
-    <mm-button variant="primary" href="/Platform/New?What=account" icon="plus">@L["New connected account"]</mm-button>
+    <mm-button variant="primary" href="/Platform/New?What=account" icon="plus">@L["Add account"]</mm-button>
 </mm-list-actions>
 </mm-list>

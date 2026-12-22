@@ -1,14 +1,20 @@
+using System.Security.Claims;
 using MatMail.Data;
 using MatMail.Services;
+using MatPlatform;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Platform.Tenants;
 
-public class EditModel(MatMailDbContext db, TenantService tenants, CurrentUser currentUser, SessionCache cache, IStringLocalizer<SharedResource> l) : PageModel
+/// <summary>One tenant: its name, whether it is on, who administers it, and the way into it. Without an id a new one is made.</summary>
+public class EditModel(TenantService tenants, MembershipService members, SignInService signIn, MatPlatformSettings platform, IStringLocalizer<SharedResource> l) : PageModel
 {
+    /// <summary>Who administers a new tenant.</summary>
+    public const string Myself = "me";
+    public const string SomebodyElse = "other";
+
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
 
@@ -16,17 +22,23 @@ public class EditModel(MatMailDbContext db, TenantService tenants, CurrentUser c
     public InputModel Input { get; set; } = new();
 
     public bool IsEdit => Id != 0;
-    public bool IsCurrent => Id == currentUser.TenantId;
+
+    /// <summary>The tenant as it is saved; null for a new one.</summary>
+    public TenantDetails? Company { get; private set; }
+
+    /// <summary>With MatIdentity a new person needs no password here.</summary>
+    public bool PasswordIsOptional => platform.IdentityEnabled;
 
     public class InputModel
     {
-        public string Name { get; set; } = string.Empty;
+        public string? Name { get; set; }
         public string? Description { get; set; }
         public bool IsActive { get; set; } = true;
 
-        /// <summary>The first administrator of a new tenant.</summary>
-        public string? AdminUsername { get; set; }
-        public string? AdminDisplayName { get; set; }
+        /// <summary><see cref="Myself"/> or <see cref="SomebodyElse"/>.</summary>
+        public string Administrator { get; set; } = Myself;
+        public string? AdminEmail { get; set; }
+        public string? AdminName { get; set; }
         public string? AdminPassword { get; set; }
     }
 
@@ -37,83 +49,90 @@ public class EditModel(MatMailDbContext db, TenantService tenants, CurrentUser c
             return Page();
         }
 
-        Tenant? tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == Id);
-        if (tenant is null)
+        if (!await LoadAsync())
         {
-            return NotFound();
+            return Gone();
         }
 
-        Input = new InputModel { Name = tenant.Name, Description = tenant.Description, IsActive = tenant.IsActive };
+        Input = new InputModel { Name = Company!.Name, Description = Company.Description, IsActive = Company.IsActive };
         return Page();
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
-        string name = Input.Name?.Trim() ?? string.Empty;
-        if (name.Length == 0)
-        {
-            ModelState.AddModelError("Input.Name", l["Name is required."]);
-            return Page();
-        }
-
         if (!IsEdit)
         {
-            if (string.IsNullOrWhiteSpace(Input.AdminUsername) || string.IsNullOrWhiteSpace(Input.AdminPassword))
-            {
-                ModelState.AddModelError("Input.AdminUsername", l["A new tenant needs its first administrator: a login name and a password."]);
-                return Page();
-            }
+            return await CreateAsync();
+        }
 
-            var first = new FirstAdministrator(
-                Input.AdminUsername.Trim(), string.IsNullOrWhiteSpace(Input.AdminDisplayName) ? Input.AdminUsername.Trim() : Input.AdminDisplayName.Trim(), Input.AdminPassword);
-            (Tenant? created, string? createError) = await tenants.CreateAsync(name, Input.Description, firstAdministrator: first);
-            if (created is null)
-            {
-                ModelState.AddModelError(string.Empty, l[createError!]);
-                return Page();
-            }
-
-            if (!Input.IsActive)
-            {
-                Tenant row = await db.Tenants.FirstAsync(t => t.Id == created.Id);
-                row.IsActive = false;
-                await db.SaveChangesAsync();
-            }
-
-            this.Notify(l["The tenant was created."].Value);
+        string? error = await tenants.UpdateAsync(Id, Input.Name, Input.Description, Input.IsActive);
+        if (error is null)
+        {
+            this.Notify(l["The company was saved."].Value);
             return RedirectToPage("Index");
         }
 
-        Tenant? tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == Id);
-        if (tenant is null)
+        if (error == TenantService.NoTenant || !await LoadAsync())
         {
-            return NotFound();
+            return Gone();
         }
 
-        if (await db.Tenants.AnyAsync(t => t.Id != Id && t.Name.ToLower() == name.ToLower()))
+        ModelState.AddModelError(error == TenantService.OwnStaysOn ? "Input.IsActive" : "Input.Name", l[error]);
+        return Page();
+    }
+
+    private async Task<IActionResult> CreateAsync()
+    {
+        bool myself = Input.Administrator != SomebodyElse;
+        FirstAdministrator first = myself ? new FirstAdministrator(true) : new FirstAdministrator(false, Input.AdminEmail, Input.AdminName, Input.AdminPassword);
+        (Tenant? created, string? error) = await tenants.CreateAsync(Input.Name, Input.Description, first);
+        if (created is null)
         {
-            ModelState.AddModelError("Input.Name", l["A tenant with that name already exists."]);
+            ModelState.AddModelError(FieldOf(error, myself), l[error!]);
             return Page();
         }
 
-        if (!Input.IsActive && IsCurrent)
+        this.Notify(string.Format(l["{0} was created."].Value, created.Name));
+        return myself && await OpenAsync(created.Id) ? LocalRedirect("/Admin") : RedirectToPage(new { created.Id });
+    }
+
+    /// <summary>The own company is filled in next, so it is opened right away.</summary>
+    private async Task<bool> OpenAsync(long tenantId)
+        => Guid.TryParse(User.FindFirstValue(AppClaims.SessionToken), out Guid token) && await signIn.SwitchTenantAsync(token, tenantId);
+
+    /// <summary>The field of the page an error belongs to. "Name is required." is said of the tenant and of the person.</summary>
+    private string FieldOf(string? error, bool myself) => error switch
+    {
+        TenantService.NameTaken => "Input.Name",
+        UserService.NameMissing => myself || string.IsNullOrWhiteSpace(Input.Name) ? "Input.Name" : "Input.AdminName",
+        _ => UserService.FieldOf(error) switch
         {
-            ModelState.AddModelError("Input.IsActive", l["You cannot deactivate the tenant you are working in."]);
-            return Page();
+            nameof(UserInput.Email) => "Input.AdminEmail",
+            nameof(UserInput.Password) => "Input.AdminPassword",
+            _ => string.Empty,
+        },
+    };
+
+    /// <summary>A platform administrator becomes an administrator of the tenant: from then on it is one of their own companies.</summary>
+    public async Task<IActionResult> OnPostAddMeAsync()
+    {
+        if (!await LoadAsync())
+        {
+            return Gone();
         }
 
-        tenant.Name = name;
-        tenant.Description = string.IsNullOrWhiteSpace(Input.Description) ? null : Input.Description.Trim();
-        tenant.IsActive = Input.IsActive;
-        await db.SaveChangesAsync();
-        cache.Clear();   // its name is in every session of its people, and a session that has it open ends or goes home when it is off
-
-        this.Notify(l["The tenant was saved."].Value);
-        return RedirectToPage("Index");
+        string? error = await members.AddSelfAsync(Id);
+        this.Notify(error is null, error is null ? string.Format(l["You belong to {0} now."].Value, Company!.Name) : l[error].Value);
+        return RedirectToPage(new { Id });
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()
     {
+        if (!await LoadAsync())
+        {
+            return Gone();
+        }
+
         string? error = await tenants.DeleteAsync(Id);
         if (error is not null)
         {
@@ -121,7 +140,19 @@ public class EditModel(MatMailDbContext db, TenantService tenants, CurrentUser c
             return RedirectToPage(new { Id });
         }
 
-        this.Notify(l["The tenant was deleted."].Value);
+        this.Notify(string.Format(l["{0} was deleted."].Value, Company!.Name));
+        return RedirectToPage("Index");
+    }
+
+    private async Task<bool> LoadAsync()
+    {
+        Company = await tenants.FindAsync(Id, HttpContext.RequestAborted);
+        return Company is not null;
+    }
+
+    private IActionResult Gone()
+    {
+        this.Notify(l["This entry no longer exists."].Value, NoticeKind.Warn);
         return RedirectToPage("Index");
     }
 }

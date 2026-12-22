@@ -1,0 +1,84 @@
+@page "/Platform/Connections"
+@using MatMail.Pages.Platform.Connections
+@model MatMail.Pages.Platform.Connections.IndexModel
+@{
+    ViewData["Breadcrumb"] = "Platform / Connections";
+    ViewData["Title"] = L["Connections"].Value;
+    ViewData["Width"] = "narrow";
+}
+
+<mm-card title="MatIdentity" icon="key">
+    @if (Model.State == IdentityState.Connected)
+    {
+        <div class="mat-stack">
+            <div class="mm-step">
+                <span class="mm-state"><mm-icon name="check-circle" /><strong>@string.Format(L["Connected with {0}."].Value, Model.IdentityName)</strong></span>
+                <form method="post" asp-page-handler="Check"><mm-button variant="secondary" small="true" icon="refresh">@L["Check"]</mm-button></form>
+            </div>
+            <p class="mat-m-0">@L["Everybody signs in with MatIdentity or with a password."]</p>
+            <div class="mm-step">
+                <span>@string.Format(L["Connected people: {0} of {1}"].Value, Model.View.Connected, Model.View.People)</span>
+                @if (Model.View.Connected > 0)
+                {
+                    <mm-button variant="secondary" small="true" href="/Platform/Users?Status=identity">@L["Show"]</mm-button>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        if (Model.State == IdentityState.NoSecret)
+        {
+            <mm-alert kind="warn">@L["The secret is missing. Set MATIDENTITY_CLIENT_SECRET and restart MatMail."]</mm-alert>
+        }
+        else
+        {
+            <p class="mat-m-0">@L["MatIdentity is not connected. Everybody signs in with a password."]</p>
+        }
+        <details class="mat-collapse">
+            <summary>@L["Connect"]<mm-icon name="chevron-down" class="mat-accordion__chev" /></summary>
+            <ol class="mat-accordion__body mm-guide">
+                <li>
+                    <span>@L["Enter this address in MatIdentity."]</span>
+                    <div class="mm-copy">
+                        <code class="mat-code" id="return-address">@Model.ReturnAddress</code>
+                        <mm-button variant="secondary" small="true" type="button" icon="copy" data-copy="#return-address">@L["Copy"]</mm-button>
+                    </div>
+                </li>
+                <li>
+                    <span>@L["Set these variables and restart MatMail."]</span>
+                    <div class="mm-copy">
+                        <code class="mat-code" id="variables">@Model.Variables</code>
+                        <mm-button variant="secondary" small="true" type="button" icon="copy" data-copy="#variables">@L["Copy"]</mm-button>
+                    </div>
+                </li>
+            </ol>
+        </details>
+    }
+</mm-card>
+
+@if (Model.State == IdentityState.Connected)
+{
+    <mm-form>
+        <mm-form-section title='@L["New people through MatIdentity"]' icon="user-plus">
+            @if (Model.NeedsChoice)
+            {
+                <mm-alert kind="warn">@L["Choose a company, or new people are turned away."]</mm-alert>
+            }
+            <mm-field asp-for="Company" kind="select" label='@L["Company for new people"]' asp-items="Model.CompanyItems" />
+            @if (Model.DomainItems.Count > 0)
+            {
+                <mm-picker asp-for="Domains" label='@L["Always take in people of these domains"]' asp-items="Model.DomainItems" multiple="true" />
+            }
+        </mm-form-section>
+        <mm-button-row>
+            <mm-button variant="primary" type="submit" icon="save">@L["Save"]</mm-button>
+            <mm-button variant="secondary" href="/Platform" icon="back">@L["Back"]</mm-button>
+        </mm-button-row>
+    </mm-form>
+}
+
+<details class="mat-collapse">
+    <summary>@L["Technical details"]<mm-icon name="chevron-down" class="mat-accordion__chev" /></summary>
+    <div class="mat-accordion__body"><mm-card><mat-connections return-url="/Platform/Connections" /></mm-card></div>
+</details>

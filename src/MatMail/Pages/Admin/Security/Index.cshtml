@@ -3,33 +3,34 @@
 @{
     ViewData["Breadcrumb"] = "Administration / Security";
     ViewData["Title"] = L["Security"].Value;
-    ViewData["Description"] = L["How the people of this tenant sign in."].Value;
+    ViewData["Description"] = L["Choose who signs in with an additional code."].Value;
     ViewData["Width"] = "narrow";
 }
 
 <mm-form>
-    <mm-form-section title='@L["Two-factor authentication"]' icon="smartphone"
-                     description='@L["After the password, signing in asks for a code from an authenticator app. People who are bound to it and have not set it up yet can do nothing else until they have. Mail programs (IMAP and SMTP) cannot ask for a code: they sign in with app passwords then."]'>
-        <mm-field asp-for="Input.Mode" kind="select" label='@L["Two-factor authentication is"]' asp-items="Model.ModeItems"
-                  help='@L["Administrators are users who hold any permission besides using mail, and system administrators. You can also bind single roles: tick “Members must use two-factor authentication” in the role."]' />
+    <mm-form-section title='@L["Two-factor authentication"]' icon="smartphone">
+        <mm-field asp-for="Input.Mode" kind="select" label='@L["Additional code"]' asp-items="Model.ModeItems" />
+        <details class="mat-collapse">
+            <summary>@L["More about this"]<mm-icon name="chevron-down" class="mat-accordion__chev" /></summary>
+            <div class="mat-accordion__body mat-stack mat-muted">
+                <p>@L["After the password, MatMail asks for a code from an app on the phone."]</p>
+                <p>@L["Mail programs cannot ask for a code: they sign in with app passwords."]</p>
+                <p>@L["Administrators are all people whose role allows more than mail."]</p>
+                <p>@L["A single role can ask for the code as well."]</p>
+            </div>
+        </details>
     </mm-form-section>
 
     <mm-form-section title='@L["Who uses it"]' icon="users">
-        <dl class="mat-kv">
-            <dt>@L["Active users"]</dt><dd>@Model.Summary.Users</dd>
+        <dl class="mat-kv mm-kv-short">
+            <dt>@L["Active people"]</dt><dd>@Model.Summary.Users</dd>
             <dt>@L["Using two-factor authentication"]</dt><dd>@Model.Summary.Enabled</dd>
-            <dt>@L["Bound to it, not set up yet"]</dt>
+            <dt>@L["Still to set it up"]</dt>
             <dd>
-                <div class="mat-row">
-                    <span>@Model.Summary.StillToSetUp</span>
-                    @if (Model.Summary.StillToSetUp > 0)
-                    {
-                        <mm-badge kind="warn">@L["They set it up at their next sign-in"]</mm-badge>
-                    }
-                </div>
+                @Model.Summary.StillToSetUp
             </dd>
         </dl>
-        <p class="mat-hint">@L["Someone who lost their phone can be helped on the user page: “Reset two-factor authentication”."]</p>
+        <p class="mat-hint">@L["Phone lost? Reset it on the page of the person."]</p>
     </mm-form-section>
 
     <mm-button-row>

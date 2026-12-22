@@ -462,6 +462,33 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         Assert.Contains($"data-company=\"{north}\"", html);
     }
 
+    /// <summary>Out of the other company again: a platform administrator may open every page at home, somebody who only uses mail there gets no other one.</summary>
+    [DbTheory]
+    [InlineData("/Mail", "/Mail", "/Mail")]
+    [InlineData("/Account/Companies", "/Account/Companies", "/Account/Companies")]
+    [InlineData("/Platform/Tenants", "/Platform/Tenants", "/")]
+    [InlineData("/platform/tenants/", "/platform/tenants/", "/")]
+    [InlineData("/Admin", "/Admin", "/")]
+    [InlineData("/Admin/Users", "/Admin/Users", "/")]
+    [InlineData("https://elsewhere.example/Mail", "/", "/")]
+    [InlineData("//elsewhere.example/Mail", "/", "/")]
+    [InlineData("/\\elsewhere.example/Mail", "/", "/")]
+    [InlineData("javascript:alert(1)", "/", "/")]
+    [InlineData("", "/", "/")]
+    public async Task The_way_back_is_only_a_page_the_person_may_open_there(string asked, string administrator, string mailOnly)
+    {
+        (long north, long south, long home) = (await CompanyAsync("North"), await CompanyAsync("South"), await HomeAsync());
+        User person = await PersonAsync(north, "ann");
+        await JoinAsync(person, south, administrator: true);
+        foreach ((HttpClient browser, long back, string target) in new[] { (await AdministratorAsync(), home, administrator), (await SignedInAsync(person), north, mailOnly) })
+        {
+            await SwitchAsync(browser, "/Account", south, "/Admin");
+            Assert.Equal(target, (await SwitchAsync(browser, "/Account", back, asked)).Headers.Location!.OriginalString);
+            Assert.Equal(back, await OpenAsync(browser));
+            Assert.Equal(HttpStatusCode.OK, (await FollowAsync(browser, target)).StatusCode);   // and it opens: never "No access"
+        }
+    }
+
     [Theory]
     [InlineData("/Mail", "/Mail")]
     [InlineData("/Mail/Print/17", "/Mail")]
@@ -806,6 +833,13 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         }
 
         return browser.SendAsync(request);
+    }
+
+    private static async Task<HttpResponseMessage> FollowAsync(HttpClient browser, string address)
+    {
+        address = await EndsAtAsync(browser, address);
+        Assert.DoesNotContain("AccessDenied", address);
+        return await VisitAsync(browser, address);
     }
 
     /// <summary>Follows the redirects like a browser, and gives up when they do not end.</summary>

@@ -329,7 +329,6 @@ public sealed class LocalSignInTests(PlatformFactory site) : IClassFixture<Platf
     [InlineData("/account/setup/")]
     public async Task The_setup_page_is_closed_once_there_is_somebody_however_its_address_is_written(string address)
     {
-        // it takes the backup of anybody and restores it over everything
         HttpResponseMessage page = await site.Browser().GetAsync(address);
         Assert.Equal((HttpStatusCode.Redirect, "/"), (page.StatusCode, page.Headers.Location?.OriginalString));
 

@@ -37,7 +37,7 @@ public sealed class SetupRedirectMiddleware
             _state.HasUsers = true;
         }
 
-        // The routing takes "/Account/Setup/" for the page as well, and the page restores the backup of whoever sends one.
+        // by segments, like the routing: a slash at the end is the same page
         bool isSetupPath = path.StartsWithSegments(SetupPath, StringComparison.OrdinalIgnoreCase);
         if (!_state.HasUsers && !isSetupPath)
         {

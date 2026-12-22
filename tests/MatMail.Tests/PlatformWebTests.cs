@@ -323,6 +323,20 @@ public sealed class LocalSignInTests(PlatformFactory site) : IClassFixture<Platf
         Assert.Equal("/Account/Login", signedOut.Headers.Location!.OriginalString);
     }
 
+    [DbTheory]
+    [InlineData("/Account/Setup")]
+    [InlineData("/Account/Setup/")]
+    [InlineData("/account/setup/")]
+    public async Task The_setup_page_is_closed_once_there_is_somebody_however_its_address_is_written(string address)
+    {
+        // it takes the backup of anybody and restores it over everything
+        HttpResponseMessage page = await site.Browser().GetAsync(address);
+        Assert.Equal((HttpStatusCode.Redirect, "/"), (page.StatusCode, page.Headers.Location?.OriginalString));
+
+        HttpResponseMessage upload = await SignIn.PostAsync(site.Browser(), "/Account/Login", address + "?handler=Upload");
+        Assert.Equal((HttpStatusCode.Redirect, "/"), (upload.StatusCode, upload.Headers.Location?.OriginalString));
+    }
+
     [DbFact]
     public async Task Somebody_who_is_switched_off_reads_it_only_after_the_right_password()
     {

@@ -37,7 +37,8 @@ public sealed class SetupRedirectMiddleware
             _state.HasUsers = true;
         }
 
-        bool isSetupPath = path.Equals(SetupPath, StringComparison.OrdinalIgnoreCase);
+        // The routing takes "/Account/Setup/" for the page as well, and the page restores the backup of whoever sends one.
+        bool isSetupPath = path.StartsWithSegments(SetupPath, StringComparison.OrdinalIgnoreCase);
         if (!_state.HasUsers && !isSetupPath)
         {
             context.Response.Redirect(SetupPath);

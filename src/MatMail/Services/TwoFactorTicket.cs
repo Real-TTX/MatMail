@@ -9,7 +9,9 @@ namespace MatMail.Services;
 /// <param name="IdentityToken">The first step was the sign-in through MatIdentity: its ID token, for the session (the sign-out there needs it).</param>
 /// <param name="IdentitySessionId">The first step was the sign-in through MatIdentity: its session (<c>sid</c>), for the session and for a back-channel logout that comes before the code.</param>
 /// <param name="IssuedUtc">After MatIdentity: when the first step happened (a back-channel logout of every session of the user after it ends the ticket too).</param>
-public sealed record PendingSignIn(long UserId, bool Remember, string? ReturnUrl, string? TenantSlug, string? IdentityToken = null, string? IdentitySessionId = null, DateTime? IssuedUtc = null);
+/// <param name="CompanyId">The tenant the session is to start in, if the person belongs to it (<see cref="SignInService.SignInAsync"/> decides).</param>
+public sealed record PendingSignIn(
+    long UserId, bool Remember, string? ReturnUrl, string? TenantSlug, string? IdentityToken = null, string? IdentitySessionId = null, DateTime? IssuedUtc = null, long? CompanyId = null);
 
 /// <summary>
 /// The proof that a password was right, carried from the password page to the page that asks for the code. A cookie that only the

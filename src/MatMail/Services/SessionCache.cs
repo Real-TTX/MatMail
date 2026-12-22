@@ -2,7 +2,14 @@ using System.Collections.Concurrent;
 
 namespace MatMail.Services;
 
-/// <summary>Everything the session cookie principal is built from: loaded from the database, refreshed every few seconds.</summary>
+/// <summary>
+/// Everything the session cookie principal is built from: loaded from the database, refreshed every few seconds. What comes after
+/// <c>ConversationView</c> is not in the principal: <see cref="CurrentUser"/> reads it from the request.
+/// </summary>
+/// <param name="Roles">The roles in the tenant the session has open.</param>
+/// <param name="Companies">The tenants the person belongs to, home first.</param>
+/// <param name="IsGuest">The open tenant is not the home of the person, but they are a member of it.</param>
+/// <param name="HasMailbox">There is a mailbox in the open tenant that is theirs or that they fully control.</param>
 public sealed record SessionSnapshot(
     long UserId,
     long TenantId,
@@ -24,7 +31,14 @@ public sealed record SessionSnapshot(
     bool TwoFactorEnabled,
     bool TwoFactorRequired,
     string? ReadingPane = null,
-    bool ConversationView = false);
+    bool ConversationView = false,
+    string? Email = null,
+    string? HomeTenantName = null,
+    IReadOnlyList<RoleLabel>? Roles = null,
+    IReadOnlyList<CompanyChoice>? Companies = null,
+    int OpenInvitations = 0,
+    bool IsGuest = false,
+    bool HasMailbox = false);
 
 /// <summary>
 /// Short-lived cache in front of the session table, so the mail client's frequent background requests do not each cost a

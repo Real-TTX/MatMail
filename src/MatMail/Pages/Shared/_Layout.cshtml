@@ -1,7 +1,6 @@
 @inject CurrentUser CurrentUser
 @inject ThemeService Themes
 @inject BrandingService Branding
-@inject MembershipService Memberships
 @inject Toolkit Toolkit
 @inject ShellMenus Menus
 @using Microsoft.AspNetCore.Html
@@ -41,7 +40,7 @@
 
     var head = new HeadModel(pageTitle == productName ? productName : pageTitle + " · " + productName, productName, brandColor, isMail);
     var displayName = CurrentUser.DisplayName ?? CurrentUser.AccountName ?? "?";
-    var switchableTenants = await Memberships.ListTenantsAsync();
+    var switchableTenants = CurrentUser.Companies;
     var culture = global::System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
 
     // An entry of the popup of the switcher. A menu with a start page is a link: the page that loads draws its own menu (a button would only swap the items).
@@ -62,7 +61,7 @@
     }
 }
 <!DOCTYPE html>
-<html lang="@culture" data-app="matmail" data-look="airy" data-theme="@(theme.UserHasMode || theme.Mode != "system" ? theme.Mode : null)" data-accent="@accent" data-text-size="@theme.TextSize" data-density="@theme.Density" data-previews="@(theme.ShowPreviews ? "on" : "off")" data-reading-pane="@theme.ReadingPane" data-conversations="@(theme.ConversationView ? "on" : "off")" data-time-zone="@theme.UserTimeZone" @Toolkit.LanguageAttributes(L)>
+<html lang="@culture" data-app="matmail" data-look="airy" data-company="@CurrentUser.TenantId" data-theme="@(theme.UserHasMode || theme.Mode != "system" ? theme.Mode : null)" data-accent="@accent" data-text-size="@theme.TextSize" data-density="@theme.Density" data-previews="@(theme.ShowPreviews ? "on" : "off")" data-reading-pane="@theme.ReadingPane" data-conversations="@(theme.ConversationView ? "on" : "off")" data-time-zone="@theme.UserTimeZone" @Toolkit.LanguageAttributes(L)>
 <head>
     <partial name="_Head" model="head" />
     @await RenderSectionAsync("Head", required: false)

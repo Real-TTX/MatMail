@@ -358,6 +358,230 @@ public class PeopleTests : IAsyncLifetime
         Assert.Equal((0, 0), await SessionsAndDevicesAsync());
     }
 
+    // ---- the list of people and the guests in it (PeopleService) ---------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task Guests_are_in_the_list_with_their_roles_here()
+    {
+        User guest = await GuestAsync();
+        await _host.WriteAsync(db =>
+        {
+            db.UserRoles.Add(new UserRole { UserId = _seed.Bob.Id, RoleId = _administratorRole });
+            db.MailboxPermissions.Add(new MailboxPermission { TenantId = _a, MailboxId = _seed.Info.Id, UserId = guest.Id, Access = MailboxAccess.Read });
+            return Task.CompletedTask;
+        });
+        await _host.CreateUserAsync(_b, "stranger");
+
+        (IReadOnlyList<PersonRow> rows, int count) = await ListAsync(new PeopleQuery());
+
+        Assert.Equal(4, count);
+        Assert.Equal(["admin", "Alice", "Bob", "Gina Guest"], rows.Select(r => r.Name).Order(StringComparer.OrdinalIgnoreCase));
+        PersonRow gina = rows.Single(r => r.IsGuest);
+        Assert.Equal((guest.Id, "gina@example.org", true, "Info", null, null), (gina.Id, gina.AccountName, gina.HasEmail, gina.Mailbox, gina.LastSignIn, gina.State));
+        Assert.Equal([new RoleLabel(TenantService.UserRoleName, true)], gina.Roles);                 // administrator at home
+        PersonRow bob = rows.Single(r => r.Name == "Bob");
+        Assert.Equal(($"bob@{TestHost.Domain}", false, PersonState.Active), (bob.Mailbox, bob.HasEmail, bob.State));
+        Assert.Equal([TenantService.AdministratorRoleName, TenantService.UserRoleName], bob.Roles.Select(r => r.Name));
+
+        // the administrators of the other company see her at home, with the roles there, and nobody without the permission sees anything
+        using (IServiceScope scope = _host.Scope(c => c.RunAs(guest.Id, _b, false, Everything)))
+        {
+            PersonRow atHome = (await scope.ServiceProvider.GetRequiredService<PeopleService>().ListAsync(new PeopleQuery(Search: "gina"))).Rows.Single();
+            Assert.Equal((false, PersonState.Active, "gina@example.org"), (atHome.IsGuest, atHome.State, atHome.Mailbox));
+            Assert.Equal([TenantService.AdministratorRoleName], atHome.Roles.Select(r => r.Name));
+        }
+
+        using IServiceScope plain = _host.ScopeAs(_seed.Alice);
+        Assert.Equal(0, (await plain.ServiceProvider.GetRequiredService<PeopleService>().ListAsync(new PeopleQuery())).Count);
+        Assert.Null(await plain.ServiceProvider.GetRequiredService<PeopleService>().GetAsync(_seed.Bob.Id));
+    }
+
+    [DbFact]
+    public async Task Search_filter_and_order_tell_nothing_of_a_guest()
+    {
+        User guest = await GuestAsync();
+        long administratorInB = await RoleAsync(_b, TenantService.AdministratorRoleName);
+        await _host.WriteAsync(async db =>
+        {
+            DateTime now = DateTime.UtcNow;
+            await db.Users.Where(u => u.Id == guest.Id).ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.LastLoginDate, now).SetProperty(u => u.Username, "gg").SetProperty(u => u.ContactEmail, "secret@outside.test").SetProperty(u => u.IsActive, false));
+            await db.Users.Where(u => u.Id == _seed.Alice.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.LastLoginDate, now.AddDays(-9)).SetProperty(u => u.ContactEmail, "secret@outside.test"));
+            await db.Users.Where(u => u.Id == _seed.Bob.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.LastLoginDate, now.AddDays(-1)).SetProperty(u => u.IsActive, false));
+        });
+
+        // what the row does not show is not found: the second name, the contact address, the mailbox and the role at home
+        Assert.Equal(["Alice"], await NamesAsync(new PeopleQuery(Search: "secret@")));
+        Assert.Empty(await NamesAsync(new PeopleQuery(Search: "gg")));
+        Assert.Empty(await NamesAsync(new PeopleQuery(RoleId: administratorInB)));
+        Assert.Equal(["Gina Guest"], await NamesAsync(new PeopleQuery(Search: "gina@example")));
+        Assert.Empty(await NamesAsync(new PeopleQuery(Search: "%")));                                 // no pattern of the database
+
+        // that a guest is switched off, or when they were here last, is the business of their company
+        Assert.Equal(["Bob"], await NamesAsync(new PeopleQuery(Show: "inactive")));
+        Assert.Equal(["Bob", "Alice", "admin", "Gina Guest"], await NamesAsync(new PeopleQuery(Sort: "lastlogin_desc")));
+        Assert.Equal(["Gina Guest"], await NamesAsync(new PeopleQuery(Show: "guests")));
+        Assert.Contains("Gina Guest", await NamesAsync(new PeopleQuery(Show: "nomailbox")));          // her mailbox at home does not count, nor that she is switched off
+        Assert.Contains("admin", await NamesAsync(new PeopleQuery(Show: "nomailbox")));
+        Assert.DoesNotContain("Alice", await NamesAsync(new PeopleQuery(Show: "nomailbox")));
+        Assert.DoesNotContain("Gina Guest", await NamesAsync(new PeopleQuery(Show: "noemail")));
+        Assert.Equal(["Gina Guest"], (await NamesAsync(new PeopleQuery(RoleId: _userRole))).Except(["Alice", "Bob"]));
+
+        // the pages
+        Assert.Equal((2, 4), await PageAsync(1));
+        Assert.Equal((2, 4), await PageAsync(99));
+        async Task<(int, int)> PageAsync(int page)
+        {
+            (IReadOnlyList<PersonRow> rows, int count) = await ListAsync(new PeopleQuery(Page: page, PageSize: 2));
+            return (rows.Count, count);
+        }
+    }
+
+    [DbFact]
+    public async Task The_page_of_a_guest_tells_nothing_of_home()
+    {
+        User guest = await GuestAsync();
+        User stranger = await _host.CreateUserAsync(_b, "stranger");
+
+        GuestDetails page = (await AskAsync(s => s.GetGuestAsync(guest.Id)))!;
+        Assert.Equal(("Gina Guest", "gina@example.org", false, null), (page.Name, page.AccountName, page.TwoFactor, page.Mailbox));
+        Assert.Equal([_userRole], page.RoleIds);
+        Assert.Equal([new RoleLabel(TenantService.UserRoleName, true)], page.Roles);
+        Assert.Equal(
+            ["AccountName", "GuestSince", "Id", "Mailbox", "Name", "RoleIds", "Roles", "TwoFactor"],
+            typeof(GuestDetails).GetProperties().Select(p => p.Name).Where(n => n != "EqualityContract").Order(StringComparer.Ordinal));
+
+        // the page of a person is for those at home here, the one of a guest for guests, and neither for anybody else
+        Assert.Null(await AskAsync(s => s.GetAsync(guest.Id)));
+        Assert.Null(await AskAsync(s => s.GetAsync(stranger.Id)));
+        Assert.Null(await AskAsync(s => s.GetGuestAsync(stranger.Id)));
+        Assert.Null(await AskAsync(s => s.GetGuestAsync(_seed.Bob.Id)));
+
+        PersonDetails bob = (await AskAsync(s => s.GetAsync(_seed.Bob.Id)))!;
+        Assert.Equal(("bob", PersonState.Active, false, false, null, $"bob@{TestHost.Domain}"), (bob.User.Username, bob.State, bob.EmailIsProven, bob.TwoFactor, bob.Directory, bob.Mailbox!.Address));
+        Assert.Equal([_userRole], bob.RoleIds);
+        User typed = await AddAsync(new UserInput { Email = "jana@outside.test", DisplayName = "Jana", CreateMailbox = false });
+        User own = await AddAsync(new UserInput { Email = "lena@example.test", DisplayName = "Lena" });
+        Assert.Equal((false, true), ((await AskAsync(s => s.GetAsync(typed.Id)))!.EmailIsProven, (await AskAsync(s => s.GetAsync(own.Id)))!.EmailIsProven));
+    }
+
+    [DbFact]
+    public async Task Nobody_edits_locks_resets_or_deletes_a_guest()
+    {
+        User guest = await GuestAsync();
+        string? hash = guest.PasswordHash;
+
+        foreach (Action<UserInput> change in new Action<UserInput>[]
+                 {
+                     i => i.DisplayName = "Somebody", i => i.IsActive = false, i => i.Password = "Taken-Over-Passw0rd!", i => i.Email = "taken@example.test", i => i.RoleIds = [_administratorRole],
+                 })
+        {
+            Assert.Equal("The person does not exist.", await TryChangeAsync(guest, change));
+        }
+
+        Assert.Equal("The person does not exist.", await AsAsync(_admin, s => s.DeleteAsync(guest.Id, deleteMailbox: true)));
+
+        User now = await _host.ReloadAsync(guest);
+        Assert.Equal((hash, "gina@example.org", "Gina Guest", true, _b), (now.PasswordHash, now.Email, now.DisplayName, now.IsActive, now.TenantId));
+        Assert.Equal(1, await _host.ReadAsync(db => db.Mailboxes.CountAsync(m => m.OwnerUserId == guest.Id)));
+
+        // what the company decides: what the guest is here
+        using IServiceScope scope = _host.ScopeAs(_admin, Everything);
+        Assert.Null(await scope.ServiceProvider.GetRequiredService<MembershipService>().SetMemberRolesAsync(guest.Id, [_administratorRole]));
+        Assert.Equal([_administratorRole], (await AskAsync(s => s.GetGuestAsync(guest.Id)))!.RoleIds);
+    }
+
+    [DbFact]
+    public async Task An_account_elsewhere_and_a_domain_elsewhere_get_the_same_answer()
+    {
+        User guest = await GuestAsync();
+        await _host.CreateUserAsync(_b, "stranger");
+        await _host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Username == "stranger")).SetEmail("stranger@outside.test", null));
+
+        // an account of another company, confirmed or not, and a domain of another company where nobody has the address
+        Assert.Equal((NewPersonAnswer.Invite, null), await CheckAsync("stranger@outside.test"));
+        Assert.Equal((NewPersonAnswer.Invite, null), await CheckAsync("nobody@example.org"));
+
+        // the people of this company and its guests are named: they are in the list
+        Assert.Equal((NewPersonAnswer.Here, _seed.Bob.Id), await CheckAsync(" Bob@Example.test"));
+        Assert.Equal((NewPersonAnswer.Here, guest.Id), await CheckAsync("gina@example.org"));
+
+        // everybody else can be made, also when another company has only typed the domain
+        await _host.WriteAsync(db => Task.FromResult(db.Domains.Add(new Domain { TenantId = _b, Name = "typed.example" })));
+        Assert.Equal((NewPersonAnswer.Free, null), await CheckAsync("jana@typed.example"));
+        Assert.Equal((NewPersonAnswer.Free, null), await CheckAsync("jana@example.test"));
+        foreach (string none in new[] { "", "bob", "jana@", "*@example.test", "a b@example.test" })
+        {
+            Assert.Equal((NewPersonAnswer.Invalid, null), await CheckAsync(none));
+        }
+
+        Assert.DoesNotContain(await LogsAsync(), l => l.Message.Contains("stranger@") || l.Message.Contains("nobody@"));
+    }
+
+    [DbFact]
+    public async Task Looking_up_people_is_limited()
+    {
+        for (int i = 0; i < 30; i++)
+        {
+            Assert.Equal(NewPersonAnswer.Free, (await CheckAsync($"person{i}@outside.test")).Answer);
+        }
+
+        Assert.Equal((NewPersonAnswer.TooMany, null), await CheckAsync("one-too-many@outside.test"));
+        Assert.Equal((NewPersonAnswer.TooMany, null), await CheckAsync("nobody@example.org"));
+
+        // for each administrator
+        User other = await _host.CreateUserAsync(_a, "other", roleIds: _administratorRole);
+        using IServiceScope scope = _host.ScopeAs(other, Everything);
+        Assert.Equal(NewPersonAnswer.Free, (await scope.ServiceProvider.GetRequiredService<PeopleService>().CheckNewAsync("jana@outside.test")).Answer);
+    }
+
+    [DbFact]
+    public async Task A_role_with_more_than_somebody_may_do_is_shown_and_not_theirs_to_give()
+    {
+        await _host.CreateRoleAsync(_a, "Archive", requiresTwoFactor: false, Permissions.MailUse);
+        await _host.CreateRoleAsync(_b, "Of B", requiresTwoFactor: false, Permissions.MailUse);
+
+        using IServiceScope scope = _host.ScopeAs(_seed.Alice, Permissions.MailUse, Permissions.UsersManage);
+        IReadOnlyList<RoleChoice> roles = await scope.ServiceProvider.GetRequiredService<PeopleService>().ListRolesAsync();
+
+        Assert.Equal([("Administrator", false), ("User", true), ("Archive", true)], roles.Select(r => (r.Role.Name, r.Grantable)));
+        Assert.All(await AskAsync(s => s.ListRolesAsync()), r => Assert.True(r.Grantable));
+    }
+
+    /// <summary>Gina is an administrator of company B with a mailbox there, and a plain guest of A.</summary>
+    private async Task<User> GuestAsync()
+    {
+        User gina;
+        long administratorInB = await RoleAsync(_b, TenantService.AdministratorRoleName);
+        using (IServiceScope scope = _host.Scope())
+        {
+            (User? user, string? error) = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(
+                new UserInput { Email = "gina@example.org", DisplayName = "Gina Guest", Password = Password, RoleIds = [administratorInB] }, _b);
+            Assert.Null(error);
+            gina = user!;
+        }
+
+        await _host.WriteAsync(db =>
+        {
+            db.TenantMemberships.Add(new TenantMembership { TenantId = _a, UserId = gina.Id });
+            db.UserRoles.Add(new UserRole { UserId = gina.Id, RoleId = _userRole });
+            return Task.CompletedTask;
+        });
+        return await _host.ReloadAsync(gina);
+    }
+
+    private async Task<T> AskAsync<T>(Func<PeopleService, Task<T>> ask)
+    {
+        using IServiceScope scope = _host.ScopeAs(_admin, Everything);
+        return await ask(scope.ServiceProvider.GetRequiredService<PeopleService>());
+    }
+
+    private Task<(IReadOnlyList<PersonRow> Rows, int Count)> ListAsync(PeopleQuery query) => AskAsync(s => s.ListAsync(query));
+
+    private async Task<string[]> NamesAsync(PeopleQuery query) => (await ListAsync(query)).Rows.Select(r => r.Name).ToArray();
+
+    private Task<(NewPersonAnswer Answer, long? UserId)> CheckAsync(string email) => AskAsync(s => s.CheckNewAsync(email));
+
     // ---- helpers ---------------------------------------------------------------------------------------------------------------------------
 
     private async Task<T> AsAsync<T>(User user, Func<UserService, Task<T>> act)

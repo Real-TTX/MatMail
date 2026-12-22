@@ -9,6 +9,8 @@ namespace MatMail.Services;
 /// </summary>
 public sealed class CurrentUser
 {
+    private static readonly object SnapshotItem = new();
+
     private readonly IHttpContextAccessor? _http;
     private Actor? _actor;
 
@@ -78,6 +80,39 @@ public sealed class CurrentUser
 
         return Principal?.HasClaim(AppClaims.Permission, permission) ?? false;
     }
+
+    /// <summary>The address of the account; null: none, only a username.</summary>
+    public string? Email => Snapshot?.Email;
+
+    /// <summary>What the person is in the open tenant.</summary>
+    public IReadOnlyList<RoleLabel> Roles => Snapshot?.Roles ?? [];
+
+    /// <summary>The tenants the person belongs to, home first. A tenant a platform administrator only looks into is not among them.</summary>
+    public IReadOnlyList<CompanyChoice> Companies => Snapshot?.Companies ?? [];
+
+    public int OpenInvitations => Snapshot?.OpenInvitations ?? 0;
+    public string? HomeTenantName => Snapshot?.HomeTenantName;
+
+    /// <summary>The open tenant is not the home of the person, but they are a member of it.</summary>
+    public bool IsGuest => Snapshot?.IsGuest ?? false;
+
+    /// <summary>There is a mailbox in the open tenant that is the person's own or that they fully control.</summary>
+    public bool HasMailbox => Snapshot?.HasMailbox ?? false;
+
+    /// <summary>A platform administrator has a tenant open they do not belong to.</summary>
+    public bool IsInForeignCompany => Snapshot is { IsGuest: false } open && open.IsSystemAdmin && open.TenantId != open.HomeTenantId;
+
+    /// <summary>There is something to choose at the name of the tenant: several of them, an open invitation, or the whole platform.</summary>
+    public bool HasCompanySwitch => Snapshot is not null && (IsSystemAdmin || Companies.Count > 1 || OpenInvitations > 0);
+
+    /// <summary>
+    /// The session of the request. Null without one and while this scope acts as somebody else: what is done for another person inside a request must
+    /// not carry the tenants of the person at the browser.
+    /// </summary>
+    private SessionSnapshot? Snapshot => _actor is null ? _http?.HttpContext?.Items[SnapshotItem] as SessionSnapshot : null;
+
+    /// <summary>Keeps what the session knows for the rest of the request.</summary>
+    internal static void Remember(HttpContext http, SessionSnapshot snapshot) => http.Items[SnapshotItem] = snapshot;
 
     /// <summary>True when the user may open at least one page of the admin area.</summary>
     public bool CanAdminister => IsSystemAdmin || Permissions.All.Any(p => p != Services.Permissions.MailUse && Can(p));

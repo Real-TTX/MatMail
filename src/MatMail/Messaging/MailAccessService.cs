@@ -57,7 +57,8 @@ public sealed class MailAccessService
             return null;
         }
 
-        MailUser user = (await LoadUserAsync(outcome.User)) with { AppPasswordId = outcome.AppPasswordId };
+        // Mail programs work in the home tenant only (a membership elsewhere gives nothing here).
+        MailUser user = (await LoadUserAsync(outcome.User, outcome.User.TenantId)) with { AppPasswordId = outcome.AppPasswordId };
         if (!user.Can(Permissions.MailUse))
         {
             return null;
@@ -85,7 +86,7 @@ public sealed class MailAccessService
             return null;
         }
 
-        MailUser fresh = (await LoadUserAsync(row)) with { AppPasswordId = user.AppPasswordId };
+        MailUser fresh = (await LoadUserAsync(row, row.TenantId, cancel)) with { AppPasswordId = user.AppPasswordId };
         return fresh.Can(Permissions.MailUse) && await SignInStillCountsAsync(fresh, row, cancel) ? fresh : null;
     }
 
@@ -119,16 +120,22 @@ public sealed class MailAccessService
     public void Apply(MailUser user)
         => _current.RunAs(user.UserId, user.TenantId, user.IsSystemAdmin, user.Permissions, user.DisplayName);
 
-    private async Task<MailUser> LoadUserAsync(User user)
+    /// <summary>
+    /// Somebody as they work in one tenant, with the roles they hold there; null: there is no such person. It does not say that they belong to the
+    /// tenant: whoever asks knows that already.
+    /// </summary>
+    public async Task<MailUser?> LoadUserAsync(long userId, long tenantId, CancellationToken cancel = default)
+        => await _db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, cancel) is { } user ? await LoadUserAsync(user, tenantId, cancel) : null;
+
+    private async Task<MailUser> LoadUserAsync(User user, long tenantId, CancellationToken cancel = default)
     {
-        // Mail programs work in the home tenant only, with the roles the person holds there (a membership elsewhere gives nothing here).
         List<string[]> permissions = await _db.UserRoles.IgnoreQueryFilters()
-            .Where(ur => ur.UserId == user.Id && ur.Role!.TenantId == user.TenantId)
+            .Where(ur => ur.UserId == user.Id && ur.Role!.TenantId == tenantId)
             .Select(ur => ur.Role!.Permissions)
-            .ToListAsync();
+            .ToListAsync(cancel);
         return new MailUser(
             user.Id,
-            user.TenantId,
+            tenantId,
             user.AccountName,
             string.IsNullOrWhiteSpace(user.DisplayName) ? user.AccountName : user.DisplayName,
             user.IsSystemAdmin,

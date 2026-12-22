@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MatMail.Pages.Admin.Mailboxes;
 
-public class IndexModel(MatMailDbContext db) : PageModel
+public class IndexModel(MatMailDbContext db, MailboxAccessService access) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public string? Search { get; set; }
@@ -26,7 +26,14 @@ public class IndexModel(MatMailDbContext db) : PageModel
     public PageResult<MailboxRow> Paged { get; private set; } = new(Array.Empty<MailboxRow>(), 0, 1, 1, Pager.DefaultPageSize);
 
     public sealed record MailboxRow(
-        long Id, string Name, MailboxType Type, bool IsActive, string? OwnerName, string? PrimaryAddress, int AddressCount, int DelegateCount, int MessageCount, long UsedBytes, long? QuotaBytes);
+        long Id, string Name, MailboxType Type, bool IsActive, string? PrimaryAddress, int AddressCount, int MessageCount, long UsedBytes, long? QuotaBytes);
+
+    /// <summary>Who can open the mailboxes of this page, guests too.</summary>
+    private Dictionary<long, IReadOnlyList<MailboxPerson>> People { get; set; } = [];
+
+    public string? OwnerName(long mailboxId) => People.GetValueOrDefault(mailboxId)?.FirstOrDefault(p => p.Reason == AccessReason.Own)?.Name;
+
+    public int DelegateCount(long mailboxId) => People.GetValueOrDefault(mailboxId)?.Count(p => p.Reason == AccessReason.Given) ?? 0;
 
     public async Task OnGetAsync()
     {
@@ -67,14 +74,13 @@ public class IndexModel(MatMailDbContext db) : PageModel
                 m.Name,
                 m.Type,
                 m.IsActive,
-                m.OwnerUser != null ? m.OwnerUser.DisplayName : null,
                 db.MailboxAliases.Where(a => a.MailboxId == m.Id).OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Address).Select(a => a.Address).FirstOrDefault(),
                 db.MailboxAliases.Count(a => a.MailboxId == m.Id),
-                db.MailboxPermissions.Count(p => p.MailboxId == m.Id),
                 db.MailMessages.Count(x => x.MailboxId == m.Id),
                 db.MailMessages.Where(x => x.MailboxId == m.Id && x.Storage == MessageStorage.Local).Sum(x => x.SizeBytes),
                 m.QuotaBytes))
             .ToPageAsync(PageNumber);
         PageNumber = Paged.PageNumber;
+        People = await access.ListPeopleAsync(Paged.Rows.Select(m => m.Id).ToArray(), HttpContext.RequestAborted);
     }
 }

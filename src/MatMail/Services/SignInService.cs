@@ -366,17 +366,22 @@ public sealed class SignInService
     /// <summary>Creates the session row and the cookie for an already verified user.</summary>
     /// <param name="identityToken">After a sign-in through MatIdentity: its ID token, kept with the session for the sign-out there.</param>
     /// <param name="identitySessionId">After a sign-in through MatIdentity: its session (the claim <c>sid</c>), so that a back-channel logout can end this session.</param>
-    public async Task SignInAsync(User user, bool persistent = true, string? identityToken = null, string? identitySessionId = null)
+    /// <param name="tenantId">Where the session is to start: the tenant of the sign-in page or of the mailbox whose address was typed. Only when the person belongs to it, else at home.</param>
+    /// <returns>The tenant the session started in.</returns>
+    public async Task<long> SignInAsync(User user, bool persistent = true, string? identityToken = null, string? identitySessionId = null, long? tenantId = null)
     {
         HttpContext http = _http.HttpContext ?? throw new InvalidOperationException("No active HttpContext.");
         DateTime now = DateTime.UtcNow;
+
+        // Not by the right of a platform administrator: they go into other tenants knowingly, never by an address they signed in at.
+        long start = tenantId is long asked ? await ResolveActiveTenantAsync(user, asked) : user.TenantId;
 
         string userAgent = http.Request.Headers.UserAgent.ToString();
         var session = new UserSession
         {
             Token = Guid.NewGuid(),
             UserId = user.Id,
-            TenantId = user.TenantId,
+            TenantId = start,
             ExpiresDate = now + SessionLifetime,
             LastSeenDate = now,
             IpAddress = http.ClientAddress(),
@@ -399,6 +404,7 @@ public sealed class SignInService
 
         string how = session.IdentityToken is null ? string.Empty : " through MatIdentity";
         await _log.InfoAsync(ActivityCategory.Auth, $"'{user.AccountName}' signed in{how}.", tenantId: user.TenantId, userId: user.Id, remoteIp: session.IpAddress);
+        return snapshot.TenantId;
     }
 
     /// <summary>
@@ -449,6 +455,12 @@ public sealed class SignInService
         // asks for a tenant, this decides, and a membership that ended or a tenant that was switched off sends them home).
         long tenantId = user.IsSystemAdmin ? session.TenantId : await ResolveActiveTenantAsync(user, session.TenantId);
         Tenant? tenant = await _db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantId);
+        if (tenant is null && tenantId != user.TenantId)
+        {
+            // The tenant a platform administrator had open was deleted: they go home instead of being signed out.
+            tenant = await _db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == user.TenantId);
+        }
+
         if (tenant is null || (!tenant.IsActive && !user.IsSystemAdmin))
         {
             return null;
@@ -459,7 +471,8 @@ public sealed class SignInService
         bool outside = tenant.Id != user.TenantId && !user.IsSystemAdmin;
         var roles = await _db.UserRoles.IgnoreQueryFilters()
             .Where(ur => ur.UserId == user.Id && (ur.Role!.TenantId == user.TenantId || ur.Role.TenantId == tenant.Id))
-            .Select(ur => new { ur.Role!.TenantId, ur.Role.Permissions, ur.Role.RequiresTwoFactor })
+            .OrderBy(ur => ur.Role!.Name)
+            .Select(ur => new { ur.Role!.TenantId, ur.Role.Name, ur.Role.IsBuiltIn, ur.Role.Permissions, ur.Role.RequiresTwoFactor })
             .ToListAsync();
         var homeRoles = roles.Where(r => r.TenantId == user.TenantId).ToList();
         var activeRoles = outside ? roles.Where(r => r.TenantId == tenant.Id).ToList() : homeRoles;
@@ -478,6 +491,11 @@ public sealed class SignInService
             session.ExpiresDate = now + SessionLifetime;
             await _db.SaveChangesAsync();
         }
+
+        List<CompanyChoice> companies = await MembershipService.CompaniesOfAsync(_db, user);
+        bool isGuest = tenant.Id != user.TenantId && await IsMemberAsync(user.Id, tenant.Id);
+        bool hasMailbox = await _db.Mailboxes.IgnoreQueryFilters().AnyAsync(m => m.TenantId == tenant.Id && m.IsActive
+            && (m.OwnerUserId == user.Id || _db.MailboxPermissions.Any(p => p.MailboxId == m.Id && p.UserId == user.Id && p.Access == MailboxAccess.Manage)));
 
         return new SessionSnapshot(
             user.Id,
@@ -500,7 +518,14 @@ public sealed class SignInService
             twoFactorEnabled,
             twoFactorRequired,
             user.ReadingPane,
-            user.ConversationView);
+            user.ConversationView,
+            user.Email,
+            tenant.Id == user.TenantId ? tenant.Name : await _db.Tenants.Where(t => t.Id == user.TenantId).Select(t => t.Name).FirstOrDefaultAsync(),
+            roles.Where(r => r.TenantId == tenant.Id).Select(r => new RoleLabel(r.Name, r.IsBuiltIn)).ToList(),
+            companies,
+            await MembershipService.CountOffersAsync(_db, user),
+            isGuest,
+            hasMailbox);
     }
 
     public static ClaimsPrincipal BuildPrincipal(SessionSnapshot snapshot, Guid token)

@@ -16,7 +16,7 @@
 </p>
 
 <mm-list>
-    <mm-table item-count="Model.Permissions.Count" empty-text='@L["Nobody else has access to this mailbox."]' empty-icon="users">
+    <mm-table item-count="Model.People.Count" empty-text='@L["Nobody else has access to this mailbox."]' empty-icon="users">
         <thead>
             <tr>
                 <th>@L["User"]</th>
@@ -25,16 +25,16 @@
             </tr>
         </thead>
         <tbody>
-            @foreach (var permission in Model.Permissions)
+            @foreach (var person in Model.People)
             {
-                <tr data-row-href="/Admin/Mailboxes/Delegate?mailboxId=@Model.Id&id=@permission.Id">
+                <tr data-row-href="/Admin/Mailboxes/Delegate?mailboxId=@Model.Id&userId=@person.UserId">
                     <td>
-                        <div class="mat-table__name"><span><a href="/Admin/Mailboxes/Delegate?mailboxId=@Model.Id&id=@permission.Id">@permission.UserName</a><small>@permission.AccountName</small></span></div>
+                        <div class="mat-table__name"><span><a href="/Admin/Mailboxes/Delegate?mailboxId=@Model.Id&userId=@person.UserId">@person.Name</a><small>@person.AccountName</small></span></div>
                     </td>
-                    <td><mm-badge kind="@(permission.Access >= MailboxAccess.Send ? "warn" : "info")">@Model.AccessLabel(permission.Access)</mm-badge></td>
+                    <td><mm-badge kind="@(person.Access >= MailboxAccess.Send ? "warn" : "info")">@L[MailboxAccessService.LevelText(person.Access)]</mm-badge></td>
                     <td class="mat-table__cell-actions">
                         <div class="mat-table__actions">
-                            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Admin/Mailboxes/Delegate?mailboxId=@Model.Id&id=@permission.Id" data-tip="@L["Edit"]" aria-label="@L["Edit"]"><mm-icon name="edit" /></a>
+                            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Admin/Mailboxes/Delegate?mailboxId=@Model.Id&userId=@person.UserId" data-tip="@L["Edit"]" aria-label="@L["Edit"]"><mm-icon name="edit" /></a>
                         </div>
                     </td>
                 </tr>

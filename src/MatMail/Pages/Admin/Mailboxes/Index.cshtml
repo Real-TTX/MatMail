@@ -46,7 +46,7 @@
             {
                 <tr data-row-href="/Admin/Mailboxes/Edit?id=@mailbox.Id">
                     <td>
-                        <div class="mat-table__name"><span><a href="/Admin/Mailboxes/Edit?id=@mailbox.Id">@mailbox.Name</a>@if (mailbox.OwnerName is not null) { <small>@mailbox.OwnerName</small> }</span></div>
+                        <div class="mat-table__name"><span><a href="/Admin/Mailboxes/Edit?id=@mailbox.Id">@mailbox.Name</a>@if (Model.OwnerName(mailbox.Id) is { } owner) { <small>@owner</small> }</span></div>
                     </td>
                     <td class="mat-hide-sm">
                         @if (mailbox.Type == MailboxType.Shared) { <mm-badge kind="info" icon="users">@L["Public folder"]</mm-badge> }
@@ -56,7 +56,7 @@
                         @if (mailbox.PrimaryAddress is null) { <span class="mat-muted">–</span> }
                         else { <span>@mailbox.PrimaryAddress @if (mailbox.AddressCount > 1) { <span class="mat-muted">+@(mailbox.AddressCount - 1)</span> }</span> }
                     </td>
-                    <td class="mat-num mat-hide-sm">@mailbox.DelegateCount</td>
+                    <td class="mat-num mat-hide-sm">@Model.DelegateCount(mailbox.Id)</td>
                     <td class="mat-num mat-hide-sm">@mailbox.MessageCount</td>
                     <td class="mat-num mat-hide-sm">
                         @if (mailbox.QuotaBytes is long quota)

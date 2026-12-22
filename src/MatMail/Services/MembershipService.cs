@@ -1,5 +1,7 @@
 using MatMail.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Localization;
 
 namespace MatMail.Services;
 
@@ -7,10 +9,18 @@ namespace MatMail.Services;
 public sealed record TenantMember(long UserId, string AccountName, string DisplayName, DateTime JoinedDate);
 
 /// <summary>An invitation for the person who is signed in.</summary>
-public sealed record InvitationOffer(long Id, long TenantId, string TenantName, string InvitedBy, IReadOnlyList<string> Roles, DateTime ExpiresDate);
+public sealed record InvitationOffer(long Id, long TenantId, string TenantName, string InvitedBy, IReadOnlyList<RoleLabel> Roles, DateTime ExpiresDate);
+
+/// <summary>An invitation in the list of the tenant that sent it.</summary>
+/// <param name="InvitedBy">Who sent it, as far as this tenant may know (<see cref="MembershipService.NamesHereAsync"/>).</param>
+/// <param name="Expired">Nobody has answered and the time is over; the state is still "open" then.</param>
+public sealed record InvitationRow(
+    long Id, string Identifier, IReadOnlyList<RoleLabel> Roles, string InvitedBy, DateTime CreateDate, DateTime ExpiresDate, InvitationState State, bool Expired);
 
 /// <summary>A tenant a person can work in: their home tenant or one they are a member of.</summary>
-public sealed record TenantChoice(long Id, string Name, bool IsHome);
+/// <param name="Address">The address of the person's own mailbox there, or null.</param>
+/// <param name="Roles">What the person is there.</param>
+public sealed record CompanyChoice(long Id, string Name, bool IsHome, string? Address, IReadOnlyList<RoleLabel> Roles);
 
 /// <summary>
 /// People who work in several tenants (docs/concept-tenant-memberships.md). A person has one home tenant (<see cref="User.TenantId"/>) and
@@ -19,20 +29,33 @@ public sealed record TenantChoice(long Id, string Name, bool IsHome);
 /// boundary does so here and nowhere else: the tenants and invitations of the signed-in person, accept / decline / leave (own scope,
 /// a fixed set of rows, one transaction) and the projection of a member for the administrators of a tenant.
 /// </summary>
-public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser current, MatMailDbContext db, SessionCache cache, ActivityLogger log)
+public sealed class MembershipService(
+    IServiceScopeFactory scopes, CurrentUser current, MatMailDbContext db, AccountNames names, SessionCache cache, TryLimiter tries, InvitationNotice notice,
+    IStringLocalizer<SharedResource> l, ActivityLogger log)
 {
     public const int MaxOpenInvitations = 50;
     public const int MaxInvitationsPerHour = 10;
     public static readonly TimeSpan InvitationLifetime = TimeSpan.FromDays(14);
 
+    /// <summary>The tenant is not there, is switched off, or the person has no business in it: one sentence for all of it.</summary>
+    public const string CannotBeOpened = "This company cannot be opened.";
+
     private const string NotAllowed = "You are not allowed to do this.";
     private const string NoSuchInvitation = "The invitation does not exist or is no longer valid.";
+    private const string AlreadyHere = "You already belong to this company.";
+    private const string TooManyAtOnce = "You have sent a lot of invitations just now. Try again in a while.";
 
-    /// <summary>The identifier as it is stored (trimmed, lower case), or null when it cannot be a login name or an address.</summary>
+    /// <summary>The message to the person who was invited last, which is on its way after the answer (tests wait for it; nobody else may).</summary>
+    internal Task Notice { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// The address as it is stored (trimmed, lower case), or null when it is none. A username is no longer enough: whoever invites cannot know whose
+    /// it is on this server. An invitation from before that names one stays good.
+    /// </summary>
     public static string? NormalizeIdentifier(string? raw)
     {
-        string value = (raw ?? string.Empty).Trim().ToLowerInvariant();
-        return value.Length == 0 || value.Length > 320 || value.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)) ? null : value;
+        string value = AccountNames.Normalize(raw);
+        return value.Length <= 320 && value == MailAddresses.Normalize(value) && MailAddresses.IsValid(value) && !MailAddresses.IsCatchAll(value) ? value : null;
     }
 
     // -----------------------------------------------------------------------------------------------------------------
@@ -41,7 +64,7 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
 
     /// <summary>
     /// Asks somebody to join the tenant the administrator works in. Whether the person exists is not told: the invitation is stored by the
-    /// identifier and shows up for whoever it matches (see <see cref="IdentifiersOfAsync"/>).
+    /// address and shows up for whoever it matches (<see cref="AccountNames.ProvenNamesAsync"/>). Asking again renews it.
     /// </summary>
     public async Task<(TenantInvitation? Invitation, string? Error)> InviteAsync(string? identifier, IEnumerable<long> roleIds)
     {
@@ -53,12 +76,12 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
         string? normalized = NormalizeIdentifier(identifier);
         if (normalized is null)
         {
-            return (null, "Enter the login name or the address of the person.");
+            return (null, UserService.EmailMissing);
         }
 
         if (await BelongsToAsync(normalized, tenantId))
         {
-            return (null, "That person already belongs to this tenant.");
+            return (null, "This person already belongs to your company.");
         }
 
         (long[]? roles, string? roleError) = await InvitableRolesAsync(roleIds);
@@ -73,14 +96,23 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
         {
             if (await db.TenantInvitations.CountAsync(i => i.State == InvitationState.Open && i.ExpiresDate > now) >= MaxOpenInvitations)
             {
-                return (null, "There are too many open invitations. Revoke some or wait until they expire.");
+                return (null, "There are too many open invitations. Withdraw some.");
             }
 
             if (await db.TenantInvitations.CountAsync(i => i.CreateUserId == current.UserId && i.CreateDate > now.AddHours(-1)) >= MaxInvitationsPerHour)
             {
-                return (null, "You have sent a lot of invitations just now. Try again in a while.");
+                return (null, TooManyAtOnce);
             }
+        }
 
+        // Asking again writes no new row, so the rows alone do not say how often somebody has asked.
+        if (current.UserId is long inviter && !tries.Allow("invitation", inviter, MaxInvitationsPerHour, TimeSpan.FromHours(1)))
+        {
+            return (null, TooManyAtOnce);
+        }
+
+        if (invitation is null)
+        {
             invitation = new TenantInvitation { TenantId = tenantId, Identifier = normalized };
             db.TenantInvitations.Add(invitation);
         }
@@ -90,6 +122,11 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
         await db.SaveChangesAsync();
 
         await log.InfoAsync(ActivityCategory.Admin, $"'{normalized}' was invited to join the tenant.", tenantId: tenantId, userId: current.UserId);
+        await InvalidateMatchAsync(normalized);
+
+        // Not awaited: whoever invites would tell by the time it takes whether there is an account.
+        (long id, long? by) = (invitation.Id, current.UserId);
+        Notice = Task.Run(() => notice.SendAsync(id, by));
         return (invitation, null);
     }
 
@@ -101,22 +138,34 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
             return NotAllowed;
         }
 
-        TenantInvitation? invitation = await db.TenantInvitations.FirstOrDefaultAsync(i => i.Id == invitationId && i.State == InvitationState.Open);
-        if (invitation is null)
+        string? identifier = await db.TenantInvitations.Where(i => i.Id == invitationId).Select(i => i.Identifier).FirstOrDefaultAsync();
+        if (identifier is null || !await CloseAsync(db, invitationId, tenantId, InvitationState.Revoked, null))
         {
             return NoSuchInvitation;
         }
 
-        invitation.State = InvitationState.Revoked;
-        invitation.ClosedDate = DateTime.UtcNow;
-        await db.SaveChangesAsync();
-        await log.InfoAsync(ActivityCategory.Admin, $"The invitation of '{invitation.Identifier}' was revoked.", tenantId: tenantId, userId: current.UserId);
+        await InvalidateMatchAsync(identifier);
+        await log.InfoAsync(ActivityCategory.Admin, $"The invitation of '{identifier}' was revoked.", tenantId: tenantId, userId: current.UserId);
         return null;
     }
 
     /// <summary>The invitations of the tenant the administrator works in, newest first.</summary>
-    public async Task<List<TenantInvitation>> ListInvitationsAsync()
-        => Administers(out _) ? await db.TenantInvitations.AsNoTracking().OrderByDescending(i => i.CreateDate).ToListAsync() : new List<TenantInvitation>();
+    public async Task<List<InvitationRow>> ListInvitationsAsync()
+    {
+        if (!Administers(out long tenantId))
+        {
+            return [];
+        }
+
+        List<TenantInvitation> invitations = await db.TenantInvitations.AsNoTracking().OrderByDescending(i => i.CreateDate).ToListAsync();
+        List<Role> roles = await db.Roles.AsNoTracking().OrderBy(r => r.Name).ToListAsync();
+        Dictionary<long, string> inviters = await NamesHereAsync(db, tenantId, invitations.Select(i => i.CreateUserId), l);
+        DateTime now = DateTime.UtcNow;
+        return invitations
+            .Select(i => new InvitationRow(
+                i.Id, i.Identifier, GivenRoles(i, roles), NameOf(i.CreateUserId, inviters), i.CreateDate, i.ExpiresDate, i.State, i.State == InvitationState.Open && i.ExpiresDate <= now))
+            .ToList();
+    }
 
     /// <summary>The people of other tenants who are members of this one. Only who they are, nothing of their home tenant.</summary>
     public async Task<List<TenantMember>> ListMembersAsync()
@@ -150,7 +199,7 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
 
         if (!await db.TenantMemberships.AnyAsync(m => m.UserId == userId))
         {
-            return "That person is not a member of this tenant.";
+            return MailboxService.NotInCompany;
         }
 
         List<Role> tenantRoles = await db.Roles.AsNoTracking().ToListAsync();
@@ -190,58 +239,72 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
     // -----------------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// The tenants the signed-in person belongs to (home first, then by name; tenants that are switched off are left out): what the tenant
-    /// switcher of the menu offers. Only their own, also for a system administrator – every tenant of the installation is the business of the
-    /// platform (its lists open any of them), and the way back from a tenant opened there is the warning bar of that tenant.
+    /// The tenants a person belongs to (home first, then by name; tenants that are switched off are left out): what the session knows and the switcher
+    /// offers. Only their own, also for a platform administrator – every tenant of the installation is the business of the platform.
     /// </summary>
-    public async Task<List<TenantChoice>> ListTenantsAsync()
+    public static async Task<List<CompanyChoice>> CompaniesOfAsync(MatMailDbContext db, User user, CancellationToken cancel = default)
     {
-        if (current.UserId is not long userId)
-        {
-            return new List<TenantChoice>();
-        }
-
-        long? home = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Id == userId).Select(u => (long?)u.TenantId).FirstOrDefaultAsync();
-        if (home is null)
-        {
-            return new List<TenantChoice>();
-        }
-
-        long[] ids = (await db.TenantMemberships.IgnoreQueryFilters().AsNoTracking().Where(m => m.UserId == userId).Select(m => m.TenantId).ToListAsync())
-            .Append(home.Value).ToArray();
-        List<Tenant> tenants = await db.Tenants.AsNoTracking().Where(t => ids.Contains(t.Id) && t.IsActive).ToListAsync();
-        return tenants.OrderBy(t => t.Id == home.Value ? 0 : 1).ThenBy(t => t.Name).Select(t => new TenantChoice(t.Id, t.Name, t.Id == home.Value)).ToList();
+        long[] ids = [user.TenantId, .. await db.TenantMemberships.IgnoreQueryFilters().AsNoTracking().Where(m => m.UserId == user.Id).Select(m => m.TenantId).ToListAsync(cancel)];
+        var tenants = await db.Tenants.AsNoTracking().Where(t => ids.Contains(t.Id) && t.IsActive).Select(t => new { t.Id, t.Name }).ToListAsync(cancel);
+        var roles = await db.UserRoles.IgnoreQueryFilters().AsNoTracking()
+            .Where(ur => ur.UserId == user.Id && ids.Contains(ur.Role!.TenantId))
+            .OrderBy(ur => ur.Role!.Name)
+            .Select(ur => new { ur.Role!.TenantId, ur.Role.Name, ur.Role.IsBuiltIn })
+            .ToListAsync(cancel);
+        var addresses = await db.MailboxAliases.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => ids.Contains(a.TenantId) && a.Mailbox!.OwnerUserId == user.Id && a.Mailbox.Type == MailboxType.Personal && a.Mailbox.IsActive)
+            .Where(a => !a.Address.StartsWith(MailAddresses.CatchAllPrefix))
+            .OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Address)
+            .Select(a => new { a.TenantId, a.Address })
+            .ToListAsync(cancel);
+        return tenants
+            .OrderBy(t => t.Id == user.TenantId ? 0 : 1).ThenBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(t => new CompanyChoice(
+                t.Id, t.Name, t.Id == user.TenantId, addresses.FirstOrDefault(a => a.TenantId == t.Id)?.Address,
+                roles.Where(r => r.TenantId == t.Id).Select(r => new RoleLabel(r.Name, r.IsBuiltIn)).ToList()))
+            .ToList();
     }
 
-    /// <summary>The open invitations that are meant for the signed-in person.</summary>
+    /// <summary>How many open invitations a person has.</summary>
+    public static async Task<int> CountOffersAsync(MatMailDbContext db, User user, CancellationToken cancel = default)
+        => (await OffersOfAsync(db, user, cancel)).Count;
+
+    /// <summary>The open invitations that are meant for the signed-in person, newest first.</summary>
     public async Task<List<InvitationOffer>> ListOffersAsync()
+        => await FindCurrentUserAsync(db) is { } user ? await DescribeAsync(db, await OffersOfAsync(db, user)) : [];
+
+    private static async Task<List<TenantInvitation>> OffersOfAsync(MatMailDbContext db, User user, CancellationToken cancel = default)
     {
-        User? user = await FindCurrentUserAsync(db);
-        if (user is null)
-        {
-            return new List<InvitationOffer>();
-        }
+        long[] belongsTo = [user.TenantId, .. await db.TenantMemberships.IgnoreQueryFilters().AsNoTracking().Where(m => m.UserId == user.Id).Select(m => m.TenantId).ToListAsync(cancel)];
+        return await OpenInvitationsAsync(db, await new AccountNames(db).ProvenNamesAsync(user, cancel), belongsTo, cancel);
+    }
 
+    /// <summary>
+    /// The invitations of tenants that are switched on for somebody with these names, newest first. The names must prove who the person is: with the
+    /// contact address of the profile or an address nobody has confirmed anybody could read (and take) the invitations of other people.
+    /// </summary>
+    internal static Task<List<TenantInvitation>> OpenInvitationsAsync(
+        MatMailDbContext db, IReadOnlyCollection<string> provenNames, IReadOnlyCollection<long> notOf, CancellationToken cancel = default)
+    {
         DateTime now = DateTime.UtcNow;
-        string[] identifiers = await IdentifiersOfAsync(db, user);
-        long[] memberOf = await db.TenantMemberships.IgnoreQueryFilters().AsNoTracking().Where(m => m.UserId == user.Id).Select(m => m.TenantId).ToArrayAsync();
-        List<TenantInvitation> invitations = await db.TenantInvitations.IgnoreQueryFilters().AsNoTracking()
-            .Where(i => i.State == InvitationState.Open && i.ExpiresDate > now && identifiers.Contains(i.Identifier) && i.TenantId != user.TenantId && !memberOf.Contains(i.TenantId))
-            .OrderByDescending(i => i.CreateDate)
-            .ToListAsync();
+        return db.TenantInvitations.IgnoreQueryFilters().AsNoTracking()
+            .Where(i => i.State == InvitationState.Open && i.ExpiresDate > now && provenNames.Contains(i.Identifier) && !notOf.Contains(i.TenantId))
+            .Where(i => db.Tenants.Any(t => t.Id == i.TenantId && t.IsActive))
+            .OrderByDescending(i => i.CreateDate).ThenByDescending(i => i.Id)
+            .ToListAsync(cancel);
+    }
 
+    /// <summary>Invitations as the person they are for reads them: which tenant, who invites, with which roles.</summary>
+    internal static async Task<List<InvitationOffer>> DescribeAsync(MatMailDbContext db, List<TenantInvitation> invitations, CancellationToken cancel = default)
+    {
         long[] tenantIds = invitations.Select(i => i.TenantId).Distinct().ToArray();
-        Dictionary<long, string> tenants = await db.Tenants.AsNoTracking().Where(t => tenantIds.Contains(t.Id) && t.IsActive).ToDictionaryAsync(t => t.Id, t => t.Name);
+        Dictionary<long, string> tenants = await db.Tenants.AsNoTracking().Where(t => tenantIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, cancel);
         long[] inviterIds = invitations.Select(i => i.CreateUserId).OfType<long>().Distinct().ToArray();
-        Dictionary<long, string> inviters = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => inviterIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName);
-        long[] roleIds = invitations.SelectMany(i => i.RoleIds).Distinct().ToArray();
-        Dictionary<long, string> roleNames = await db.Roles.IgnoreQueryFilters().AsNoTracking().Where(r => roleIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.Name);
-
+        Dictionary<long, string> inviters = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => inviterIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, cancel);
+        List<Role> roles = await db.Roles.IgnoreQueryFilters().AsNoTracking().Where(r => tenantIds.Contains(r.TenantId)).OrderBy(r => r.Name).ToListAsync(cancel);
         return invitations
             .Where(i => tenants.ContainsKey(i.TenantId))
-            .Select(i => new InvitationOffer(
-                i.Id, i.TenantId, tenants[i.TenantId], i.CreateUserId is long by && inviters.TryGetValue(by, out string? name) ? name : string.Empty,
-                i.RoleIds.Where(roleNames.ContainsKey).Select(id => roleNames[id]).ToList(), i.ExpiresDate))
+            .Select(i => new InvitationOffer(i.Id, i.TenantId, tenants[i.TenantId], NameOf(i.CreateUserId, inviters), GivenRoles(i, roles), i.ExpiresDate))
             .ToList();
     }
 
@@ -268,30 +331,19 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
             return NoSuchInvitation;
         }
 
-        long tenantId = invitation.TenantId;
-        long[] granted = invitation.RoleIds;
-        long[] existing = await inner.Roles.IgnoreQueryFilters().Where(r => r.TenantId == tenantId && granted.Contains(r.Id)).Select(r => r.Id).ToArrayAsync();
-        if (existing.Length == 0)
+        await using var transaction = await inner.Database.BeginTransactionAsync();
+        if (!await CloseAsync(inner, invitationId, invitation.TenantId, InvitationState.Accepted, userId))
         {
-            existing = await inner.Roles.IgnoreQueryFilters()
-                .Where(r => r.TenantId == tenantId && r.IsBuiltIn && r.Name == TenantService.UserRoleName).Select(r => r.Id).ToArrayAsync();
+            return NoSuchInvitation;
         }
 
-        await using var transaction = await inner.Database.BeginTransactionAsync();
-        try
+        AddMember(inner, invitation.TenantId, userId, await InvitedRoleIdsAsync(inner, invitation));
+        if (!await SaveMemberAsync(inner))
         {
-            inner.TenantMemberships.Add(new TenantMembership { TenantId = invitation.TenantId, UserId = userId });
-            inner.UserRoles.AddRange(existing.Select(roleId => new UserRole { UserId = userId, RoleId = roleId }));
-            invitation.State = InvitationState.Accepted;
-            invitation.ClosedDate = DateTime.UtcNow;
-            invitation.UserId = userId;
-            await inner.SaveChangesAsync();
-            await transaction.CommitAsync();
+            return AlreadyHere;
         }
-        catch (DbUpdateException)
-        {
-            return "You already belong to this tenant.";
-        }
+
+        await transaction.CommitAsync();
 
         cache.InvalidateUser(userId);
         await log.InfoAsync(ActivityCategory.Auth, $"'{user.AccountName}' joined the tenant.", tenantId: invitation.TenantId, userId: userId);
@@ -317,10 +369,12 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
             return NoSuchInvitation;
         }
 
-        invitation.State = InvitationState.Declined;
-        invitation.ClosedDate = DateTime.UtcNow;
-        invitation.UserId = userId;
-        await inner.SaveChangesAsync();
+        if (!await CloseAsync(inner, invitationId, invitation.TenantId, InvitationState.Declined, userId))
+        {
+            return NoSuchInvitation;
+        }
+
+        cache.InvalidateUser(userId);
         await log.InfoAsync(ActivityCategory.Auth, $"'{user.AccountName}' declined the invitation to join the tenant.", tenantId: invitation.TenantId, userId: userId);
         return null;
     }
@@ -329,6 +383,48 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
     public async Task<string?> LeaveAsync(long tenantId)
         => current.UserId is long userId ? await EndMembershipAsync(userId, tenantId, deleteMailbox: false, "left the tenant") : NotAllowed;
 
+    /// <summary>
+    /// A platform administrator becomes a member and administrator of a tenant without an invitation: they may enter it anyway. Only they themselves:
+    /// everybody else is asked, so there is no way to add another person here.
+    /// </summary>
+    public async Task<string?> AddSelfAsync(long tenantId)
+    {
+        if (!current.IsSystemAdmin || current.UserId is not long userId)
+        {
+            return NotAllowed;
+        }
+
+        using IServiceScope scope = scopes.CreateScope();
+        scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAs(userId, null, true, Permissions.All);
+        var inner = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+
+        User? user = await inner.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.IsActive && u.IsSystemAdmin);   // as it is now, not as the session has it
+        if (user is null)
+        {
+            return NotAllowed;
+        }
+
+        if (!await inner.Tenants.AnyAsync(t => t.Id == tenantId && t.IsActive))
+        {
+            return CannotBeOpened;
+        }
+
+        if (user.TenantId == tenantId || await inner.TenantMemberships.AnyAsync(m => m.TenantId == tenantId && m.UserId == userId))
+        {
+            return AlreadyHere;
+        }
+
+        AddMember(inner, tenantId, userId, await BuiltInRoleAsync(inner, tenantId, administrator: true) is { } role ? [role.Id] : []);
+        if (!await SaveMemberAsync(inner))
+        {
+            return AlreadyHere;
+        }
+
+        cache.InvalidateUser(userId);
+        await log.InfoAsync(ActivityCategory.Admin, $"The platform administrator '{user.AccountName}' was added as an administrator.", tenantId: tenantId, userId: userId);
+        return null;
+    }
+
     // -----------------------------------------------------------------------------------------------------------------
     // Inside
     // -----------------------------------------------------------------------------------------------------------------
@@ -336,21 +432,24 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
     /// <summary>
     /// Ends a membership and takes with it everything it carried: the roles of that tenant, the delegations on its mailboxes and the rows
     /// that belong to the person in that tenant, so that an invitation later starts from nothing. A personal mailbox of the person in
-    /// that tenant belongs to the tenant: it stays without an owner, or is deleted when an administrator says so.
+    /// that tenant belongs to the tenant: it stays without an owner, or is deleted when an administrator says so. What forwards mail out of it, and
+    /// what they made in other mailboxes there, is switched off, and every session that has the tenant open goes home.
     /// </summary>
     private async Task<string?> EndMembershipAsync(long userId, long tenantId, bool deleteMailbox, string what)
     {
         using IServiceScope scope = scopes.CreateScope();
         scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAs(current.UserId, null, true, Permissions.All);
         var inner = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+        var mailboxes = scope.ServiceProvider.GetRequiredService<MailboxService>();
 
-        string? login = await inner.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => u.Email ?? u.Username).FirstOrDefaultAsync();
-        if (login is null || !await inner.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => m.TenantId == tenantId && m.UserId == userId))
+        // The lock: the mailbox there may lose its owner, and nobody gives the person an access or a mailbox while they go.
+        await using IDbContextTransaction? transaction = await scope.ServiceProvider.GetRequiredService<AccountNames>().BeginAsync();
+        var person = await inner.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => new { u.TenantId, Login = u.Email ?? u.Username }).FirstOrDefaultAsync();
+        if (person is null || !await inner.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => m.TenantId == tenantId && m.UserId == userId))
         {
-            return "That person is not a member of this tenant.";
+            return MailboxService.NotInCompany;
         }
 
-        await using var transaction = await inner.Database.BeginTransactionAsync();
         long[] roleIds = await inner.Roles.IgnoreQueryFilters().Where(r => r.TenantId == tenantId).Select(r => r.Id).ToArrayAsync();
         await inner.UserRoles.Where(ur => ur.UserId == userId && roleIds.Contains(ur.RoleId)).ExecuteDeleteAsync();
         await inner.MailboxPermissions.IgnoreQueryFilters().Where(p => p.TenantId == tenantId && p.UserId == userId).ExecuteDeleteAsync();
@@ -362,26 +461,113 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
         {
             await owned.ExecuteDeleteAsync();
         }
-        else
-        {
-            await owned.ExecuteUpdateAsync(s => s.SetProperty(m => m.OwnerUserId, (long?)null));
-        }
+
+        // While the mailbox still has its owner: every rule of it stops, elsewhere those the person made.
+        IReadOnlyList<StoppedForwarding> stopped = await mailboxes.StopForwardingOfAsync(userId, tenantId);
+        await owned.ExecuteUpdateAsync(s => s.SetProperty(m => m.OwnerUserId, (long?)null));
 
         await inner.TenantMemberships.IgnoreQueryFilters().Where(m => m.TenantId == tenantId && m.UserId == userId).ExecuteDeleteAsync();
-        await transaction.CommitAsync();
+
+        // Also those of a platform administrator, who may still enter the tenant: whoever leaves is out, everywhere.
+        await inner.UserSessions.Where(s => s.UserId == userId && s.TenantId == tenantId).ExecuteUpdateAsync(set => set.SetProperty(s => s.TenantId, person.TenantId));
+        await transaction!.CommitAsync();
 
         cache.InvalidateUser(userId);
-        await log.InfoAsync(ActivityCategory.Auth, $"'{login}' {what}.", tenantId: tenantId, userId: current.UserId);
+        await log.InfoAsync(ActivityCategory.Auth, $"'{person.Login}' {what}.", tenantId: tenantId, userId: current.UserId);
+        foreach (StoppedForwarding forwarding in stopped)
+        {
+            await mailboxes.TellAsync(forwarding);
+        }
+
         return null;
     }
 
     /// <summary>
-    /// The names and addresses an invitation can be addressed to for this person: only what proves who they are (<see cref="AccountNames"/>).
-    /// Never the contact address of the profile nor an address nobody has confirmed: anybody could read other people's invitations by
-    /// entering their address there.
+    /// The membership and its roles, not saved yet. The caller works in a scope that is not bound to a tenant, and inside its own transaction: a
+    /// tenant that is only being made is seen by nobody else.
     /// </summary>
-    private static async Task<string[]> IdentifiersOfAsync(MatMailDbContext context, User user)
-        => [.. await new AccountNames(context).ProvenNamesAsync(user)];
+    internal static void AddMember(MatMailDbContext db, long tenantId, long userId, IEnumerable<long> roleIds)
+    {
+        db.TenantMemberships.Add(new TenantMembership { TenantId = tenantId, UserId = userId });
+        db.UserRoles.AddRange(roleIds.Select(roleId => new UserRole { UserId = userId, RoleId = roleId }));
+    }
+
+    /// <summary>False: the person got in another way in the meantime.</summary>
+    private static async Task<bool> SaveMemberAsync(MatMailDbContext context)
+    {
+        try
+        {
+            await context.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Closes an invitation if it is still open. The condition is in the update itself: accepting and withdrawing at the same moment must not both
+    /// succeed. Returns whether this call closed it.
+    /// </summary>
+    internal static async Task<bool> CloseAsync(MatMailDbContext db, long invitationId, long tenantId, InvitationState state, long? userId, CancellationToken cancel = default)
+    {
+        DateTime now = DateTime.UtcNow;
+        return await db.TenantInvitations.IgnoreQueryFilters()
+            .Where(i => i.Id == invitationId && i.TenantId == tenantId && i.State == InvitationState.Open)
+            .ExecuteUpdateAsync(set => set.SetProperty(i => i.State, state).SetProperty(i => i.ClosedDate, now).SetProperty(i => i.UserId, userId).SetProperty(i => i.UpdateDate, now), cancel) == 1;
+    }
+
+    /// <summary>The roles an invitation gives: those that still exist, else the built-in one that uses mail.</summary>
+    internal static async Task<long[]> InvitedRoleIdsAsync(MatMailDbContext db, TenantInvitation invitation, CancellationToken cancel = default)
+    {
+        long[] existing = await db.Roles.IgnoreQueryFilters().Where(r => r.TenantId == invitation.TenantId && invitation.RoleIds.Contains(r.Id)).Select(r => r.Id).ToArrayAsync(cancel);
+        return existing.Length > 0 ? existing : await BuiltInRoleAsync(db, invitation.TenantId, administrator: false, cancel) is { } basic ? [basic.Id] : [];
+    }
+
+    /// <summary>The same as names, out of the roles of the tenants in question: what is announced is what is given.</summary>
+    private static List<RoleLabel> GivenRoles(TenantInvitation invitation, List<Role> roles)
+    {
+        List<Role> ofTenant = roles.Where(r => r.TenantId == invitation.TenantId).ToList();
+        List<Role> given = ofTenant.Where(r => invitation.RoleIds.Contains(r.Id)).ToList();
+        return (given.Count > 0 ? given : BuiltInRole(ofTenant, administrator: false) is { } basic ? [basic] : []).ConvertAll(r => new RoleLabel(r.Name, r.IsBuiltIn));
+    }
+
+    /// <summary>The built-in role "Administrator" or "User" of a tenant.</summary>
+    internal static async Task<Role?> BuiltInRoleAsync(MatMailDbContext db, long tenantId, bool administrator, CancellationToken cancel = default)
+        => BuiltInRole(await db.Roles.IgnoreQueryFilters().AsNoTracking().Where(r => r.TenantId == tenantId && r.IsBuiltIn).OrderBy(r => r.Id).ToListAsync(cancel), administrator);
+
+    /// <summary>By its name; somebody may have given it another one, then by what it may do.</summary>
+    private static Role? BuiltInRole(List<Role> roles, bool administrator)
+        => roles.Find(r => r.IsBuiltIn && r.Name == (administrator ? TenantService.AdministratorRoleName : TenantService.UserRoleName))
+           ?? roles.Find(r => r.IsBuiltIn && TwoFactorPolicy.IsAdministrator(false, r.Permissions) == administrator);
+
+    /// <summary>
+    /// The names of people as the administrators of a tenant may read them (who invited, who gave an access): somebody who belongs to the tenant by
+    /// name, a platform administrator who was only here to help as one. Whoever is missing has left; nothing ever says where people come from.
+    /// </summary>
+    internal static async Task<Dictionary<long, string>> NamesHereAsync(
+        MatMailDbContext db, long tenantId, IEnumerable<long?> userIds, IStringLocalizer l, CancellationToken cancel = default)
+    {
+        long[] ids = userIds.OfType<long>().Distinct().ToArray();
+        var people = await db.Users.IgnoreQueryFilters().AsNoTracking()
+            .Where(u => ids.Contains(u.Id))
+            .Select(u => new { u.Id, u.DisplayName, u.IsSystemAdmin, IsHere = u.TenantId == tenantId || db.TenantMemberships.Any(m => m.TenantId == tenantId && m.UserId == u.Id) })
+            .Where(u => u.IsHere || u.IsSystemAdmin)
+            .ToListAsync(cancel);
+        return people.ToDictionary(u => u.Id, u => u.IsHere ? u.DisplayName : l["Platform administrator"].Value);
+    }
+
+    private static string NameOf(long? userId, Dictionary<long, string> people) => userId is long id && people.TryGetValue(id, out string? name) ? name : string.Empty;
+
+    /// <summary>The number of open invitations at the switcher of the person it is for (if there is one) is read again.</summary>
+    private async Task InvalidateMatchAsync(string identifier)
+    {
+        if (await names.FindProvenAsync(identifier) is long userId)
+        {
+            cache.InvalidateUser(userId);
+        }
+    }
 
     /// <summary>The invitation, if it is open, not expired, meant for this person and for a tenant that is on and that they do not belong to yet.</summary>
     private static async Task<TenantInvitation?> FindOfferAsync(MatMailDbContext context, User? user, long invitationId)
@@ -391,16 +577,7 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
             return null;
         }
 
-        TenantInvitation? invitation = await context.TenantInvitations.IgnoreQueryFilters().FirstOrDefaultAsync(i => i.Id == invitationId);
-        if (invitation is null || invitation.State != InvitationState.Open || invitation.ExpiresDate <= DateTime.UtcNow || invitation.TenantId == user.TenantId)
-        {
-            return null;
-        }
-
-        string[] identifiers = await IdentifiersOfAsync(context, user);
-        bool tenantIsOn = await context.Tenants.AnyAsync(t => t.Id == invitation.TenantId && t.IsActive);
-        bool member = await context.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => m.TenantId == invitation.TenantId && m.UserId == user.Id);
-        return identifiers.Contains(invitation.Identifier) && tenantIsOn && !member ? invitation : null;
+        return (await OffersOfAsync(context, user)).Find(i => i.Id == invitationId);
     }
 
     private Task<User?> FindCurrentUserAsync(MatMailDbContext context)
@@ -408,16 +585,15 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
             ? context.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.IsActive && u.DirectoryDisabledDate == null)
             : Task.FromResult<User?>(null);
 
-    /// <summary>Whether somebody with this login or address already belongs to the tenant (as a home user or as a member).</summary>
-    private async Task<bool> BelongsToAsync(string identifier, long tenantId)
+    /// <summary>
+    /// Whether the person this address proves already belongs to the tenant, at home or as a member. An address somebody only typed does not count:
+    /// it must not keep its owner out.
+    /// </summary>
+    private async Task<bool> BelongsToAsync(string address, long tenantId)
     {
-        long? userId = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Email == identifier || u.Username == identifier).Select(u => (long?)u.Id).FirstOrDefaultAsync()
-            ?? await db.MailboxAliases.IgnoreQueryFilters().AsNoTracking()
-                .Where(a => a.Address == identifier && a.Mailbox!.Type == MailboxType.Personal && a.Mailbox.OwnerUserId != null && a.Mailbox.TenantId == a.Mailbox.OwnerUser!.TenantId)
-                .Select(a => a.Mailbox!.OwnerUserId).FirstOrDefaultAsync();
-        return userId is long id
-            && (await db.Users.IgnoreQueryFilters().AnyAsync(u => u.Id == id && u.TenantId == tenantId)
-                || await db.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => m.UserId == id && m.TenantId == tenantId));
+        long[] proven = (await names.FindAllByAddressAsync(address)).Where(m => m.Proven).Select(m => m.UserId).ToArray();
+        return await db.Users.IgnoreQueryFilters().AnyAsync(u => proven.Contains(u.Id) && u.TenantId == tenantId)
+               || await db.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => proven.Contains(m.UserId) && m.TenantId == tenantId);
     }
 
     /// <summary>The roles the invitation grants: roles of this tenant that the inviter may hand out; none chosen means the built-in User role.</summary>

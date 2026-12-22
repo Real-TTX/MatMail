@@ -121,6 +121,79 @@ public sealed class PlatformAreaTests(PlatformFactory site) : IClassFixture<Plat
     }
 
     [DbFact]
+    public async Task After_a_switch_only_an_address_the_person_can_use_there_is_opened()
+    {
+        (long first, long second) = await SeedAsync();
+        using (IServiceScope scope = site.Services.CreateScope())
+        {
+            // an administrator of the first tenant who only uses mail in the second one
+            scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAsSystem();
+            var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+            long administrator = await db.Roles.Where(r => r.TenantId == first && r.Name == TenantService.AdministratorRoleName).Select(r => r.Id).FirstAsync();
+            long mailOnly = await db.Roles.Where(r => r.TenantId == second && r.Name == TenantService.UserRoleName).Select(r => r.Id).FirstAsync();
+            (User? user, string? error) = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(
+                new UserInput { Username = "commuter", DisplayName = "Commuter", Password = PlatformFactory.AdminPassword, RoleIds = [administrator], CreateMailbox = false }, first);
+            Assert.Null(error);
+            db.TenantMemberships.Add(new TenantMembership { TenantId = second, UserId = user!.Id });
+            db.UserRoles.Add(new UserRole { UserId = user.Id, RoleId = mailOnly });
+            await db.SaveChangesAsync();
+        }
+
+        HttpClient browser = await SignedInAsync("commuter");
+        async Task<string> SwitchAsync(long tenant, string? returnUrl)
+        {
+            HttpResponseMessage response = await SignIn.PostAsync(browser, "/Account", "/Account/SwitchTenant", new Dictionary<string, string> { ["tenantId"] = tenant.ToString(), ["returnUrl"] = returnUrl ?? "" });
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            return response.Headers.Location!.OriginalString;
+        }
+
+        (string? Asked, string InFirst, string InSecond)[] addresses =
+        [
+            ("/Mail#mailbox=7", "/Mail#mailbox=7", "/Mail#mailbox=7"),
+            ("/account/rules?page=2", "/account/rules?page=2", "/account/rules?page=2"),
+            ("/Admin", "/Admin", "/"),
+            ("/admin/?x=1", "/admin/?x=1", "/"),
+            ("/Admin/Users/Edit?Id=5", "/", "/"),            // about somebody in the tenant that was left
+            ("/Mail/../Platform/Tenants", "/", "/"),
+            ("/Mail/%2e%2e/Admin/Users", "/", "/"),
+            ("/Platform", "/", "/"),
+            ("/Administration", "/", "/"),
+            ("//evil.example/Mail", "/", "/"),
+            ("https://evil.example/Mail", "/", "/"),
+            (null, "/", "/"),
+        ];
+        foreach ((string? asked, string inFirst, string inSecond) in addresses)
+        {
+            Assert.Equal((asked, inSecond), (asked, await SwitchAsync(second, asked)));
+            Assert.Equal((asked, inFirst), (asked, await SwitchAsync(first, asked)));
+        }
+
+        // refused: nothing is switched, and the page they came from is still theirs
+        Assert.Equal("/Admin", await SwitchAsync(999_999, "/Admin"));
+        Assert.Equal(first, await OpenAsync(browser));
+
+        // a script is told by the status; reading the address switches nothing
+        foreach ((long tenant, HttpStatusCode status, long open) in new[] { (second, HttpStatusCode.NoContent, second), (999_999, HttpStatusCode.Conflict, second), (first, HttpStatusCode.NoContent, first) })
+        {
+            string token = IdentityBrowser.Token(await browser.GetStringAsync("/Account"));
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/Account/SwitchTenant")
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token, ["tenantId"] = tenant.ToString() }),
+            };
+            request.Headers.Add("Accept", "application/json");
+            Assert.Equal(status, (await browser.SendAsync(request)).StatusCode);
+            Assert.Equal(open, await OpenAsync(browser));
+        }
+
+        Assert.Equal("/", (await browser.GetAsync($"/Account/SwitchTenant?tenantId={second}")).Headers.Location!.OriginalString);
+        Assert.Equal(first, await OpenAsync(browser));
+    }
+
+    /// <summary>The tenant a page says it belongs to.</summary>
+    private static async Task<long> OpenAsync(HttpClient browser)
+        => long.Parse(System.Text.RegularExpressions.Regex.Match(await browser.GetStringAsync("/Account"), "data-company=\"(\\d+)\"").Groups[1].Value);
+
+    [DbFact]
     public async Task The_old_addresses_of_the_pages_that_moved_to_the_platform_lead_there()
     {
         HttpClient admin = await SignedInAsync(PlatformFactory.AdminUser);

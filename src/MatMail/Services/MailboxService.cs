@@ -402,9 +402,11 @@ public sealed class MailboxService
     /// What goes on forwarding after somebody is gone for good: every rule of the mailboxes they own (they stay without an owner), and the rules they
     /// made in other mailboxes, in every tenant and whether they still have access or not. Called before the person is deleted.
     /// </summary>
-    internal async Task<IReadOnlyList<StoppedForwarding>> StopForwardingOfAsync(long userId, CancellationToken cancel = default)
+    /// <param name="tenantId">Only in this tenant, which they leave; null: everywhere.</param>
+    internal async Task<IReadOnlyList<StoppedForwarding>> StopForwardingOfAsync(long userId, long? tenantId = null, CancellationToken cancel = default)
     {
         var mailboxes = await _db.Mailboxes.IgnoreQueryFilters().AsNoTracking()
+            .Where(m => tenantId == null || m.TenantId == tenantId)
             .Where(m => m.OwnerUserId == userId || _db.MailRules.Any(r => r.MailboxId == m.Id && r.CreateUserId == userId))
             .Select(m => new { m.Id, m.TenantId, m.Name, IsOwn = m.OwnerUserId == userId })
             .ToListAsync(cancel);
@@ -428,31 +430,4 @@ public sealed class MailboxService
     /// <summary>The display name of the person who owns a personal mailbox (of any tenant), or null.</summary>
     public Task<string?> GetOwnerNameAsync(long ownerUserId, CancellationToken cancel = default)
         => _db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Id == ownerUserId).Select(u => u.DisplayName).FirstOrDefaultAsync(cancel);
-
-    /// <summary>What a user may do in a mailbox: the owner manages it, otherwise the delegated level (null = no access).</summary>
-    public async Task<MailboxAccess?> GetAccessAsync(long userId, long mailboxId)
-    {
-        Mailbox? mailbox = await _db.Mailboxes.AsNoTracking().FirstOrDefaultAsync(m => m.Id == mailboxId && m.IsActive);
-        if (mailbox is null)
-        {
-            return null;
-        }
-
-        if (mailbox.OwnerUserId == userId)
-        {
-            return MailboxAccess.Manage;
-        }
-
-        MailboxAccess? delegated = await _db.MailboxPermissions.AsNoTracking()
-            .Where(p => p.MailboxId == mailboxId && p.UserId == userId)
-            .Select(p => (MailboxAccess?)p.Access)
-            .FirstOrDefaultAsync();
-
-        if (mailbox.Type == MailboxType.Unassigned && _current.Can(Permissions.UnassignedManage))
-        {
-            return delegated is MailboxAccess d && d > MailboxAccess.Edit ? d : MailboxAccess.Edit;
-        }
-
-        return delegated;
-    }
 }

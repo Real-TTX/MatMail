@@ -57,6 +57,9 @@ public static class ServiceRegistration
         services.AddScoped<TenantService>();
         services.AddScoped<UserService>();
         services.AddScoped<MembershipService>();
+        services.AddSingleton<InvitationNotice>();
+        services.AddScoped<MailboxAccessService>();
+        services.AddScoped<PeopleService>();
         services.AddScoped<MailboxService>();
         services.AddScoped<SetupService>();
         services.AddScoped<ExternalSignInService>();

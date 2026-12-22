@@ -6,11 +6,14 @@ using Microsoft.EntityFrameworkCore;
 namespace MatMail.Services;
 
 /// <summary>
-/// Housekeeping once an hour: expired sessions, old activity-log entries, aged messages in Trash and Junk, forgotten uploads.
+/// Housekeeping once an hour: expired sessions, old activity-log entries, aged messages in Trash and Junk, forgotten uploads, answered invitations.
 /// (The outgoing queue cleans up after itself in its own worker.)
 /// </summary>
 public sealed class MaintenanceService : BackgroundService
 {
+    /// <summary>How long an invitation stays in the list after it was answered, withdrawn or ran out.</summary>
+    private static readonly TimeSpan InvitationMemory = TimeSpan.FromDays(90);
+
     private readonly IServiceScopeFactory _scopes;
     private readonly AppConfig _config;
     private readonly AttachmentStaging _staging;
@@ -57,11 +60,15 @@ public sealed class MaintenanceService : BackgroundService
         int uploads = _staging.CleanUp();
         int transfers = await TransferLog.PruneAsync(db, _config.Retention.TransferLogDays, now, cancel);
 
-        if (sessions + logs + trash + junk + uploads + transfers > 0)
+        // An address of somebody who said no, or never answered, is nobody's business for ever.
+        DateTime answered = now - InvitationMemory;
+        int invitations = await db.TenantInvitations.Where(i => (i.ClosedDate ?? i.ExpiresDate) < answered).ExecuteDeleteAsync(cancel);
+
+        if (sessions + logs + trash + junk + uploads + transfers + invitations > 0)
         {
             _logger.LogInformation(
-                "Housekeeping: {Sessions} sessions, {Logs} log entries, {Transfers} transfer log lines, {Trash} trash and {Junk} spam messages, {Uploads} uploads removed.",
-                sessions, logs, transfers, trash, junk, uploads);
+                "Housekeeping: {Sessions} sessions, {Logs} log entries, {Transfers} transfer log lines, {Trash} trash and {Junk} spam messages, {Uploads} uploads, {Invitations} invitations removed.",
+                sessions, logs, transfers, trash, junk, uploads, invitations);
         }
     }
 

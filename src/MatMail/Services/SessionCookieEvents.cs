@@ -51,6 +51,7 @@ public sealed class SessionCookieEvents : CookieAuthenticationEvents
             cache.Set(token, snapshot);
         }
 
+        CurrentUser.Remember(context.HttpContext, snapshot);
         context.ReplacePrincipal(SignInService.BuildPrincipal(snapshot, token));
     }
 

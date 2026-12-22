@@ -9,7 +9,8 @@ using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Admin.Mailboxes;
 
-public class EditModel(MatMailDbContext db, MailboxService mailboxes, MailboxUsageService usageService, IStringLocalizer<SharedResource> l) : PageModel
+public class EditModel(
+    MatMailDbContext db, MailboxService mailboxes, MailboxAccessService access, MailboxUsageService usageService, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
@@ -52,6 +53,8 @@ public class EditModel(MatMailDbContext db, MailboxService mailboxes, MailboxUsa
         /// <summary>The storage limit in gigabytes (a decimal number); empty = no limit.</summary>
         public decimal? QuotaGb { get; set; }
     }
+
+    private IReadOnlyList<PickItem> _possibleOwners = [];
 
     private const decimal BytesPerGb = 1024m * 1024m * 1024m;
 
@@ -155,9 +158,10 @@ public class EditModel(MatMailDbContext db, MailboxService mailboxes, MailboxUsa
         {
             if (HandOverTo != ownerId)
             {
-                AsksFor = await db.Users.Where(u => u.Id == ownerId).Select(u => u.DisplayName).FirstOrDefaultAsync();
+                AsksFor = _possibleOwners.FirstOrDefault(p => p.Id == ownerId)?.Name;
                 if (AsksFor is null)
                 {
+                    // Not one of the list: whoever may be named has a mailbox already, everybody else is a stranger.
                     ModelState.AddModelError("Input.OwnerUserId", l[MailboxService.NotInCompany]);
                 }
 
@@ -201,9 +205,15 @@ public class EditModel(MatMailDbContext db, MailboxService mailboxes, MailboxUsa
 
     private async Task LoadListsAsync()
     {
-        UserItems = await db.Users.AsNoTracking().Where(u => u.IsActive).OrderBy(u => u.DisplayName)
-            .Select(u => new SelectListItem(u.DisplayName + " (" + (u.Email ?? u.Username) + ")", u.Id.ToString()))
-            .ToListAsync();
+        _possibleOwners = await access.ListPeopleToPickAsync(null, HttpContext.RequestAborted);
+        if (IsEdit && (await access.ListPeopleAsync(Id, HttpContext.RequestAborted)).FirstOrDefault(p => p.Reason == AccessReason.Own) is { } owner)
+        {
+            // The owner of today is not among those without a mailbox; without them the field would show a number.
+            _possibleOwners = [new PickItem(owner.UserId, owner.Name, owner.AccountName, owner.IsGuest), .. _possibleOwners];
+        }
+
+        UserItems = _possibleOwners
+            .Select(p => new SelectListItem(p.IsGuest ? $"{p.Name} ({p.Detail}, {l["Guest"].Value})" : $"{p.Name} ({p.Detail})", p.Id.ToString())).ToList();
 
         if (IsEdit)
         {

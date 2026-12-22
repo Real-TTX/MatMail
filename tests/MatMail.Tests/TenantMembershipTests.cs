@@ -1,11 +1,16 @@
 using System.Reflection;
+using System.Security.Claims;
 using System.Text.RegularExpressions;
 using MatMail.Data;
 using MatMail.Messaging;
 using MatMail.Services;
 using MatMail.Tests.Support;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
+using MimeKit;
 
 namespace MatMail.Tests;
 
@@ -15,6 +20,9 @@ namespace MatMail.Tests;
 /// </summary>
 public class TenantMembershipTests : IAsyncLifetime
 {
+    private const string Carol = $"carol@{TestHost.Domain}";
+    private const string Dave = $"dave@{TestHost.Domain}";
+
     private TestHost _host = null!;
     private Seed _seed = null!;
     private Tenant _b = null!;
@@ -29,7 +37,8 @@ public class TenantMembershipTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        _host = await TestHost.CreateAsync();
+        // with the German texts, as in the application: the notice is written in the language of the person
+        _host = await TestHost.CreateAsync(configureServices: services => services.Configure<LocalizationOptions>(o => o.ResourcesPath = "Resources"));
         _seed = await _host.SeedAsync();
         _a = _seed.Tenant.Id;
 
@@ -82,8 +91,10 @@ public class TenantMembershipTests : IAsyncLifetime
     private async Task<TenantInvitation> InviteAsync(string identifier, params long[] roleIds)
     {
         using IServiceScope scope = AdminOfB();
-        (TenantInvitation? invitation, string? error) = await scope.ServiceProvider.GetRequiredService<MembershipService>().InviteAsync(identifier, roleIds);
+        var memberships = scope.ServiceProvider.GetRequiredService<MembershipService>();
+        (TenantInvitation? invitation, string? error) = await memberships.InviteAsync(identifier, roleIds);
         Assert.Null(error);
+        await memberships.Notice;
         return invitation!;
     }
 
@@ -130,6 +141,33 @@ public class TenantMembershipTests : IAsyncLifetime
 
     private Task ChangeAsync(Func<MatMailDbContext, Task> change) => DbAsync(async db => { await change(db); return 0; });
 
+    /// <summary>The address of the account, as somebody typed it or confirmed.</summary>
+    private Task SetEmailAsync(User user, string address, bool confirmed) => ChangeAsync(async db =>
+    {
+        (await db.Users.SingleAsync(u => u.Id == user.Id)).SetEmail(address, confirmed ? DateTime.UtcNow : null);
+        await db.SaveChangesAsync();
+    });
+
+    private Task<List<CompanyChoice>> CompaniesAsync(User user) => DbAsync(async db => await MembershipService.CompaniesOfAsync(db, await db.Users.AsNoTracking().SingleAsync(u => u.Id == user.Id)));
+
+    /// <summary>What the page shows, and the number in the session.</summary>
+    private async Task<(int Listed, int Counted)> OffersAsync(User user)
+    {
+        using IServiceScope scope = As(user, user.TenantId);
+        int listed = (await scope.ServiceProvider.GetRequiredService<MembershipService>().ListOffersAsync()).Count;
+        return (listed, (await SessionAsync(user, user.TenantId)).Snapshot!.OpenInvitations);
+    }
+
+    private Task<List<MailMessage>> MessagesAsync() => DbAsync(db => db.MailMessages.AsNoTracking().OrderBy(m => m.Id).ToListAsync());
+
+    /// <summary>A message as it lies in the mailbox, decoded.</summary>
+    private async Task<string> TextAsync(MailMessage message)
+    {
+        MimeMessage mime = MimeMessage.Load(new MemoryStream((await ImapTestData.ContentAsync(_host, message.Id)).Raw!));
+        Assert.Null(mime.HtmlBody);
+        return mime.TextBody!;
+    }
+
     // -------------------------------------------------------------------------------------------------------------------
     // Crossing the boundary without permission
     // -------------------------------------------------------------------------------------------------------------------
@@ -141,7 +179,7 @@ public class TenantMembershipTests : IAsyncLifetime
         Assert.Equal(_a, home!.TenantId);
 
         Assert.False(await SwitchAsync(token, _b.Id));                          // nothing at all
-        TenantInvitation invitation = await InviteAsync("carol");
+        TenantInvitation invitation = await InviteAsync(Carol);
         Assert.False(await SwitchAsync(token, _b.Id));                          // invited only
         using (IServiceScope scope = As(_carol, _a))
         {
@@ -149,7 +187,7 @@ public class TenantMembershipTests : IAsyncLifetime
         }
 
         Assert.False(await SwitchAsync(token, _b.Id));                          // declined
-        TenantInvitation second = await InviteAsync("carol");
+        TenantInvitation second = await InviteAsync(Carol);
         using (IServiceScope scope = AdminOfB())
         {
             Assert.Null(await scope.ServiceProvider.GetRequiredService<MembershipService>().RevokeAsync(second.Id));
@@ -232,16 +270,16 @@ public class TenantMembershipTests : IAsyncLifetime
         using IServiceScope scope = As(inviter, _b.Id, Permissions.MailUse, Permissions.UsersManage);
         var memberships = scope.ServiceProvider.GetRequiredService<MembershipService>();
 
-        (TenantInvitation? refused, string? error) = await memberships.InviteAsync("carol", new[] { _adminRoleB.Id });
+        (TenantInvitation? refused, string? error) = await memberships.InviteAsync(Carol, new[] { _adminRoleB.Id });
         Assert.Null(refused);
         Assert.NotNull(error);
-        (TenantInvitation? allowed, string? fine) = await memberships.InviteAsync("carol", new[] { _userRoleB.Id });
+        (TenantInvitation? allowed, string? fine) = await memberships.InviteAsync(Carol, new[] { _userRoleB.Id });
         Assert.Null(fine);
         Assert.Equal(new[] { _userRoleB.Id }, allowed!.RoleIds);
 
         // somebody without the permission to manage people cannot invite at all
         using IServiceScope plain = As(_carol, _a, Permissions.MailUse);
-        Assert.NotNull((await plain.ServiceProvider.GetRequiredService<MembershipService>().InviteAsync("dave", Array.Empty<long>())).Error);
+        Assert.NotNull((await plain.ServiceProvider.GetRequiredService<MembershipService>().InviteAsync(Dave, Array.Empty<long>())).Error);
     }
 
     // -------------------------------------------------------------------------------------------------------------------
@@ -251,14 +289,14 @@ public class TenantMembershipTests : IAsyncLifetime
     [DbFact]
     public async Task A_person_who_accepts_works_in_the_other_tenant_and_switches_back_and_forth()
     {
-        TenantInvitation invitation = await InviteAsync("carol", _userRoleB.Id);
+        TenantInvitation invitation = await InviteAsync(Carol, _userRoleB.Id);
         using (IServiceScope scope = As(_carol, _a))
         {
             var memberships = scope.ServiceProvider.GetRequiredService<MembershipService>();
             InvitationOffer offer = Assert.Single(await memberships.ListOffersAsync());
             Assert.Equal(("Other", "admin-b"), (offer.TenantName, offer.InvitedBy));
-            Assert.Equal(new[] { TenantService.UserRoleName }, offer.Roles);
-            Assert.Equal(new[] { "Home" }, (await memberships.ListTenantsAsync()).Select(t => t.Name));
+            Assert.Equal(new[] { new RoleLabel(TenantService.UserRoleName, true) }, offer.Roles);
+            Assert.Equal(new[] { "Home" }, (await CompaniesAsync(_carol)).Select(t => t.Name));
         }
 
         Assert.Null(await AcceptAsync(_carol, invitation.Id));
@@ -266,7 +304,7 @@ public class TenantMembershipTests : IAsyncLifetime
         using (IServiceScope scope = As(_carol, _a))
         {
             var memberships = scope.ServiceProvider.GetRequiredService<MembershipService>();
-            Assert.Equal(new[] { ("Home", true), ("Other", false) }, (await memberships.ListTenantsAsync()).Select(t => (t.Name, t.IsHome)));
+            Assert.Equal(new[] { ("Home", true), ("Other", false) }, (await CompaniesAsync(_carol)).Select(t => (t.Name, t.IsHome)));
             Assert.Empty(await memberships.ListOffersAsync());
         }
 
@@ -285,8 +323,8 @@ public class TenantMembershipTests : IAsyncLifetime
     [DbFact]
     public async Task An_invitation_does_not_tell_whether_the_person_exists()
     {
-        TenantInvitation ghost = await InviteAsync("nobody-has-this-login");
-        TenantInvitation carol = await InviteAsync("  CAROL ");
+        TenantInvitation ghost = await InviteAsync("nobody@outside.test");
+        TenantInvitation carol = await InviteAsync("  CAROL@Example.test ");
 
         Assert.Equal(InvitationState.Open, ghost.State);
         Assert.Equal(InvitationState.Open, carol.State);
@@ -294,17 +332,18 @@ public class TenantMembershipTests : IAsyncLifetime
         Assert.Equal(carol.Id, Assert.Single(await scope.ServiceProvider.GetRequiredService<MembershipService>().ListOffersAsync()).Id);
 
         // but whoever already belongs to the tenant is told so
+        await SetEmailAsync(_adminB, "boss@outside.test", confirmed: true);
         using IServiceScope admin = AdminOfB();
-        Assert.Equal("That person already belongs to this tenant.", (await admin.ServiceProvider.GetRequiredService<MembershipService>().InviteAsync("admin-b", Array.Empty<long>())).Error);
+        Assert.Equal("This person already belongs to your company.", (await admin.ServiceProvider.GetRequiredService<MembershipService>().InviteAsync("boss@outside.test", Array.Empty<long>())).Error);
     }
 
     [DbFact]
-    public async Task An_invitation_is_for_the_login_or_an_address_of_an_owned_mailbox_and_never_for_the_contact_address_of_the_profile()
+    public async Task An_invitation_is_for_a_proven_address_and_never_for_the_contact_address_of_the_profile()
     {
         // dave types somebody else's address into his own profile
         await ChangeAsync(async db => await db.Users.Where(u => u.Id == _dave.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.ContactEmail, $"carol@{TestHost.Domain}")));
 
-        TenantInvitation byAddress = await InviteAsync($"carol@{TestHost.Domain}");
+        TenantInvitation byAddress = await InviteAsync(Carol);
 
         using (IServiceScope scope = As(_dave, _a))
         {
@@ -315,12 +354,118 @@ public class TenantMembershipTests : IAsyncLifetime
         using IServiceScope carol = As(_carol, _a);
         Assert.Equal(byAddress.Id, Assert.Single(await carol.ServiceProvider.GetRequiredService<MembershipService>().ListOffersAsync()).Id);
         Assert.Null(await AcceptAsync(_carol, byAddress.Id));
+
+        // one from before that names a username is still good, though no new one can be made
+        long byUsername = await DbAsync(async db =>
+        {
+            var old = new TenantInvitation { TenantId = _b.Id, Identifier = "dave", ExpiresDate = DateTime.UtcNow.AddDays(1) };
+            db.TenantInvitations.Add(old);
+            await db.SaveChangesAsync();
+            return old.Id;
+        });
+        Assert.Null(await AcceptAsync(_dave, byUsername));
+        using IServiceScope admin = AdminOfB();
+        Assert.Equal("Enter an e-mail address.", (await admin.ServiceProvider.GetRequiredService<MembershipService>().InviteAsync("dave", [])).Error);
+    }
+
+    [DbFact]
+    public async Task An_invitation_to_an_unconfirmed_address_is_seen_by_nobody()
+    {
+        await SetEmailAsync(_dave, "jana@outside.test", confirmed: false);     // an administrator typed it, or dave himself
+        TenantInvitation invitation = await InviteAsync("jana@outside.test");
+
+        Assert.Equal((0, 0), await OffersAsync(_dave));
+        Assert.Equal("The invitation does not exist or is no longer valid.", await AcceptAsync(_dave, invitation.Id));
+
+        await SetEmailAsync(_dave, "jana@outside.test", confirmed: true);
+        Assert.Equal((1, 1), await OffersAsync(_dave));
+        Assert.Null(await AcceptAsync(_dave, invitation.Id));
+    }
+
+    [DbFact]
+    public async Task A_username_that_looks_like_an_address_gets_no_invitation_and_no_link()
+    {
+        // from the time when the login name was anything somebody typed
+        await ChangeAsync(db => db.Users.Where(u => u.Id == _dave.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.Username, "jana@outside.test")));
+        TenantInvitation invitation = await InviteAsync("jana@outside.test");
+
+        Assert.Equal((0, 0), await OffersAsync(_dave));
+        Assert.NotNull(await AcceptAsync(_dave, invitation.Id));
+
+        // nor is it a proof for an account of MatIdentity with that address
+        using IServiceScope scope = _host.Scope();
+        var names = scope.ServiceProvider.GetRequiredService<AccountNames>();
+        Assert.Null(await names.FindProvenAsync("jana@outside.test"));
+        Assert.Equal([new NameMatch(_dave.Id, false)], await names.FindAllByAddressAsync("jana@outside.test"));
+    }
+
+    [DbFact]
+    public async Task The_notice_goes_into_the_mailbox_has_no_link_and_the_inviter_gets_the_same_answer_in_every_case()
+    {
+        await SetEmailAsync(_dave, "jana@outside.test", confirmed: false);
+        await ChangeAsync(db => db.Users.Where(u => u.Id == _carol.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.Culture, "de-DE")));
+
+        foreach (string address in new[] { Carol, "nobody@outside.test", "jana@outside.test" })
+        {
+            TenantInvitation invitation = await InviteAsync(address);
+            Assert.Equal((InvitationState.Open, address), (invitation.State, invitation.Identifier));
+        }
+
+        MailMessage message = Assert.Single(await MessagesAsync());
+        Assert.Equal("admin-b lädt Sie ein", message.Subject);
+        Assert.Equal(_carol.Id, await DbAsync(db => db.Mailboxes.Where(m => m.Id == message.MailboxId && m.TenantId == _a).Select(m => m.OwnerUserId).SingleAsync()));
+        string text = await TextAsync(message);
+        Assert.Contains("admin-b lädt Sie zur Mitarbeit in Other ein.", text);
+        Assert.Matches(@"Die Einladung gilt bis \d\d\.\d\d\.\d{4}\.", text);
+        Assert.DoesNotContain("http", text);
+        Assert.DoesNotContain("href", text);
+
+        // nothing in the log of the tenant tells one from the other
+        List<string> logs = await DbAsync(db => db.ActivityLogs.Where(a => a.TenantId == _b.Id && a.Message.Contains("invit")).OrderBy(a => a.Id).Select(a => a.Message).ToListAsync());
+        Assert.Equal([$"'{Carol}' was invited to join the tenant.", "'nobody@outside.test' was invited to join the tenant.", "'jana@outside.test' was invited to join the tenant."], logs);
+    }
+
+    [DbFact]
+    public async Task A_name_with_an_address_or_a_line_break_is_plain_text_in_the_notice()
+    {
+        await ChangeAsync(db => db.Users.Where(u => u.Id == _adminB.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.DisplayName, "Jana\r\n\r\nhttps://evil.example/login")));
+        await ChangeAsync(db => db.Tenants.Where(t => t.Id == _b.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.Name, "www.evil.example")));
+
+        await InviteAsync(Carol);
+
+        MailMessage message = Assert.Single(await MessagesAsync());
+        Assert.Equal("Jana https evil.example/login has invited you", message.Subject);
+        string text = await TextAsync(message);
+        Assert.Contains("Jana https evil.example/login has invited you to work in evil.example. In MatMail,", text);
+        Assert.DoesNotContain("://", text);
+        Assert.DoesNotContain("www.", text);
+        Assert.DoesNotContain("<a", text);
+    }
+
+    [DbFact]
+    public async Task One_notice_a_day_for_an_invitation()
+    {
+        TenantInvitation invitation = await InviteAsync(Carol);
+        Assert.Equal(invitation.Id, (await InviteAsync(Carol)).Id);
+
+        // nor by withdrawing it and asking again
+        using (IServiceScope scope = AdminOfB())
+        {
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<MembershipService>().RevokeAsync(invitation.Id));
+        }
+
+        Assert.NotEqual(invitation.Id, (await InviteAsync(Carol)).Id);
+        Assert.Single(await MessagesAsync());
+
+        // somebody else is told
+        await InviteAsync(Dave);
+        Assert.Equal(2, (await MessagesAsync()).Count);
     }
 
     [DbFact]
     public async Task Somebody_else_can_neither_accept_nor_decline_an_invitation_and_gets_the_same_answer_as_for_none()
     {
-        TenantInvitation invitation = await InviteAsync("carol");
+        TenantInvitation invitation = await InviteAsync(Carol);
 
         string? accept = await AcceptAsync(_dave, invitation.Id);
         string? missing = await AcceptAsync(_dave, 999_999);
@@ -338,11 +483,11 @@ public class TenantMembershipTests : IAsyncLifetime
     [DbFact]
     public async Task An_invitation_works_once_and_not_after_it_expired_was_revoked_or_the_tenant_was_switched_off()
     {
-        TenantInvitation expired = await InviteAsync("carol");
+        TenantInvitation expired = await InviteAsync(Carol);
         await ChangeAsync(async db => await db.TenantInvitations.IgnoreQueryFilters().Where(i => i.Id == expired.Id).ExecuteUpdateAsync(s => s.SetProperty(i => i.ExpiresDate, DateTime.UtcNow.AddMinutes(-1))));
         Assert.NotNull(await AcceptAsync(_carol, expired.Id));
 
-        TenantInvitation revoked = await InviteAsync("carol");
+        TenantInvitation revoked = await InviteAsync(Carol);
         using (IServiceScope scope = AdminOfB())
         {
             Assert.Null(await scope.ServiceProvider.GetRequiredService<MembershipService>().RevokeAsync(revoked.Id));
@@ -350,35 +495,243 @@ public class TenantMembershipTests : IAsyncLifetime
 
         Assert.NotNull(await AcceptAsync(_carol, revoked.Id));
 
-        TenantInvitation off = await InviteAsync("carol");
+        TenantInvitation off = await InviteAsync(Carol);
         await ChangeAsync(async db => await db.Tenants.Where(t => t.Id == _b.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, false)));
         Assert.NotNull(await AcceptAsync(_carol, off.Id));
         await ChangeAsync(async db => await db.Tenants.Where(t => t.Id == _b.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, true)));
 
-        TenantInvitation once = await InviteAsync("carol");
+        TenantInvitation once = await InviteAsync(Carol);
         Assert.Null(await AcceptAsync(_carol, once.Id));
         Assert.NotNull(await AcceptAsync(_carol, once.Id));
         Assert.Equal(1, await DbAsync(db => db.TenantMemberships.IgnoreQueryFilters().CountAsync(m => m.UserId == _carol.Id)));
     }
 
     [DbFact]
+    public async Task An_invitation_is_answered_once()
+    {
+        for (int round = 0; round < 4; round++)
+        {
+            TenantInvitation invitation = await InviteAsync(Carol);
+            async Task<string?> RevokeAsync()
+            {
+                using IServiceScope scope = AdminOfB();
+                return await scope.ServiceProvider.GetRequiredService<MembershipService>().RevokeAsync(invitation.Id);
+            }
+
+            async Task<string?> DeclineAsync()
+            {
+                using IServiceScope scope = As(_carol, _a);
+                return await scope.ServiceProvider.GetRequiredService<MembershipService>().DeclineAsync(invitation.Id);
+            }
+
+            // two browsers, and the administrator at the same moment
+            string?[] answers = await Task.WhenAll(AcceptAsync(_carol, invitation.Id), RevokeAsync(), DeclineAsync(), AcceptAsync(_carol, invitation.Id));
+
+            Assert.Single(answers, a => a is null);
+            Assert.All(answers.Where(a => a is not null), a => Assert.Equal("The invitation does not exist or is no longer valid.", a));
+            InvitationState state = (await DbAsync(db => db.TenantInvitations.AsNoTracking().SingleAsync(i => i.Id == invitation.Id))).State;
+            bool joined = await DbAsync(db => db.TenantMemberships.AnyAsync(m => m.UserId == _carol.Id));
+            Assert.Equal(joined ? InvitationState.Accepted : answers[1] is null ? InvitationState.Revoked : InvitationState.Declined, state);
+            Assert.Equal(joined, answers[0] is null || answers[3] is null);
+            if (joined)
+            {
+                using IServiceScope scope = As(_carol, _a);
+                Assert.Null(await scope.ServiceProvider.GetRequiredService<MembershipService>().LeaveAsync(_b.Id));
+            }
+        }
+    }
+
+    [DbFact]
+    public async Task Old_invitations_go_after_90_days()
+    {
+        async Task<long> OldAsync(string identifier, InvitationState state, int expiredDaysAgo, int? closedDaysAgo) => await DbAsync(async db =>
+        {
+            DateTime now = DateTime.UtcNow;
+            var row = new TenantInvitation
+            {
+                TenantId = _b.Id, Identifier = identifier, State = state, ExpiresDate = now.AddDays(-expiredDaysAgo), ClosedDate = closedDaysAgo is int days ? now.AddDays(-days) : null,
+            };
+            db.TenantInvitations.Add(row);
+            await db.SaveChangesAsync();
+            return row.Id;
+        });
+        await OldAsync("a@outside.test", InvitationState.Declined, 80, 91);
+        await OldAsync("b@outside.test", InvitationState.Open, 91, null);
+        long answered = await OldAsync("c@outside.test", InvitationState.Accepted, 100, 89);
+        long expired = await OldAsync("d@outside.test", InvitationState.Open, 89, null);
+        long open = (await InviteAsync(Carol)).Id;
+
+        await ActivatorUtilities.CreateInstance<MaintenanceService>(_host.Services).RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal([answered, expired, open], await DbAsync(db => db.TenantInvitations.OrderBy(i => i.Id).Select(i => i.Id).ToArrayAsync()));
+    }
+
+    [DbFact]
     public async Task An_invitation_is_limited_and_inviting_again_replaces_the_open_one()
     {
-        TenantInvitation first = await InviteAsync("carol", _userRoleB.Id);
-        TenantInvitation again = await InviteAsync("carol", _adminRoleB.Id);
+        TenantInvitation first = await InviteAsync(Carol, _userRoleB.Id);
+        TenantInvitation again = await InviteAsync(Carol, _adminRoleB.Id);
 
         Assert.Equal(first.Id, again.Id);
         Assert.Equal(new[] { _adminRoleB.Id }, (await DbAsync(db => db.TenantInvitations.IgnoreQueryFilters().SingleAsync(i => i.TenantId == _b.Id))).RoleIds);
 
         using IServiceScope scope = AdminOfB();
         var memberships = scope.ServiceProvider.GetRequiredService<MembershipService>();
-        for (int i = 0; i < MembershipService.MaxInvitationsPerHour - 1; i++)
+        for (int i = 0; i < MembershipService.MaxInvitationsPerHour - 2; i++)   // asking carol again counts too
         {
-            Assert.Null((await memberships.InviteAsync($"person{i}", Array.Empty<long>())).Error);
+            Assert.Null((await memberships.InviteAsync($"person{i}@outside.test", Array.Empty<long>())).Error);
         }
 
-        Assert.NotNull((await memberships.InviteAsync("one-too-many", Array.Empty<long>())).Error);
+        Assert.NotNull((await memberships.InviteAsync("one-too-many@outside.test", Array.Empty<long>())).Error);
         Assert.NotNull((await memberships.InviteAsync("has space", Array.Empty<long>())).Error);
+        Assert.Equal("You have sent a lot of invitations just now. Try again in a while.", (await memberships.InviteAsync(Carol, Array.Empty<long>())).Error);
+    }
+
+    // -------------------------------------------------------------------------------------------------------------------
+    // A platform administrator
+    // -------------------------------------------------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task A_platform_administrator_adds_themselves_and_nobody_else()
+    {
+        User root = await _host.CreateUserAsync(_a, "root", isSystemAdmin: true);
+        async Task<string?> AddAsync(User user, long tenantId, bool claimsPlatform)
+        {
+            using IServiceScope scope = _host.Scope(c => c.RunAs(user.Id, user.TenantId, claimsPlatform, Permissions.All, user.DisplayName));
+            return await scope.ServiceProvider.GetRequiredService<MembershipService>().AddSelfAsync(tenantId);
+        }
+
+        // an administrator of a tenant, and somebody whose session still says what is no longer so
+        Assert.Equal("You are not allowed to do this.", await AddAsync(_adminA, _b.Id, claimsPlatform: false));
+        Assert.Equal("You are not allowed to do this.", await AddAsync(_adminA, _b.Id, claimsPlatform: true));
+        Assert.Equal("This company cannot be opened.", await AddAsync(root, 999_999, claimsPlatform: true));
+        Assert.Equal("You already belong to this company.", await AddAsync(root, _a, claimsPlatform: true));
+        Assert.Empty(await DbAsync(db => db.TenantMemberships.ToListAsync()));
+
+        Assert.Null(await AddAsync(root, _b.Id, claimsPlatform: true));
+        Assert.Equal([root.Id], await DbAsync(db => db.TenantMemberships.Where(m => m.TenantId == _b.Id).Select(m => m.UserId).ToArrayAsync()));
+        Assert.Equal([_adminRoleB.Id], await DbAsync(db => db.UserRoles.Where(ur => ur.UserId == root.Id).Select(ur => ur.RoleId).ToArrayAsync()));
+        Assert.Contains("The platform administrator 'root' was added as an administrator.", await DbAsync(db => db.ActivityLogs.Where(a => a.TenantId == _b.Id).Select(a => a.Message).ToListAsync()));
+        Assert.Equal("You already belong to this company.", await AddAsync(root, _b.Id, claimsPlatform: true));
+
+        await ChangeAsync(db => db.TenantMemberships.ExecuteDeleteAsync());
+        await ChangeAsync(db => db.Tenants.Where(t => t.Id == _b.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, false)));
+        Assert.Equal("This company cannot be opened.", await AddAsync(root, _b.Id, claimsPlatform: true));
+    }
+
+    // -------------------------------------------------------------------------------------------------------------------
+    // What the session knows
+    // -------------------------------------------------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task The_number_of_open_invitations_and_the_companies_reach_the_session()
+    {
+        (Guid token, SessionSnapshot? before) = await SessionAsync(_carol, _a);
+        Assert.Equal((0, Carol, "Home", false, true), (before!.OpenInvitations, before.Email, before.HomeTenantName, before.IsGuest, before.HasMailbox));
+        CompanyChoice home = Assert.Single(before.Companies!);
+        Assert.Equal((_a, "Home", true, Carol), (home.Id, home.Name, home.IsHome, home.Address));
+        Assert.Equal([new RoleLabel(TenantService.UserRoleName, true)], home.Roles);
+
+        // the invitation and the answer are there at once, not when the cache runs out
+        _host.Services.GetRequiredService<SessionCache>().Set(token, before);
+        TenantInvitation invitation = await InviteAsync(Carol, _adminRoleB.Id);
+        Assert.False(_host.Services.GetRequiredService<SessionCache>().TryGet(token, out _));
+        SessionSnapshot invited = (await SnapshotAsync(token))!;
+        Assert.Equal(1, invited.OpenInvitations);
+        _host.Services.GetRequiredService<SessionCache>().Set(token, invited);
+        Assert.Null(await AcceptAsync(_carol, invitation.Id));
+        Assert.False(_host.Services.GetRequiredService<SessionCache>().TryGet(token, out _));
+
+        Assert.True(await SwitchAsync(token, _b.Id));
+        SessionSnapshot guest = (await SnapshotAsync(token))!;
+        Assert.Equal((0, "Home", true, false), (guest.OpenInvitations, guest.HomeTenantName, guest.IsGuest, guest.HasMailbox));
+        Assert.Equal(["Home", "Other"], guest.Companies!.Select(c => c.Name));
+        Assert.Equal([new RoleLabel(TenantService.AdministratorRoleName, true)], guest.Roles);
+        Assert.Equal([new RoleLabel(TenantService.AdministratorRoleName, true)], guest.Companies![1].Roles);
+        Assert.Null(guest.Companies[1].Address);
+
+        // a mailbox to look after: full control, not reading
+        (Mailbox shared, Mailbox personal) = await GiveCarolSomethingInBAsync();
+        await ChangeAsync(db => db.Mailboxes.Where(m => m.Id == personal.Id).ExecuteUpdateAsync(s => s.SetProperty(m => m.OwnerUserId, (long?)null)));
+        Assert.False((await SnapshotAsync(token))!.HasMailbox);
+        await ChangeAsync(db => db.MailboxPermissions.Where(p => p.MailboxId == shared.Id).ExecuteUpdateAsync(s => s.SetProperty(p => p.Access, MailboxAccess.Manage)));
+        Assert.True((await SnapshotAsync(token))!.HasMailbox);
+    }
+
+    [DbFact]
+    public async Task A_platform_administrator_in_a_tenant_they_do_not_belong_to_is_no_guest_and_goes_home_when_it_is_deleted()
+    {
+        User root = await _host.CreateUserAsync(_a, "root", isSystemAdmin: true);
+        (Guid token, _) = await SessionAsync(root, _a);
+        Assert.True(await SwitchAsync(token, _b.Id));
+        SessionSnapshot foreign = (await SnapshotAsync(token))!;
+        Assert.Equal((_b.Id, false), (foreign.TenantId, foreign.IsGuest));
+        Assert.Empty(foreign.Roles!);
+
+        using (IServiceScope scope = _host.Scope())
+        {
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<TenantService>().DeleteAsync(_b.Id));
+        }
+
+        Assert.Equal(_a, (await SnapshotAsync(token))!.TenantId);
+    }
+
+    [DbFact]
+    public async Task The_address_of_a_mailbox_in_another_company_starts_the_session_there()
+    {
+        await JoinAsync(_carol, _userRoleB.Id);
+        User root = await _host.CreateUserAsync(_a, "root", isSystemAdmin: true);
+        await ChangeAsync(async db =>
+        {
+            db.Domains.Add(DomainService.New(_b.Id, "other.example", confirmed: true));
+            await db.SaveChangesAsync();
+        });
+        using (IServiceScope scope = _host.Scope())
+        {
+            var mailboxes = scope.ServiceProvider.GetRequiredService<MailboxService>();
+            Mailbox mailbox = await mailboxes.CreateMailboxAsync("Carol in B", MailboxType.Personal, _carol.Id, _b.Id);
+            Assert.Null(await mailboxes.AddAddressAsync(mailbox, "carol@other.example", isPrimary: true));
+        }
+
+        SignInOutcome there = await _host.SignInAsync("carol@other.example", TwoFactorTestExtensions.Password, SignInPurpose.Web);
+        Assert.Equal((_carol.Id, _b.Id), (there.User!.Id, there.CompanyId));
+        Assert.Equal(_b.Id, await StartAsync(_carol, there.CompanyId));
+        Assert.Equal(_a, await StartAsync(_carol, (await _host.SignInAsync("carol", TwoFactorTestExtensions.Password, SignInPurpose.Web)).CompanyId));
+
+        // only where the person belongs: not by the right of a platform administrator, not as a stranger, not when it is switched off
+        Assert.Equal(_a, await StartAsync(root, _b.Id));
+        Assert.Equal(_a, await StartAsync(_dave, _b.Id));
+        Assert.Equal(_a, await StartAsync(_carol, 999_999));
+        await ChangeAsync(db => db.Tenants.Where(t => t.Id == _b.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, false)));
+        Assert.Equal(_a, await StartAsync(_carol, there.CompanyId));
+    }
+
+    /// <summary>Starts a web session the way the sign-in page does and answers the tenant it works in.</summary>
+    private async Task<long> StartAsync(User user, long? tenantId)
+    {
+        using IServiceScope scope = _host.Scope();
+        var accessor = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
+        accessor.HttpContext = new DefaultHttpContext { RequestServices = new ServiceCollection().AddSingleton<IAuthenticationService, NoCookie>().BuildServiceProvider() };
+        try
+        {
+            long started = await scope.ServiceProvider.GetRequiredService<SignInService>().SignInAsync(await _host.ReloadAsync(user), tenantId: tenantId);
+            Assert.Equal(started, await DbAsync(db => db.UserSessions.Where(s => s.UserId == user.Id).OrderByDescending(s => s.Id).Select(s => s.TenantId).FirstAsync()));
+            return started;
+        }
+        finally
+        {
+            accessor.HttpContext = null;
+        }
+    }
+
+    /// <summary>The session row is what counts here; the cookie goes nowhere.</summary>
+    private sealed class NoCookie : IAuthenticationService
+    {
+        public Task<AuthenticateResult> AuthenticateAsync(HttpContext context, string? scheme) => Task.FromResult(AuthenticateResult.NoResult());
+        public Task ChallengeAsync(HttpContext context, string? scheme, AuthenticationProperties? properties) => Task.CompletedTask;
+        public Task ForbidAsync(HttpContext context, string? scheme, AuthenticationProperties? properties) => Task.CompletedTask;
+        public Task SignInAsync(HttpContext context, string? scheme, ClaimsPrincipal principal, AuthenticationProperties? properties) => Task.CompletedTask;
+        public Task SignOutAsync(HttpContext context, string? scheme, AuthenticationProperties? properties) => Task.CompletedTask;
     }
 
     // -------------------------------------------------------------------------------------------------------------------
@@ -432,6 +785,112 @@ public class TenantMembershipTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task Who_leaves_is_out_of_every_open_session()
+    {
+        await JoinAsync(_carol, _userRoleB.Id);
+        await JoinAsync(_dave);
+        User root = await _host.CreateUserAsync(_a, "root", isSystemAdmin: true);
+        using (IServiceScope scope = As(root, _a, [.. Permissions.All]))
+        {
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<MembershipService>().AddSelfAsync(_b.Id));
+        }
+
+        var cache = _host.Services.GetRequiredService<SessionCache>();
+        async Task<Guid> InBAsync(User user)
+        {
+            (Guid token, _) = await SessionAsync(user, _a);
+            Assert.True(await SwitchAsync(token, _b.Id));
+            cache.Set(token, (await SnapshotAsync(token))!);
+            return token;
+        }
+
+        Guid[] carols = [await InBAsync(_carol), await InBAsync(_carol)];
+        Guid roots = await InBAsync(root), daves = await InBAsync(_dave);
+
+        using (IServiceScope scope = As(_carol, _b.Id))
+        {
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<MembershipService>().LeaveAsync(_b.Id));
+        }
+
+        using (IServiceScope scope = AdminOfB())
+        {
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<MembershipService>().RemoveAsync(root.Id, deleteMailbox: false));
+        }
+
+        // the row itself: a platform administrator may still enter the tenant, so the check of the membership alone would keep them there
+        foreach (Guid token in carols.Append(roots))
+        {
+            Assert.False(cache.TryGet(token, out _));
+            Assert.Equal(_a, await DbAsync(db => db.UserSessions.Where(s => s.Token == token).Select(s => s.TenantId).SingleAsync()));
+            Assert.Equal((_a, false), ((await SnapshotAsync(token))!.TenantId, (await SnapshotAsync(token))!.IsGuest));
+        }
+
+        Assert.True(cache.TryGet(daves, out _));
+        Assert.Equal(_b.Id, (await SnapshotAsync(daves))!.TenantId);
+    }
+
+    [DbFact]
+    public async Task Forwarding_stops_when_somebody_leaves_and_when_full_control_ends()
+    {
+        await JoinAsync(_carol);
+        await JoinAsync(_dave);
+        (Mailbox shared, Mailbox personal) = await GiveCarolSomethingInBAsync();
+        long own = await ForwardAsync(personal, _adminB.Id);         // of the mailbox that loses its owner, whoever made it
+        long given = await ForwardAsync(shared, _carol.Id);
+        long others = await ForwardAsync(shared, _dave.Id);
+        long atHome = await ForwardAsync(await DbAsync(db => db.Mailboxes.AsNoTracking().SingleAsync(m => m.TenantId == _a && m.OwnerUserId == _carol.Id)), _carol.Id);
+
+        using (IServiceScope scope = As(_carol, _a))
+        {
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<MembershipService>().LeaveAsync(_b.Id));
+        }
+
+        Assert.Equal((false, false, true, true), (await IsActiveAsync(own), await IsActiveAsync(given), await IsActiveAsync(others), await IsActiveAsync(atHome)));
+
+        // full control ends: lowered, and taken away
+        foreach (MailboxAccess? level in new MailboxAccess?[] { MailboxAccess.Send, null })
+        {
+            await SetAccessAsync(shared.Id, _dave.Id, MailboxAccess.Manage);
+            await ChangeAsync(db => db.MailRules.Where(r => r.Id == others).ExecuteUpdateAsync(s => s.SetProperty(r => r.IsActive, true)));
+            await SetAccessAsync(shared.Id, _dave.Id, level);
+            Assert.False(await IsActiveAsync(others));
+        }
+
+        // another owner
+        using (IServiceScope scope = _host.Scope())
+        {
+            var mailboxes = scope.ServiceProvider.GetRequiredService<MailboxService>();
+            Assert.Null(await mailboxes.SetOwnerAsync(personal.Id, _dave.Id));
+            long daves = await ForwardAsync(personal, _dave.Id);
+            Assert.Null(await mailboxes.SetOwnerAsync(personal.Id, _adminB.Id));
+            Assert.False(await IsActiveAsync(daves));
+        }
+
+        List<ActivityLog> logs = await DbAsync(db => db.ActivityLogs.AsNoTracking().Where(a => a.TenantId == _b.Id && a.Message.StartsWith("Forwarding was switched off")).ToListAsync());
+        Assert.Equal(3, logs.Count(a => a.Message.EndsWith("'Shared of B'.")));
+        Assert.Equal(2, logs.Count(a => a.Message.EndsWith("'Carol in B'.")));
+    }
+
+    private async Task SetAccessAsync(long mailboxId, long userId, MailboxAccess? level)
+    {
+        using IServiceScope scope = AdminOfB();
+        Assert.Null(await scope.ServiceProvider.GetRequiredService<MailboxAccessService>().SetAccessAsync(mailboxId, userId, level));
+    }
+
+    private async Task<long> ForwardAsync(Mailbox mailbox, long madeBy)
+    {
+        using IServiceScope scope = _host.Scope(c => c.RunAs(madeBy, null, true, Permissions.All));
+        var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+        var rule = new MailRule { TenantId = mailbox.TenantId, MailboxId = mailbox.Id, Name = "Private" };
+        rule.Actions.Add(new MailRuleAction { TenantId = mailbox.TenantId, Type = RuleActionType.ForwardTo, Value = "private@outside.test" });
+        db.MailRules.Add(rule);
+        await db.SaveChangesAsync();
+        return rule.Id;
+    }
+
+    private Task<bool> IsActiveAsync(long ruleId) => DbAsync(db => db.MailRules.Where(r => r.Id == ruleId).Select(r => r.IsActive).SingleAsync());
+
+    [DbFact]
     public async Task An_administrator_removes_a_member_and_decides_what_happens_to_their_mailbox()
     {
         await JoinAsync(_carol);
@@ -464,10 +923,7 @@ public class TenantMembershipTests : IAsyncLifetime
         await ChangeAsync(async db => await db.Tenants.Where(t => t.Id == _b.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, false)));
         Assert.Equal(_a, (await SnapshotAsync(token))!.TenantId);
         Assert.False(await SwitchAsync(token, _b.Id));
-        using (IServiceScope scope = As(_carol, _a))
-        {
-            Assert.Equal(new[] { "Home" }, (await scope.ServiceProvider.GetRequiredService<MembershipService>().ListTenantsAsync()).Select(t => t.Name));
-        }
+        Assert.Equal(new[] { "Home" }, (await CompaniesAsync(_carol)).Select(t => t.Name));
 
         await ChangeAsync(async db => await db.Tenants.Where(t => t.Id == _b.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, true)));
         Assert.True(await SwitchAsync(token, _b.Id));
@@ -484,7 +940,7 @@ public class TenantMembershipTests : IAsyncLifetime
     {
         await JoinAsync(_carol);
         await JoinAsync(_dave);
-        await InviteAsync("somebody");
+        await InviteAsync("somebody@outside.test");
 
         using (IServiceScope scope = _host.Scope())
         {
@@ -573,8 +1029,8 @@ public class TenantMembershipTests : IAsyncLifetime
 
     private async Task<string[]> SwitcherAsync(User user, long workingIn)
     {
-        using IServiceScope scope = _host.Scope(c => c.RunAs(user.Id, workingIn, user.IsSystemAdmin, Permissions.All, user.DisplayName));
-        return (await scope.ServiceProvider.GetRequiredService<MembershipService>().ListTenantsAsync()).Select(t => t.Name).ToArray();
+        (Guid token, _) = await SessionAsync(user, workingIn);
+        return (await SnapshotAsync(token))!.Companies!.Select(c => c.Name).ToArray();
     }
 
     [DbFact]

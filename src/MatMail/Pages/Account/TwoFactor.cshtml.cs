@@ -77,7 +77,8 @@ public class TwoFactorModel(TwoFactorService twoFactor, TwoFactorTicket ticket, 
             outcome.User,
             pending.Remember,
             link is null ? pending.IdentityToken : link.IdToken,
-            link is null ? pending.IdentitySessionId : link.SessionId);
+            link is null ? pending.IdentitySessionId : link.SessionId,
+            pending.CompanyId);
 
         if (outcome.Result.UsedRecoveryCode)
         {

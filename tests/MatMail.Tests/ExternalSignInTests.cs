@@ -1,7 +1,10 @@
+using System.Security.Claims;
 using MatMail.Data;
 using MatMail.Messaging;
+using MatMail.Platform;
 using MatMail.Services;
 using MatMail.Tests.Support;
+using MatPlatform;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -21,24 +24,24 @@ public sealed class ExternalSignInTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        _host = await TestHost.CreateAsync();
+        _host = await TestHost.CreateAsync(configureServices: services => services.AddSingleton(new MatAccess(new MatPlatformOptions(MailPlatform.Describe))));
         _seed = await _host.SeedAsync();
     }
 
     public async Task DisposeAsync() => await _host.DisposeAsync();
 
-    private async Task<ExternalSignInResult> SignInAsync(string subject, string? email, string? name = null, string? preferred = null, string? role = null)
+    private async Task<ExternalSignInResult> SignInAsync(string subject, string? email, string? name = null, string? preferred = null, string? role = null, bool confirmed = true)
     {
         using IServiceScope scope = _host.Scope();
         return await scope.ServiceProvider.GetRequiredService<ExternalSignInService>()
-            .SignInAsync(new ExternalPerson(subject, email, name, preferred, role));
+            .SignInAsync(new ExternalPerson(subject, email, name, preferred, role, confirmed));
     }
 
-    private async Task<ExternalSignInResult> LinkAsync(long userId, string subject, string? role = null)
+    private async Task<ExternalSignInResult> LinkAsync(long userId, string subject, string? role = null, string? email = null, bool confirmed = true, IServiceScope? scope = null)
     {
-        using IServiceScope scope = _host.Scope();
-        return await scope.ServiceProvider.GetRequiredService<ExternalSignInService>()
-            .LinkAsync(userId, new ExternalPerson(subject, null, null, null, role));
+        using IServiceScope own = scope ?? _host.Scope();
+        return await own.ServiceProvider.GetRequiredService<ExternalSignInService>()
+            .LinkAsync(userId, new ExternalPerson(subject, email, null, null, role, confirmed));
     }
 
     private async Task<int> CountUsersAsync()
@@ -70,37 +73,49 @@ public sealed class ExternalSignInTests : IAsyncLifetime
     }
 
     [DbFact]
-    public async Task A_new_person_becomes_a_user_of_the_first_tenant_and_is_found_again_by_sub()
+    public async Task A_new_person_becomes_a_user_of_the_only_company_and_is_found_again_by_sub()
     {
         ExternalSignInResult first = await SignInAsync("sub-1", "Nora@Elsewhere.Example", "Nora Neu", "nora");
 
         Assert.True(first.Succeeded, first.Error);
         User nora = await LoadAsync(first.User!.Id);
         Assert.Equal("sub-1", nora.ExternalSubject);
-        Assert.Equal("nora@elsewhere.example", nora.Username);
-        Assert.Equal("nora@elsewhere.example", nora.ContactEmail);
+        Assert.Equal("nora@elsewhere.example", nora.Email);
+        Assert.NotNull(nora.EmailConfirmedDate);
+        Assert.Null(nora.Username);
+        Assert.Null(nora.ContactEmail);
         Assert.Equal("Nora Neu", nora.DisplayName);
         Assert.Equal(_seed.Tenant.Id, nora.TenantId);
         Assert.False(nora.IsSystemAdmin);
         Assert.Equal([TenantService.UserRoleName], await RoleNamesAsync(nora.Id));
-        Assert.False(string.IsNullOrEmpty(nora.PasswordHash));
+        Assert.Equal(string.Empty, nora.PasswordHash);
+        Assert.False(await _host.ReadAsync(db => db.Mailboxes.IgnoreQueryFilters().AnyAsync(m => m.OwnerUserId == nora.Id)));
 
-        // Nobody knows the password of such a user: the mail protocols do not let a guess in.
+        // There is no password to guess, not even an empty one: neither the page nor the mail protocols let anybody in.
         Assert.Null(await ProtocolLoginAsync("nora@elsewhere.example", Password));
+        Assert.Null(await ProtocolLoginAsync("nora@elsewhere.example", string.Empty));
+        Assert.False((await _host.SignInAsync("nora@elsewhere.example", string.Empty, SignInPurpose.Web)).Succeeded);
 
         ExternalSignInResult again = await SignInAsync("sub-1", "changed@elsewhere.example", "Nora");
         Assert.Equal(nora.Id, again.User!.Id);
     }
 
     [DbFact]
-    public async Task Without_an_address_the_preferred_user_name_is_the_login_and_a_taken_one_gets_a_number()
+    public async Task Without_a_confirmed_address_nobody_new_comes_in()
     {
-        ExternalSignInResult first = await SignInAsync("sub-a", null, null, "Alice");
-        ExternalSignInResult second = await SignInAsync("sub-b", null, null, null);
+        int before = await CountUsersAsync();
 
-        Assert.Equal("alice-2", (await LoadAsync(first.User!.Id)).Username);   // "alice" is the user of the seed
-        Assert.Equal("Alice", first.User!.DisplayName);
-        Assert.StartsWith("matidentity-sub", (await LoadAsync(second.User!.Id)).Username);
+        // The preferred user name is a word somebody has chosen: it neither finds alice nor names somebody new.
+        Assert.Equal(ExternalRefusal.NoAddress, (await SignInAsync("sub-a", null, null, "alice")).Refusal);
+        Assert.Equal(ExternalRefusal.NoAddress, (await SignInAsync("sub-a", "no address", null, "alice")).Refusal);
+        Assert.Equal(ExternalRefusal.NoAddress, (await SignInAsync("sub-a", "*@elsewhere.example", null, "alice")).Refusal);
+        Assert.Equal(ExternalRefusal.Unconfirmed, (await SignInAsync("sub-a", "ada@elsewhere.example", null, "ada", confirmed: false)).Refusal);
+        Assert.Equal(before, await CountUsersAsync());
+
+        // Once it is confirmed they do; from then on they are known, whatever their address is.
+        ExternalSignInResult ada = await SignInAsync("sub-a", "ada@elsewhere.example", null, "ada");
+        Assert.Equal("ada", (await LoadAsync(ada.User!.Id)).DisplayName);
+        Assert.Equal(ada.User.Id, (await SignInAsync("sub-a", null, confirmed: false)).User!.Id);
     }
 
     [DbFact]
@@ -145,27 +160,60 @@ public sealed class ExternalSignInTests : IAsyncLifetime
     [DbFact]
     public async Task An_address_of_two_users_or_of_another_person_is_refused()
     {
-        using (IServiceScope scope = _host.Scope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
-            User bob = await db.Users.SingleAsync(u => u.Id == _seed.Bob.Id);
-            bob.ContactEmail = $"alice@{TestHost.Domain}";
-            await db.SaveChangesAsync();
-        }
+        // The confirmed e-mail of one and the mailbox of the other. MatMail does not let that happen; a database from before may have it.
+        await _host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Id == _seed.Bob.Id)).SetEmail($"alice@{TestHost.Domain}", DateTime.UtcNow));
 
         ExternalSignInResult twoUsers = await SignInAsync("sub-x", $"alice@{TestHost.Domain}");
         Assert.False(twoUsers.Succeeded);
+        Assert.Equal(ExternalRefusal.Several, twoUsers.Refusal);
         Assert.NotNull(twoUsers.Error);
         Assert.Null(twoUsers.LinkTo);
         Assert.Null((await LoadAsync(_seed.Alice.Id)).ExternalSubject);
+        Assert.Null((await LoadAsync(_seed.Bob.Id)).ExternalSubject);
 
         Assert.Equal(_seed.Bob.Id, (await SignInAsync("sub-bob", $"bob@{TestHost.Domain}")).LinkTo!.Id);
         Assert.True((await LinkAsync(_seed.Bob.Id, "sub-bob")).Succeeded);
         ExternalSignInResult taken = await SignInAsync("sub-other", $"bob@{TestHost.Domain}");
         Assert.False(taken.Succeeded);
+        Assert.Equal(ExternalRefusal.Taken, taken.Refusal);
         Assert.NotNull(taken.Error);
         Assert.Null(taken.LinkTo);
         Assert.Equal("sub-bob", (await LoadAsync(_seed.Bob.Id)).ExternalSubject);
+    }
+
+    [DbFact]
+    public async Task An_account_without_a_password_of_its_own_cannot_be_linked_by_anybody()
+    {
+        await _host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Id == _seed.Bob.Id)).PasswordHash = string.Empty);
+
+        ExternalSignInResult result = await SignInAsync("sub-bob", $"bob@{TestHost.Domain}");
+
+        Assert.Equal(ExternalRefusal.NoPassword, result.Refusal);
+        Assert.Null(result.LinkTo);
+        Assert.Null((await LoadAsync(_seed.Bob.Id)).ExternalSubject);
+    }
+
+    [DbFact]
+    public async Task Linking_works_from_another_company_and_confirms_the_same_address_only()
+    {
+        Tenant other = await CreateCompanyAsync("Other");
+        await _host.WriteAsync(async db =>
+        {
+            (await db.Users.SingleAsync(u => u.Id == _seed.Alice.Id)).SetEmail("alice@elsewhere.example", null);
+            (await db.Users.SingleAsync(u => u.Id == _seed.Bob.Id)).SetEmail("bob@elsewhere.example", null);
+        });
+
+        // Both are signed in with the other company open: the account is written all the same.
+        IServiceScope InOther(User user) => _host.Scope(c => c.RunAs(user.Id, other.Id, false, [Permissions.MailUse]));
+        Assert.True((await LinkAsync(_seed.Alice.Id, "sub-alice", "tenant-admin", "Alice@Elsewhere.example", scope: InOther(_seed.Alice))).Succeeded);
+        Assert.True((await LinkAsync(_seed.Bob.Id, "sub-bob", null, "robert@elsewhere.example", scope: InOther(_seed.Bob))).Succeeded);
+
+        User alice = await LoadAsync(_seed.Alice.Id), bob = await LoadAsync(_seed.Bob.Id);
+        Assert.Equal(("sub-alice", "sub-bob"), (alice.ExternalSubject, bob.ExternalSubject));
+        Assert.NotNull(alice.EmailConfirmedDate);
+        Assert.Contains(TenantService.AdministratorRoleName, await RoleNamesAsync(alice.Id));
+        Assert.Equal("bob@elsewhere.example", bob.Email);
+        Assert.Null(bob.EmailConfirmedDate);
     }
 
     [DbFact]
@@ -177,10 +225,14 @@ public sealed class ExternalSignInTests : IAsyncLifetime
 
         await SignInAsync("sub-r", null, "R", null, "admin");
         Assert.True((await LoadAsync(id)).IsSystemAdmin);
+        int lines = await RoleLinesAsync(id);
+        Assert.Equal(2, lines);   // whoever runs the company can read what MatIdentity has done to its people
 
         await SignInAsync("sub-r", null, "R", null, null);
         await SignInAsync("sub-r", null, "R", null, "something-else");
+        await SignInAsync("sub-r", null, "R", null, "admin");
         Assert.True((await LoadAsync(id)).IsSystemAdmin);
+        Assert.Equal(lines, await RoleLinesAsync(id));
 
         // Demoted: the seed has no other system administrator, so the first "user" keeps it, a second administrator lets it go.
         await SignInAsync("sub-r", null, "R", null, "user");
@@ -205,10 +257,46 @@ public sealed class ExternalSignInTests : IAsyncLifetime
 
         ExternalSignInResult result = await SignInAsync("sub-bob", $"bob@{TestHost.Domain}");
         Assert.False(result.Succeeded);
+        Assert.Equal(ExternalRefusal.Disabled, result.Refusal);
         Assert.Null(result.LinkTo);
     }
 
     [DbFact]
     public async Task No_subject_is_refused()
-        => Assert.False((await SignInAsync("  ", "x@elsewhere.example")).Succeeded);
+    {
+        Assert.Equal(ExternalRefusal.NotUsable, (await SignInAsync("  ", "x@elsewhere.example")).Refusal);
+        Assert.Equal(ExternalRefusal.NotUsable, (await SignInAsync(new string('x', ExternalSignInService.MaxSubjectLength + 1), "x@elsewhere.example")).Refusal);
+    }
+
+    [DbFact]
+    public async Task What_the_platform_remembers_of_somebody_goes_when_they_are_refused_or_deleted()
+    {
+        MatAccess access = _host.Services.GetRequiredService<MatAccess>();
+        Task RememberAsync(string subject) => access.RememberAsync(new MatIdentityPerson(subject, null, null, null, "user", null, new ClaimsPrincipal()));
+
+        await RememberAsync("sub-stranger");
+        Assert.Equal(ExternalRefusal.Unconfirmed, (await SignInAsync("sub-stranger", "x@elsewhere.example", confirmed: false)).Refusal);
+        Assert.Null(await access.GetAsync("sub-stranger"));
+
+        await RememberAsync("sub-n");
+        User nora = (await SignInAsync("sub-n", "nora@elsewhere.example")).User!;
+        Assert.NotNull(await access.GetAsync("sub-n"));
+        using (IServiceScope scope = _host.Scope())
+        {
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<UserService>().DeleteAsync(nora.Id, deleteMailbox: false));
+        }
+
+        Assert.Null(await access.GetAsync("sub-n"));
+    }
+
+    private Task<int> RoleLinesAsync(long userId)
+        => _host.ReadAsync(db => db.ActivityLogs.IgnoreQueryFilters().CountAsync(a => a.UserId == userId && a.TenantId == _seed.Tenant.Id && a.Message.StartsWith("MatIdentity set the role of")));
+
+    private async Task<Tenant> CreateCompanyAsync(string name)
+    {
+        using IServiceScope scope = _host.Scope();
+        (Tenant? tenant, string? error) = await scope.ServiceProvider.GetRequiredService<TenantService>().CreateAsync(name, null);
+        Assert.Null(error);
+        return tenant!;
+    }
 }

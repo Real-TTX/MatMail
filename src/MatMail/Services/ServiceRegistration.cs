@@ -63,6 +63,7 @@ public static class ServiceRegistration
         services.AddScoped<MailboxService>();
         services.AddScoped<SetupService>();
         services.AddScoped<ExternalSignInService>();
+        services.AddScoped<NewPeopleService>();
         services.AddScoped<IdentitySessionService>();
         services.AddSingleton<EndedIdentitySessions>();
         services.AddScoped<MatMail.Platform.MailIdentityUsers>();   // also IMatIdentityUsers (AddMatIdentitySignIn); the pages link a pending account with it

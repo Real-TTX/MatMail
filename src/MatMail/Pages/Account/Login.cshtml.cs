@@ -11,7 +11,8 @@ namespace MatMail.Pages.Account;
 /// <summary>
 /// The web sign-in: login name or address and password (then the code, when two-factor authentication is on). With MatIdentity configured
 /// (<c>MATIDENTITY_AUTHORITY</c>) a visit goes straight on to MatIdentity; the local form stays reachable with <c>?local=1</c> (the way in for an
-/// administrator when MatIdentity is down), <c>?signedOut=1</c> (back from the sign-out there) and <c>?ssoError=1</c> (it failed) do not go on.
+/// administrator when MatIdentity is down), <c>?signedOut=1</c> (back from the sign-out there), <c>?ssoError=1</c> (it failed) and <c>?refused=</c>
+/// (the person did not come in, see <see cref="ExternalRefusal"/>) do not go on.
 /// <c>?link=1</c>: a person of MatIdentity has the address of an account here (<see cref="MatIdentityPendingLink"/>); the sign-in of exactly that
 /// account (with its code, when it has a second factor) links it, another account links nothing, "Cancel" forgets the link.
 /// </summary>
@@ -48,7 +49,7 @@ public class LoginModel(
     /// <summary><c>?local=1</c>: the local form, also when MatIdentity is configured.</summary>
     public bool Local { get; private set; }
 
-    /// <summary><c>?ssoError=1</c>: the sign-in at MatIdentity failed, or MatIdentity cannot be reached.</summary>
+    /// <summary><c>?ssoError=1</c> or <c>?refused=…</c>: the sign-in through MatIdentity did not work, or MatIdentity cannot be reached.</summary>
     public bool SsoError { get; private set; }
 
     /// <summary>A person of MatIdentity waits for an account here to be linked by its own sign-in (null: none, or it expired).</summary>
@@ -88,7 +89,10 @@ public class LoginModel(
         {
             try
             {
-                await HttpContext.ChallengeAsync(MatIdentitySignIn.Scheme, new AuthenticationProperties { RedirectUri = SafeReturnUrl() });
+                // The company of this page goes along: the session starts there.
+                var properties = new AuthenticationProperties { RedirectUri = SafeReturnUrl() };
+                properties.Items[MailIdentityUsers.CompanyItem] = TenantName;
+                await HttpContext.ChallengeAsync(MatIdentitySignIn.Scheme, properties);
                 return new EmptyResult();
             }
             catch (InvalidOperationException ex)
@@ -124,17 +128,19 @@ public class LoginModel(
             return Page();
         }
 
+        // The company of this page, else the one whose mailbox address was typed. Whoever does not belong there starts at home.
+        long? companyId = (await branding.FindBySlugAsync(TenantName, HttpContext.RequestAborted))?.TenantId ?? result.CompanyId;
         if (result.SecondFactorPending)
         {
             // The password is right. The session only comes into being after the code: until then a ticket (five minutes, readable
             // by the server only) is all the browser holds.
-            ticket.Issue(HttpContext, new PendingSignIn(result.User!.Id, Input.Remember, SafeReturnUrl(), TenantName));
+            ticket.Issue(HttpContext, new PendingSignIn(result.User!.Id, Input.Remember, SafeReturnUrl(), TenantName, CompanyId: companyId));
             return RedirectToPage("/Account/TwoFactor");
         }
 
         // A pending link of MatIdentity counts for exactly the account that matched; it is gone either way.
         MatIdentityPendingLink? link = await identityUsers.LinkPendingAsync(HttpContext, result.User!, HttpContext.RequestAborted);
-        await signIn.SignInAsync(result.User!, Input.Remember, link?.IdToken, link?.SessionId);
+        await signIn.SignInAsync(result.User!, Input.Remember, link?.IdToken, link?.SessionId, companyId);
 
         // Bound to two-factor authentication without having set it up: straight to the set-up (the rest of the site is closed to them anyway).
         return result.TwoFactor is { SetupRequired: true } ? Redirect(TwoFactorSetupMiddleware.SecurityPath) : LocalRedirect(SafeReturnUrl());
@@ -150,8 +156,8 @@ public class LoginModel(
     private void ReadFlags()
     {
         Local = QueryFlag("local");
-        SsoError = QueryFlag("ssoError");
-        PendingLink = MatIdentityPendingLink.Peek(HttpContext);
+        SsoError = QueryFlag("ssoError") || MailIdentityUsers.RefusalOf(Request.Query["refused"]) != ExternalRefusal.None;
+        PendingLink = MatIdentityPendingLink.Peek(HttpContext) is { } link && MailIdentityUsers.IsForSignIn(link) ? link : null;
         LinkExpired = PendingLink is null && QueryFlag("link");
     }
 

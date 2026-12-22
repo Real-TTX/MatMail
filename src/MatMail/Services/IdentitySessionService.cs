@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using MatMail.Data;
+using MatPlatform;
 using Microsoft.EntityFrameworkCore;
 
 namespace MatMail.Services;
@@ -18,7 +19,8 @@ public sealed class IdentitySessionService(MatMailDbContext db, SessionCache cac
     /// <summary>
     /// <paramref name="sessionId"/> set: the sessions that started with that session of MatIdentity (and, when <paramref name="subject"/> is set too,
     /// belong to the user linked to it). Only <paramref name="subject"/>: every session of the user linked to it, whatever way it was signed in.
-    /// A subject or session that MatMail does not know ends nothing and is no error. Returns how many sessions ended.
+    /// It is remembered first and looked up then: also for somebody nobody here knows yet, who may be choosing an invitation at this moment. Then the
+    /// session alone decides: it may have been left open when the account was disconnected. Returns how many sessions ended.
     /// </summary>
     public async Task<int> EndSessionsAsync(string? subject, string? sessionId, CancellationToken cancel = default)
     {
@@ -29,32 +31,29 @@ public sealed class IdentitySessionService(MatMailDbContext db, SessionCache cac
             return 0;
         }
 
-        long? userId = null;
-        if (subject is not null)
-        {
-            userId = await db.Users.IgnoreQueryFilters().Where(u => u.ExternalSubject == subject).Select(u => (long?)u.Id).FirstOrDefaultAsync(cancel);
-            if (userId is null)
-            {
-                return 0;   // nobody here is linked to this person
-            }
-        }
-
-        IQueryable<UserSession> sessions = db.UserSessions;
         if (sessionId is not null)
         {
             ended.EndSession(sessionId);
-            sessions = sessions.Where(s => s.IdentitySessionId == sessionId);
-            if (userId is long owner)
-            {
-                sessions = sessions.Where(s => s.UserId == owner);
-            }
         }
         else
         {
-            ended.EndUser(userId!.Value);
-            sessions = sessions.Where(s => s.UserId == userId);
+            ended.EndSubject(subject!);
         }
 
+        long? userId = subject is null ? null
+            : await db.Users.IgnoreQueryFilters().Where(u => u.ExternalSubject == subject).Select(u => (long?)u.Id).FirstOrDefaultAsync(cancel);
+        if (sessionId is null && userId is null)
+        {
+            return 0;   // nobody here is linked to this person, and nothing says which sessions were theirs
+        }
+
+        if (sessionId is null)
+        {
+            ended.EndUser(userId!.Value);
+        }
+
+        IQueryable<UserSession> sessions = db.UserSessions
+            .Where(s => (sessionId == null || s.IdentitySessionId == sessionId) && (userId == null || s.UserId == userId));
         var gone = await sessions.Select(s => new { s.Token, s.UserId }).ToListAsync(cancel);
         if (gone.Count > 0)
         {
@@ -82,6 +81,9 @@ public sealed class IdentitySessionService(MatMailDbContext db, SessionCache cac
     /// since: its <paramref name="sessionId"/> was ended, or every session of <paramref name="userId"/> was ended after <paramref name="sinceUtc"/>.
     /// </summary>
     public bool HasEnded(string? sessionId, long userId, DateTime? sinceUtc) => ended.HasEnded(sessionId, userId, sinceUtc);
+
+    /// <summary>The same for a person who is nobody here yet: <paramref name="sessionId"/> was ended, or everything of <paramref name="subject"/> while a pending link lives.</summary>
+    public bool HasEnded(string? sessionId, string subject) => ended.HasEnded(sessionId, subject);
 }
 
 /// <summary>
@@ -95,6 +97,7 @@ public sealed class EndedIdentitySessions(TimeProvider time)
 
     private readonly ConcurrentDictionary<string, DateTime> _sessions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<long, DateTime> _users = new();
+    private readonly ConcurrentDictionary<string, DateTime> _subjects = new(StringComparer.Ordinal);
 
     public void EndSession(string sessionId)
     {
@@ -108,15 +111,21 @@ public sealed class EndedIdentitySessions(TimeProvider time)
         _users[userId] = Now;
     }
 
-    public bool HasEnded(string? sessionId, long userId, DateTime? sinceUtc)
+    /// <summary>Everything of a person of MatIdentity, whether they are somebody here or not.</summary>
+    public void EndSubject(string subject)
     {
-        if (sessionId is not null && _sessions.TryGetValue(sessionId, out DateTime at) && Now - at < Remembered)
-        {
-            return true;
-        }
-
-        return _users.TryGetValue(userId, out DateTime all) && Now - all < Remembered && (sinceUtc is null || all >= sinceUtc);
+        Prune();
+        _subjects[subject] = Now;
     }
+
+    public bool HasEnded(string? sessionId, long userId, DateTime? sinceUtc)
+        => HasSessionEnded(sessionId) || (_users.TryGetValue(userId, out DateTime all) && Now - all < Remembered && (sinceUtc is null || all >= sinceUtc));
+
+    /// <summary>For a pending link, which does not say when it was made: within its life the end of everything counts, also when the link is newer.</summary>
+    public bool HasEnded(string? sessionId, string subject)
+        => HasSessionEnded(sessionId) || (_subjects.TryGetValue(subject, out DateTime all) && Now - all < MatIdentityPendingLink.Lifetime);
+
+    private bool HasSessionEnded(string? sessionId) => sessionId is not null && _sessions.TryGetValue(sessionId, out DateTime at) && Now - at < Remembered;
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
@@ -131,6 +140,11 @@ public sealed class EndedIdentitySessions(TimeProvider time)
         foreach (var entry in _users.Where(e => e.Value < limit))
         {
             _users.TryRemove(entry.Key, out _);
+        }
+
+        foreach (var entry in _subjects.Where(e => e.Value < limit))
+        {
+            _subjects.TryRemove(entry.Key, out _);
         }
     }
 }

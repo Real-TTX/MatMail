@@ -49,10 +49,13 @@ public sealed class MailPlatform(
             "/icons/logo.svg",
             Accent);
 
+        // Mattiverse connects MatIdentity by itself when it knows that the app can use it; without it everything works with passwords.
+        o.Consumes(MatCapabilities.IdentityOidc, optional: true);
+
         o.Page("overview", T("Übersicht", "Overview"), "dashboard",
             MatSection.Tiles("tenants", "users", "mailboxes", "domains", "messages", "storage", "queue", "queueFailed", "unassigned", "accounts",
                 "accountErrors", "lastReceived", "lastSent", "lastBackup"),
-            MatSection.Actions("openAdmin", "openSettings", "openQueue", "fetchMail", "retryQueue"));
+            MatSection.Actions("openAdmin", "openSettings", "openConnections", "openQueue", "fetchMail", "retryQueue"));
         o.Page("settings", T("Einstellungen", "Settings"), "settings",
             MatSection.Form(T("Server", "Server"), "hostname", "culture", "timeZone"),
             MatSection.Form(T("Nachrichten", "Messages"), "maxMessageSizeMb", "maxUploadMb", "allowDirectDelivery"),
@@ -142,6 +145,7 @@ public sealed class MailPlatform(
 
         o.LinkAction("openAdmin", T("Plattform öffnen", "Open the platform"), "external", "/Platform");
         o.LinkAction("openSettings", T("Alle Servereinstellungen", "All server settings"), "settings", "/Platform/Settings");
+        o.LinkAction("openConnections", T("Verbindungen", "Connections"), "plug", "/Platform/Connections");
         o.LinkAction("openQueue", T("Ausgang aller Mandanten öffnen", "Open the queue of all tenants"), "list", "/Platform/Queue");
         o.PostAction("fetchMail", T("Jetzt abrufen", "Fetch mail now"), "refresh");
         o.PostAction("retryQueue", T("Ausgang jetzt senden", "Send the queue now"), "upload",

@@ -520,6 +520,7 @@ public class AccountNamesTests : IAsyncLifetime
             Path.Combine("Data", "Entities", "Identity.cs"),
             Path.Combine("Directories", "DirectoryProvisioner.cs"),
             Path.Combine("Services", "AccountService.cs"),
+            Path.Combine("Services", "ExternalSignInService.cs"),
             Path.Combine("Services", "UserService.cs"),
         ];
 

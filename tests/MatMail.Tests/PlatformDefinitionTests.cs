@@ -59,7 +59,16 @@ public sealed class PlatformDefinitionTests
 
         Assert.Equal(["fetchMail", "retryQueue"], definition.Actions.Where(a => a.Kind == "post").Select(a => a.Id));
         Assert.All(definition.Actions.Where(a => a.Kind == "link"), a => Assert.StartsWith("/Platform", a.Url));   // the contract looks at the installation, not at one tenant
+        Assert.Equal("/Platform/Connections", definition.Actions.Single(a => a.Id == "openConnections").Url);
         Assert.False(string.IsNullOrEmpty(definition.Actions.Single(a => a.Id == "retryQueue").Confirm));
+    }
+
+    [Fact]
+    public void It_can_use_MatIdentity_and_works_without_it()
+    {
+        MatApiDefinition definition = MatPlatformBuilder.Build(MailPlatform.Describe, "en");
+
+        Assert.True(definition.Consumes!.Single(c => c.Capability == MatCapabilities.IdentityOidc).Optional);
     }
 
     [Fact]

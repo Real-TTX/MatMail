@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Security.Claims;
 using MatMail.Data;
 using MatMail.Services;
 using MatPlatform;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 
 namespace MatMail.Platform;
@@ -9,28 +11,44 @@ namespace MatMail.Platform;
 /// <summary>
 /// MatMail's side of the sign-in through MatIdentity (MatPlatform <see cref="IMatIdentityUsers"/>): the person becomes a local user in
 /// <see cref="ExternalSignInService"/> (by <c>sub</c>, else a new one; the claim <c>role</c> when it is there) and gets MatMail's own session, with
-/// the ID token kept for the sign-out. When an account here has the person's address it is not entered: MatPlatform keeps a pending link and
-/// sends the browser to the local form (<c>?local=1&amp;link=1</c>); the account is linked after its own sign-in (<see cref="LinkPendingAsync"/>). A user with two-factor authentication still enters the code:
-/// MatMail's rule is that no session comes into being without it, so a ticket is issued and the browser goes to /Account/TwoFactor
-/// (<see cref="SendToSecondStep"/>). Mail programs are not affected: IMAP and SMTP keep using the user's password or app passwords.
+/// the ID token kept for the sign-out. When an account here has proven the person's address it is not entered: MatPlatform keeps a pending link and
+/// sends the browser to the local form (<c>?local=1&amp;link=1</c>); the account is linked after its own sign-in (<see cref="LinkPendingAsync"/>).
+/// <para>
+/// MatPlatform knows three ends of a sign-in, MatMail has more (<see cref="TargetOf"/>, <see cref="Wrap"/>): the code of the second factor – no session
+/// comes into being without it –, the choice between invitations, and a refusal that says why. The key of a pending link says what it is for: the
+/// id of a user, <see cref="JoinKey"/>, or <see cref="ConnectKey"/>.
+/// </para>
+/// Mail programs are not affected: IMAP and SMTP keep using the user's password or app passwords.
 /// </summary>
 public sealed class MailIdentityUsers(
     ExternalSignInService external,
     SignInService signIn,
     TwoFactorPolicy twoFactor,
     TwoFactorTicket ticket,
+    BrandingService branding,
     IdentitySessionService identitySessions) : IMatIdentityUsers, IMatIdentitySessions
 {
-    /// <summary>Set in <see cref="HttpContext.Items"/> when the code is still to come.</summary>
-    public const string SecondStepItem = "matmail:matidentity-second-step";
+    /// <summary>The key of a pending link of somebody new who has invitations to choose from (/Account/Join).</summary>
+    public const string JoinKey = "join";
+
+    public const string JoinPath = "/Account/Join";
+    public const string ConnectPath = "/Account/Connect";
+
+    /// <summary>In the properties of a challenge: the id of the signed-in user who connects their account. Nobody is signed in then.</summary>
+    public const string ConnectItem = "matmail:connect";
+
+    /// <summary>In the properties of a challenge and in <see cref="HttpContext.Items"/>: the short name of the tenant whose sign-in page it was.</summary>
+    public const string CompanyItem = "matmail:company";
 
     /// <summary>The return address of the sign-in at MatIdentity (MatPlatform does not hand it to <see cref="IMatIdentityUsers"/>).</summary>
     public const string ReturnUrlItem = "matmail:matidentity-return-url";
 
+    private const string TargetItem = "matmail:matidentity-target";
+
     public async Task<MatIdentitySignInResult> SignInAsync(MatIdentityPerson person, HttpContext http, CancellationToken ct)
     {
         ExternalSignInResult result = await external.SignInAsync(
-            new ExternalPerson(person.Subject, person.Email, person.Name, person.PreferredUserName, person.Role),
+            new ExternalPerson(person.Subject, person.Email, person.Name, person.PreferredUserName, person.Role, person.EmailVerified) { SessionId = person.SessionId },
             http.ClientAddress(),
             ct);
         if (result.LinkTo is { } match)
@@ -39,22 +57,32 @@ public sealed class MailIdentityUsers(
             return MatIdentitySignInResult.LinkRequired(AccountKey(match.Id));
         }
 
+        if (result.Join)
+        {
+            // MatPlatform keeps the person for the page as it does for a link; nobody is made before they have chosen.
+            http.Items[TargetItem] = JoinPath;
+            return MatIdentitySignInResult.LinkRequired(JoinKey);
+        }
+
         if (!result.Succeeded)
         {
+            http.Items[TargetItem] = "/Account/Login?refused=" + CodeOf(result.Refusal);
             return MatIdentitySignInResult.Refused(result.Error ?? "refused");
         }
 
-        var user = result.User!;
+        User user = result.User!;
+        var slug = http.Items[CompanyItem] as string;
+        long? companyId = (await branding.FindBySlugAsync(slug, ct))?.TenantId;
         if ((await twoFactor.GetStatusAsync(user, ct)).Enabled)
         {
             // An empty token still marks the ticket as one that comes from MatIdentity (it has to be Lax to survive the redirect chain).
             string? returnUrl = http.Items[ReturnUrlItem] as string;
-            ticket.Issue(http, new PendingSignIn(user.Id, true, returnUrl, null, person.IdToken ?? string.Empty, person.SessionId, DateTime.UtcNow));
-            http.Items[SecondStepItem] = true;
+            ticket.Issue(http, new PendingSignIn(user.Id, true, returnUrl, slug, person.IdToken ?? string.Empty, person.SessionId, DateTime.UtcNow, companyId));
+            http.Items[TargetItem] = "/Account/TwoFactor";
             return MatIdentitySignInResult.Success();
         }
 
-        await signIn.SignInAsync(user, true, person.IdToken, person.SessionId);
+        await signIn.SignInAsync(user, true, person.IdToken, person.SessionId, companyId);
         await signIn.CompleteSignInAsync(user.Id, DateTime.UtcNow);
         return MatIdentitySignInResult.Success();
     }
@@ -74,12 +102,10 @@ public sealed class MailIdentityUsers(
             return null;
         }
 
-        ExternalSignInResult linked = await external.LinkAsync(
-            user.Id,
-            new ExternalPerson(link.Subject, link.Email, link.Name, link.PreferredUserName, link.Role),
-            http.ClientAddress(),
-            ct);
-        return linked.Succeeded && !identitySessions.HasEnded(link.SessionId, user.Id, null) ? link : null;
+        // Before the link: from then on the subject is somebody here, and a logout is counted for the user.
+        bool ended = identitySessions.HasEnded(link.SessionId, link.Subject);
+        ExternalSignInResult linked = await external.LinkAsync(user.Id, PersonOf(link), http.ClientAddress(), ct);
+        return linked.Succeeded && !ended && !identitySessions.HasEnded(link.SessionId, user.Id, null) ? link : null;
     }
 
     /// <summary>
@@ -88,25 +114,73 @@ public sealed class MailIdentityUsers(
     /// </summary>
     public Task EndSessionsAsync(string? subject, string? sessionId, CancellationToken ct) => identitySessions.EndSessionsAsync(subject, sessionId, ct);
 
-    /// <summary>The key of a user in a <see cref="MatIdentityPendingLink"/>.</summary>
+    /// <summary>The person a pending link stands for. MatPlatform keeps only people with a confirmed address, and so does <see cref="Wrap"/>.</summary>
+    public static ExternalPerson PersonOf(MatIdentityPendingLink link)
+        => new(link.Subject, link.Email, link.Name, link.PreferredUserName, link.Role, EmailVerified: true) { SessionId = link.SessionId };
+
+    /// <summary>The key of a user in a <see cref="MatIdentityPendingLink"/>: their account waits for its own sign-in.</summary>
     public static string AccountKey(long userId) => userId.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>The key of a pending link that a signed-in user has started on their own page.</summary>
+    public static string ConnectKey(long userId) => "connect:" + AccountKey(userId);
+
+    /// <summary>Whether a pending link is about an account that waits for its own sign-in, the only kind the sign-in page has to do with.</summary>
+    public static bool IsForSignIn(MatIdentityPendingLink? link) => long.TryParse(link?.Account, NumberStyles.None, CultureInfo.InvariantCulture, out _);
+
+    /// <summary>A refusal as it stands in an address.</summary>
+    public static string CodeOf(ExternalRefusal refusal) => refusal.ToString().ToLowerInvariant();
+
+    /// <summary>The refusal a code in an address means; anything that is no code: none.</summary>
+    public static ExternalRefusal RefusalOf(string? code)
+        => Enum.GetValues<ExternalRefusal>().FirstOrDefault(r => r != ExternalRefusal.None && string.Equals(CodeOf(r), code, StringComparison.Ordinal));
+
+    // ---- where the browser goes ------------------------------------------------------------------------------------------------------------
+
+    /// <summary>Where the browser goes after the sign-in at MatIdentity when MatPlatform has no word for it; null: where MatPlatform says.</summary>
+    public static string? TargetOf(HttpContext http) => http.Items[TargetItem] as string;
+
     /// <summary>
-    /// Wraps MatPlatform's handling of the answer of MatIdentity: hands the return address over to <see cref="SignInAsync"/> and, when the code is
-    /// still to come, sends the browser to /Account/TwoFactor instead of the return address (a user bound to set it up is held on
-    /// /Account/Security by <see cref="TwoFactorSetupMiddleware"/> anyway).
+    /// Wraps MatPlatform's handling of the answer of MatIdentity: hands over what the challenge carried (return address, tenant), changes where the
+    /// browser goes, and keeps a signed-in user who connects their account from being signed in as somebody else.
     /// </summary>
-    public static void SendToSecondStep(OpenIdConnectOptions options)
+    public static void Wrap(OpenIdConnectOptions options)
     {
-        Func<Microsoft.AspNetCore.Authentication.TicketReceivedContext, Task> signInLocally = options.Events.OnTicketReceived;
+        Func<TicketReceivedContext, Task> signInLocally = options.Events.OnTicketReceived;
         options.Events.OnTicketReceived = async context =>
         {
-            context.HttpContext.Items[ReturnUrlItem] = context.ReturnUri;
-            await signInLocally(context);
-            if (context.HttpContext.Items.ContainsKey(SecondStepItem))
+            HttpContext http = context.HttpContext;
+            IDictionary<string, string?>? carried = context.Properties?.Items;
+            if (carried?.TryGetValue(ConnectItem, out string? connecting) == true && long.TryParse(connecting, NumberStyles.None, CultureInfo.InvariantCulture, out long userId))
             {
-                context.Response.Redirect("/Account/TwoFactor");
+                context.HandleResponse();
+                context.Response.Redirect(KeepForConnecting(http, context.Principal ?? new ClaimsPrincipal(), userId));
+                return;
+            }
+
+            http.Items[ReturnUrlItem] = context.ReturnUri;
+            http.Items[CompanyItem] = carried?.TryGetValue(CompanyItem, out string? slug) == true ? slug : null;
+            await signInLocally(context);
+            if (TargetOf(http) is { } target)
+            {
+                context.Response.Redirect(target);
             }
         };
+    }
+
+    /// <summary>
+    /// The person comes from their own page and has just shown who they are at MatIdentity: kept for that page, where the user decides. Without the ID
+    /// token, which MatPlatform has not handed over: the session that is running goes on and never came from there.
+    /// </summary>
+    internal static string KeepForConnecting(HttpContext http, ClaimsPrincipal principal, long userId)
+    {
+        MatIdentityPerson person = MatIdentitySignIn.PersonFrom(principal, null);
+        if (!person.EmailVerified || person.Subject.Length == 0)
+        {
+            MatIdentityPendingLink.Clear(http);
+            return ConnectPath + "?refused=" + CodeOf(person.EmailVerified ? ExternalRefusal.NotUsable : ExternalRefusal.Unconfirmed);
+        }
+
+        MatIdentityPendingLink.Store(http, person, ConnectKey(userId));
+        return ConnectPath;
     }
 }

@@ -3,12 +3,17 @@ using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
 using MatMail.Data;
+using MatMail.Platform;
 using MatMail.Services;
 using MatMail.Tests.Support;
 using MatPlatform;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace MatMail.Tests;
 
@@ -16,13 +21,37 @@ namespace MatMail.Tests;
 /// The account-linking proof rule of MatPlatform 1.1.0 (<see cref="MatIdentityPendingLink"/>). The attack it guards against: somebody puts the
 /// address of another person into their own MatMail account (contact address, login name or a mailbox address); at that person's first sign-in
 /// through MatIdentity they would land in the account of the one who typed it. So an account that matches by its address is linked only after
-/// its own sign-in here – password, and the code when it has a second factor –; another account signing in links nothing.
+/// its own sign-in here – password, and the code when it has a second factor –; another account signing in links nothing. An address nobody has
+/// confirmed does not even get that far.
 /// </summary>
 [Collection(PlatformWebCollection.Name)]
 public sealed class PendingLinkTests(IdentityPlatformFactory site) : IClassFixture<IdentityPlatformFactory>
 {
     private const string LinkTarget = "/Account/Login?local=1&link=1";
     private const string Password = "Pending-Passw0rd!";
+
+    [DbFact]
+    public async Task A_pre_claimed_address_that_nobody_confirmed_is_offered_to_nobody()
+    {
+        User mallory = await AddUserAsync("mallory-unconfirmed", "wanted@pending.example", confirmed: false);
+        int count = await CountUsersAsync();
+        var browser = new IdentityBrowser(site);
+
+        string target = await browser.SignInThroughIdentityAsync(Person("sub-wanted", "wanted@pending.example", "admin"));
+
+        Assert.Equal("/Account/Login?refused=exists", target);
+        Assert.False(browser.HasPendingLink);
+        Assert.Null((await FindAsync(mallory.Id)).ExternalSubject);
+        Assert.False((await FindAsync(mallory.Id)).IsSystemAdmin);
+        Assert.Equal(count, await CountUsersAsync());
+
+        // The page says that it did not work instead of going round in circles, and Mallory's own sign-in in that browser links nothing.
+        string page = await browser.Client.GetStringAsync(target);
+        Assert.Contains("id=\"login-sso-error\"", page);
+        Assert.DoesNotContain("id=\"login-link\"", page);
+        await browser.SignInLocallyAsync("mallory-unconfirmed", Password);
+        Assert.Null((await FindAsync(mallory.Id)).ExternalSubject);
+    }
 
     [DbFact]
     public async Task A_pre_claimed_address_does_not_let_the_person_into_that_account()
@@ -182,19 +211,103 @@ public sealed class PendingLinkTests(IdentityPlatformFactory site) : IClassFixtu
         Assert.True((await FindAsync(erik.Id)).IsSystemAdmin);
     }
 
+    // ---- what the answer of MatIdentity carries back (Program: MailIdentityUsers.Wrap) -----------------------------------------------------
+
+    [DbFact]
+    public async Task Connecting_from_the_own_page_signs_nobody_in_and_keeps_the_person_for_that_page()
+    {
+        User nele = await AddUserAsync("nele", "nele@pending.example");
+        var carried = new Dictionary<string, string?> { [MailIdentityUsers.ConnectItem] = nele.Id.ToString(CultureInfo.InvariantCulture) };
+        int sessions = await QueryAsync(db => db.UserSessions.CountAsync());
+
+        // Another address than the one here: whose it is, the person has just shown at MatIdentity.
+        HttpContext http = await AnswerAsync(Principal("sub-nele", "nele@private.example", confirmed: true), carried);
+        Assert.Equal(MailIdentityUsers.ConnectPath, http.Response.Headers.Location);
+        var browser = new IdentityBrowser(site);
+        browser.TakeCookies(http);
+        Assert.True(browser.HasPendingLink);
+
+        // It is for that page only: the sign-in page does not mention it, and signing in links nothing.
+        Assert.DoesNotContain("id=\"login-link\"", await browser.Client.GetStringAsync(LinkTarget));
+        await browser.SignInLocallyAsync("nele", Password);
+        Assert.Null((await FindAsync(nele.Id)).ExternalSubject);
+        Assert.Equal(sessions + 1, await QueryAsync(db => db.UserSessions.CountAsync()));   // the one with the password
+
+        // An address that is not confirmed there is not kept.
+        http = await AnswerAsync(Principal("sub-nele", "nele@private.example", confirmed: false), carried);
+        Assert.Equal("/Account/Connect?refused=unconfirmed", http.Response.Headers.Location);
+        Assert.DoesNotContain(http.Response.Headers.SetCookie, c => c!.StartsWith(MatIdentityPendingLink.CookieName + "=CfDJ8", StringComparison.Ordinal));
+    }
+
+    [DbFact]
+    public async Task The_page_of_a_company_starts_the_session_there_only_for_those_who_belong_to_it()
+    {
+        Tenant other = await QueryAsync(async db =>
+        {
+            var tenant = new Tenant { Name = "Other", Slug = "other", IsActive = true };
+            db.Tenants.Add(tenant);
+            await db.SaveChangesAsync();
+            return tenant;
+        });
+        User guest = await AddUserAsync("guest", "guest@pending.example"), stranger = await AddUserAsync("stranger", "stranger@pending.example");
+        await QueryAsync(async db =>
+        {
+            db.TenantMemberships.Add(new TenantMembership { TenantId = other.Id, UserId = guest.Id });
+            (await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == guest.Id)).ExternalSubject = "sub-guest";
+            (await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == stranger.Id)).ExternalSubject = "sub-stranger";
+            return await db.SaveChangesAsync();
+        });
+
+        var carried = new Dictionary<string, string?> { [MailIdentityUsers.CompanyItem] = "other" };
+        Assert.Equal("/Mail", (await AnswerAsync(Principal("sub-guest", "guest@pending.example", confirmed: true), carried)).Response.Headers.Location);
+        Assert.Equal("/Mail", (await AnswerAsync(Principal("sub-stranger", "stranger@pending.example", confirmed: true), carried)).Response.Headers.Location);
+
+        Assert.Equal(other.Id, await TenantOfSessionAsync(guest.Id));
+        Assert.Equal(stranger.TenantId, await TenantOfSessionAsync(stranger.Id));
+    }
+
+    /// <summary>The answer of MatIdentity as the handler of <c>/signin-oidc</c> has read it, given to what Program has set up for it.</summary>
+    private async Task<HttpContext> AnswerAsync(ClaimsPrincipal principal, Dictionary<string, string?> carried)
+    {
+        using IServiceScope scope = site.Services.CreateScope();
+        var http = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        http.Request.Scheme = "http";
+        http.Request.Host = new HostString("localhost");
+        scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = http;
+        OpenIdConnectOptions options = site.Services.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(MatIdentitySignIn.Scheme);
+        var ticket = new AuthenticationTicket(principal, new AuthenticationProperties(carried), MatIdentitySignIn.Scheme);
+        var context = new TicketReceivedContext(http, new AuthenticationScheme(MatIdentitySignIn.Scheme, null, typeof(OpenIdConnectHandler)), options, ticket) { ReturnUri = "/Mail" };
+        await options.Events.TicketReceived(context);
+        Assert.True(context.Result?.Handled);   // else the handler would sign in to its own cookie
+        return http;
+    }
+
+    private static ClaimsPrincipal Principal(string subject, string email, bool confirmed)
+        => new(new ClaimsIdentity([new("sub", subject), new("email", email), new("email_verified", confirmed ? "true" : "false"), new("name", subject)], "test"));
+
+    private Task<long> TenantOfSessionAsync(long userId)
+        => QueryAsync(db => db.UserSessions.Where(s => s.UserId == userId).OrderByDescending(s => s.Id).Select(s => s.TenantId).FirstAsync());
+
     private static MatIdentityPerson Person(string subject, string email, string? role)
         => new(subject, email, subject, null, role, subject + ".id.token", new ClaimsPrincipal()) { SessionId = subject + ".sid", EmailVerified = true };
 
-    private async Task<User> AddUserAsync(string login, string email)
+    /// <param name="confirmed">The person has shown that the address is theirs; else an administrator has typed it.</param>
+    private async Task<User> AddUserAsync(string login, string email, bool confirmed = true)
     {
         using IServiceScope scope = site.Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAsSystem();
         var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
         long tenantId = await db.Tenants.IgnoreQueryFilters().OrderBy(t => t.Id).Select(t => t.Id).FirstAsync();
         (User? user, string? error) = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(
-            new UserInput { Username = login, DisplayName = login, ContactEmail = email, Password = Password, CreateMailbox = false },
+            new UserInput { Username = login, DisplayName = login, Email = email, Password = Password, CreateMailbox = false },
             tenantId);
         Assert.Null(error);
+        if (confirmed)
+        {
+            user!.SetEmail(email, DateTime.UtcNow);
+            await db.SaveChangesAsync();
+        }
+
         return user!;
     }
 

@@ -123,6 +123,22 @@ public sealed class DomainService(MatMailDbContext db, AccountNames names, Curre
         return null;
     }
 
+    /// <summary>
+    /// These domains, of any tenant, take in new people of MatIdentity by themselves, and no others. That confirms them too. The caller
+    /// (<see cref="NewPeopleService.SaveAsync"/>) has checked who asks and holds the lock and the transaction.
+    /// </summary>
+    internal async Task ReleaseAsync(IReadOnlyCollection<long> ids, CancellationToken cancel = default)
+    {
+        // In SQL, as below: they are domains of other tenants. A domain that is switched off, or whose tenant is, is not on the page and stays as it is.
+        DateTime now = DateTime.UtcNow;
+        IQueryable<Domain> shown = db.Domains.IgnoreQueryFilters().Where(d => d.IsActive && db.Tenants.Any(t => t.Id == d.TenantId && t.IsActive));
+        await shown.Where(d => d.TakesNewPeople && !ids.Contains(d.Id)).ExecuteUpdateAsync(
+            s => s.SetProperty(d => d.TakesNewPeople, false).SetProperty(d => d.UpdateDate, now).SetProperty(d => d.UpdateUserId, current.UserId), cancel);
+        await shown.Where(d => !d.TakesNewPeople && ids.Contains(d.Id)).ExecuteUpdateAsync(
+            s => s.SetProperty(d => d.TakesNewPeople, true).SetProperty(d => d.VerifiedDate, d => d.VerifiedDate ?? now).SetProperty(d => d.UpdateDate, now)
+                .SetProperty(d => d.UpdateUserId, current.UserId), cancel);
+    }
+
     /// <summary>A platform administrator says that a domain (of any tenant) belongs to its tenant: from now on its addresses prove who somebody is.</summary>
     public async Task<string?> ConfirmAsync(long id, CancellationToken cancel = default)
     {

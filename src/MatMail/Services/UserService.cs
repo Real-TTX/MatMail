@@ -1,4 +1,5 @@
 using MatMail.Data;
+using MatPlatform;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -76,9 +77,11 @@ public sealed class UserService
     private readonly MailboxService _mailboxes;
     private readonly SessionCache _cache;
     private readonly ActivityLogger _log;
+    private readonly MatAccess? _access;
 
+    /// <param name="access">What MatPlatform remembers of people of MatIdentity; not there outside the web application.</param>
     public UserService(
-        MatMailDbContext db, CurrentUser current, AccountNames names, SignInService signIn, MailboxService mailboxes, SessionCache cache, ActivityLogger log)
+        MatMailDbContext db, CurrentUser current, AccountNames names, SignInService signIn, MailboxService mailboxes, SessionCache cache, ActivityLogger log, MatAccess? access = null)
     {
         _db = db;
         _current = current;
@@ -87,6 +90,7 @@ public sealed class UserService
         _mailboxes = mailboxes;
         _cache = cache;
         _log = log;
+        _access = access;
     }
 
     /// <summary>The property of <see cref="UserInput"/> an error belongs to, so that a page can show it at its field; null: none of them.</summary>
@@ -447,6 +451,11 @@ public sealed class UserService
         }
 
         _cache.InvalidateUser(id);
+        if (_access is not null && user.ExternalSubject is { } subject)
+        {
+            await _access.ForgetAsync(subject);
+        }
+
         await LogAsync(deleteMailbox ? $"The person '{user.DisplayName}' was deleted with the personal mailbox." : $"The person '{user.DisplayName}' was deleted.", user.TenantId);
         foreach (StoppedForwarding forwarding in stopped)
         {

@@ -40,8 +40,8 @@ public sealed class MembershipService(
     /// <summary>The tenant is not there, is switched off, or the person has no business in it: one sentence for all of it.</summary>
     public const string CannotBeOpened = "This company cannot be opened.";
 
-    private const string NotAllowed = "You are not allowed to do this.";
-    private const string NoSuchInvitation = "The invitation does not exist or is no longer valid.";
+    internal const string NotAllowed = "You are not allowed to do this.";
+    internal const string NoSuchInvitation = "The invitation does not exist or is no longer valid.";
     private const string AlreadyHere = "You already belong to this company.";
     private const string TooManyAtOnce = "You have sent a lot of invitations just now. Try again in a while.";
 

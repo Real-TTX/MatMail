@@ -88,7 +88,14 @@ builder.Services.AddHostedService<DirectorySyncService>();
 // Without MATIDENTITY_AUTHORITY nothing about the sign-in changes.
 MatPlatformSettings platform = builder.AddMatPlatform<MailPlatform>(
     MailPlatform.Describe,
-    options => options.DefaultLanguage = config.Display.Culture.StartsWith("de", StringComparison.OrdinalIgnoreCase) ? "de" : "en");
+    options =>
+    {
+        options.DefaultLanguage = config.Display.Culture.StartsWith("de", StringComparison.OrdinalIgnoreCase) ? "de" : "en";
+
+        // The bindings and what MatIdentity said about people outlive a restart, and whoever runs the platform connects by hand where no Mattiverse does.
+        options.DataDirectory = dataDir;
+        options.ConnectionsAccess = http => Task.FromResult(http.User.HasClaim(AppClaims.SystemAdmin, "1"));
+    });
 
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDir, "keys")))
@@ -123,8 +130,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.AccessDeniedPath = "/Account/AccessDenied";
     });
 
-// A user with two-factor authentication enters the code after MatIdentity too (no session without it).
-builder.Services.PostConfigure<OpenIdConnectOptions>(MatIdentitySignIn.Scheme, MailIdentityUsers.SendToSecondStep);
+// After MatIdentity: the code of the second factor (no session without it), the choice between invitations, or why somebody does not come in.
+builder.Services.PostConfigure<OpenIdConnectOptions>(MatIdentitySignIn.Scheme, MailIdentityUsers.Wrap);
 
 builder.Services.AddAuthorization(options =>
 {
@@ -145,6 +152,7 @@ builder.Services.AddRazorPages(options =>
         options.Conventions.AllowAnonymousToPage("/Error");
         options.Conventions.AllowAnonymousToPage("/Account/Login");
         options.Conventions.AllowAnonymousToPage("/Account/TwoFactor");
+        options.Conventions.AllowAnonymousToPage("/Account/Join");
         options.Conventions.AllowAnonymousToPage("/Account/Logout");
         options.Conventions.AllowAnonymousToPage("/Account/Setup");
         options.Conventions.AllowAnonymousToPage("/Account/AccessDenied");

@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using MatMail.Data;
+using MatMail.Platform;
 using MatMail.Services;
 using MatMail.Tests.Support;
 using MatPlatform;
@@ -16,7 +17,7 @@ namespace MatMail.Tests;
 /// The back-channel logout of MatIdentity (MatPlatform 1.4.0): <c>POST /signout-backchannel</c> with a signed <c>logout+jwt</c> ends MatMail's
 /// sessions of the person (<see cref="IdentitySessionService"/>). A session that started with the <c>sid</c> of the token ends, another one of the
 /// same person stays; a token with only <c>sub</c> ends every session of the linked user; a token with a wrong key is 400 and ends nothing; the
-/// ticket of the code page cannot make a session for a <c>sid</c> that ended.
+/// ticket of the code page cannot make a session for a <c>sid</c> that ended, and somebody new who has not chosen an invitation yet can no longer.
 /// </summary>
 [Collection(PlatformWebCollection.Name)]
 public sealed class BackchannelLogoutTests(IdentityPlatformFactory site) : IClassFixture<IdentityPlatformFactory>
@@ -111,6 +112,86 @@ public sealed class BackchannelLogoutTests(IdentityPlatformFactory site) : IClas
         await AssertSignedOutAsync(browser);
         Assert.DoesNotContain("sid-emil-1", await SessionIdsAsync("sub-emil"));
     }
+
+    [DbTheory]
+    [InlineData("sub-frida", "sub-frida.sid")]   // this session
+    [InlineData("sub-frida-everywhere", null)]   // everything of the person
+    public async Task A_logout_during_a_join_makes_nobody(string subject, string? endedSession)
+    {
+        // Somebody new with an invitation, at a computer more than one person uses: they are to choose, and nobody is made before.
+        string email = subject + "@backchannel.example";
+        long invitationId = await InviteAsync(email);
+        var browser = new IdentityBrowser(site);
+        Assert.Equal("/Account/Join", await browser.SignInThroughIdentityAsync(Person(subject, email, subject + ".sid")));
+        ExternalPerson person = MailIdentityUsers.PersonOf(browser.ReadPendingLink()!);
+        Assert.False(await IsKnownAsync(subject));
+
+        // They sign out at MatIdentity instead. What is left in the browser is worth nothing to the next one who sits down there.
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(Token(subject, endedSession))).StatusCode);
+        ExternalSignInResult late = await JoinAsync(person, invitationId);
+        Assert.False(late.Succeeded);
+        Assert.Equal(ExternalSignInService.TimeIsOver, late.Error);
+        Assert.False(await IsKnownAsync(subject));
+        Assert.True(await QueryAsync(db => db.TenantInvitations.IgnoreQueryFilters().AnyAsync(i => i.Id == invitationId && i.State == InvitationState.Open)));
+
+        // The invitation still counts for somebody who has not signed out.
+        string stays = "stays-" + email;
+        long other = await InviteAsync(stays);
+        var second = new IdentityBrowser(site);
+        Assert.Equal("/Account/Join", await second.SignInThroughIdentityAsync(Person("stays-" + subject, stays, "stays-" + subject + ".sid")));
+        Assert.True((await JoinAsync(MailIdentityUsers.PersonOf(second.ReadPendingLink()!), other)).Succeeded);
+        Assert.True(await IsKnownAsync("stays-" + subject));
+    }
+
+    [DbFact]
+    public async Task A_logout_ends_the_session_that_stayed_open_after_disconnecting()
+    {
+        var here = new IdentityBrowser(site);
+        var elsewhere = new IdentityBrowser(site);
+        await here.SignInThroughIdentityAsync(Person("sub-gustav", "gustav@backchannel.example", "sid-gustav-1"));
+        await elsewhere.SignInThroughIdentityAsync(Person("sub-gustav", "gustav@backchannel.example", "sid-gustav-2"));
+        long gustav = await UserIdAsync("sub-gustav");
+        Guid session = await QueryAsync(db => db.UserSessions.Where(s => s.IdentitySessionId == "sid-gustav-1").Select(s => s.Token).SingleAsync());
+
+        // Only with a password: else the account would be closed for good.
+        Assert.Equal(ExternalSignInService.PasswordFirst, await DisconnectAsync(gustav, session));
+        await QueryAsync(db => db.Users.IgnoreQueryFilters().Where(u => u.Id == gustav).ExecuteUpdateAsync(s => s.SetProperty(u => u.PasswordHash, "a hash")));
+        Assert.Null(await DisconnectAsync(gustav, session));
+
+        // The one they work in goes on, the other one that came from MatIdentity is over.
+        Assert.False(await IsKnownAsync("sub-gustav"));
+        Assert.Equal(HttpStatusCode.OK, (await here.Client.GetAsync("/Account")).StatusCode);
+        await AssertSignedOutAsync(elsewhere);
+
+        // Nobody here is this person any more; the session they signed in with at MatIdentity is still known, and it ends with that one.
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(Token("sub-gustav", "sid-gustav-1"))).StatusCode);
+        await AssertSignedOutAsync(here);
+    }
+
+    private async Task<string?> DisconnectAsync(long userId, Guid keepSession)
+    {
+        using IServiceScope scope = site.Services.CreateScope();
+        long home = await QueryAsync(db => db.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => u.TenantId).SingleAsync());
+        scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAs(userId, home, false, [Permissions.MailUse]);
+        return await scope.ServiceProvider.GetRequiredService<ExternalSignInService>().DisconnectAsync(userId, byAdministrator: false, keepSession);
+    }
+
+    private async Task<ExternalSignInResult> JoinAsync(ExternalPerson person, long invitationId)
+    {
+        using IServiceScope scope = site.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<ExternalSignInService>().JoinAsync(person, invitationId);
+    }
+
+    private Task<long> InviteAsync(string email)
+        => QueryAsync(async db =>
+        {
+            var invitation = new TenantInvitation { TenantId = await db.Tenants.OrderBy(t => t.Id).Select(t => t.Id).FirstAsync(), Identifier = email, ExpiresDate = DateTime.UtcNow.AddDays(1) };
+            db.TenantInvitations.Add(invitation);
+            await db.SaveChangesAsync();
+            return invitation.Id;
+        });
+
+    private Task<bool> IsKnownAsync(string subject) => QueryAsync(db => db.Users.IgnoreQueryFilters().AnyAsync(u => u.ExternalSubject == subject));
 
     private static MatIdentityPerson Person(string subject, string email, string? sessionId)
         => new(subject, email, subject, null, null, subject + ".id.token", new ClaimsPrincipal()) { SessionId = sessionId, EmailVerified = true };

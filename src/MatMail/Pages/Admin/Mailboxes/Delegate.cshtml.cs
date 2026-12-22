@@ -1,108 +1,156 @@
 using MatMail.Data;
 using MatMail.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Admin.Mailboxes;
 
-public class DelegateModel(MailboxAccessService access, IStringLocalizer<SharedResource> l) : PageModel
+/// <summary>
+/// Gives an access, changes how far it goes, or takes it away. The same page for both ways: from the mailbox one chooses the person, from the person the
+/// mailbox, and it goes back to where one came from.
+/// </summary>
+public class DelegateModel(MailboxService mailboxes, MailboxAccessService access, PeopleService people, IStringLocalizer<SharedResource> l) : PageModel
 {
+    /// <summary>"person": from the page of the person; anything else: from the mailbox. Never an address.</summary>
+    [BindProperty(SupportsGet = true)]
+    public string? From { get; set; }
+
     [BindProperty(SupportsGet = true)]
     public long MailboxId { get; set; }
 
-    /// <summary>Whose access is changed; empty: a new one.</summary>
     [BindProperty(SupportsGet = true)]
     public long UserId { get; set; }
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
-    public bool IsEdit => UserId != 0;
-    public string UserName { get; private set; } = string.Empty;
-    public IReadOnlyList<SelectListItem> UserItems { get; private set; } = Array.Empty<SelectListItem>();
+    public bool FromPerson => From == "person";
 
-    public IReadOnlyList<SelectListItem> AccessItems
-        => Enum.GetValues<MailboxAccess>().Select(level => new SelectListItem(l[MailboxAccessService.LevelText(level)].Value, level.ToString())).ToList();
+    /// <summary>Both are known: an access that is there already.</summary>
+    public bool IsEdit => MailboxId != 0 && UserId != 0;
+    public string MailboxName { get; private set; } = string.Empty;
+    public string PersonName { get; private set; } = string.Empty;
+
+    /// <summary>The people, or the mailboxes, to choose from.</summary>
+    public IReadOnlyList<SelectListItem> Items { get; private set; } = [];
+
+    /// <summary>With full control the person may have made rules that forward mail; they are switched off with it.</summary>
+    public bool HasFullControl { get; private set; }
+
+    public string Back => FromPerson ? $"/Admin/Users/Edit?id={UserId}&tab=mailboxes" : $"/Admin/Mailboxes/Access?id={MailboxId}";
+
+    public static IReadOnlyList<(MailboxAccess Level, string Help)> Levels { get; } =
+    [
+        (MailboxAccess.Read, Texts.TextKey("See folders and messages.")),
+        (MailboxAccess.Edit, Texts.TextKey("Also mark, move and delete messages.")),
+        (MailboxAccess.Send, Texts.TextKey("Also send with the addresses of this mailbox.")),
+        (MailboxAccess.Manage, Texts.TextKey("Also change folders and rules.")),
+    ];
 
     public class InputModel
     {
-        public long? UserId { get; set; }
+        /// <summary>The person or the mailbox somebody chose.</summary>
+        public long? Id { get; set; }
         public string Access { get; set; } = nameof(MailboxAccess.Send);
     }
 
     public async Task<IActionResult> OnGetAsync()
     {
-        (bool found, MailboxPerson? person) = await LoadAsync();
-        if (!found)
-        {
-            return NotFound();
-        }
-
-        if (person is not null)
-        {
-            Input = new InputModel { UserId = person.UserId, Access = person.Access.ToString() };
-        }
-
-        return Page();
+        (IActionResult? elsewhere, MailboxAccess? level) = await LoadAsync();
+        Input.Access = (level ?? MailboxAccess.Send).ToString();
+        return elsewhere ?? Page();
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
-        if (!(await LoadAsync()).Found)
+        if ((await LoadAsync()).Elsewhere is { } elsewhere)
         {
-            return NotFound();
+            return elsewhere;
         }
 
-        if (!Enum.TryParse(Input.Access, out MailboxAccess level) || !Enum.IsDefined(level))
+        // Only somebody or something from the list: an access that is there already is changed on its own page.
+        if (!IsEdit && !Items.Any(i => i.Value == Input.Id?.ToString()))
         {
-            level = MailboxAccess.Read;
-        }
-
-        // Only somebody from the list: an access that is there already is changed on its own page.
-        string? error = IsEdit || UserItems.Any(u => u.Value == Input.UserId?.ToString())
-            ? await access.SetAccessAsync(MailboxId, IsEdit ? UserId : Input.UserId!.Value, level, HttpContext.RequestAborted)
-            : Texts.TextKey("Select a user.");
-        if (error is not null)
-        {
-            ModelState.AddModelError("Input.UserId", l[error]);
+            ModelState.AddModelError("Input.Id", l[FromPerson ? "Choose a mailbox." : "Choose a person."]);
             return Page();
         }
 
-        this.Notify(l["The access was saved."].Value);
-        return RedirectToPage("Access", new { Id = MailboxId });
+        (long mailboxId, long userId) = IsEdit ? (MailboxId, UserId) : FromPerson ? (Input.Id!.Value, UserId) : (MailboxId, Input.Id!.Value);
+        MailboxAccess level = Enum.TryParse(Input.Access, out MailboxAccess wanted) && Enum.IsDefined(wanted) ? wanted : MailboxAccess.Read;
+        string? error = await access.SetAccessAsync(mailboxId, userId, level, HttpContext.RequestAborted);
+        if (error is not null)
+        {
+            ModelState.AddModelError(IsEdit ? string.Empty : "Input.Id", l[error]);
+            return Page();
+        }
+
+        return Done(l["The access was saved."].Value);
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()
     {
-        if (!IsEdit || !(await LoadAsync()).Found || await access.SetAccessAsync(MailboxId, UserId, null, HttpContext.RequestAborted) is not null)
+        if ((await LoadAsync()).Elsewhere is { } elsewhere)
         {
-            return NotFound();
+            return elsewhere;
         }
 
-        this.Notify(l["The access was removed."].Value);
-        return RedirectToPage("Access", new { Id = MailboxId });
+        return IsEdit && await access.SetAccessAsync(MailboxId, UserId, null, HttpContext.RequestAborted) is null
+            ? Done(l["The access was taken away."].Value)
+            : this.Gone(l);
     }
 
-    /// <summary>The mailbox and, on the page of an existing access, the person who has it. Not found: another tenant, "Unassigned", or somebody without a given access.</summary>
-    private async Task<(bool Found, MailboxPerson? Person)> LoadAsync()
+    private IActionResult Done(string notice)
     {
-        Dictionary<long, IReadOnlyList<MailboxPerson>> people = await access.ListPeopleAsync([MailboxId], HttpContext.RequestAborted);
-        if (!people.TryGetValue(MailboxId, out IReadOnlyList<MailboxPerson>? ofMailbox))
-        {
-            return (false, null);
-        }
-
-        if (IsEdit)
-        {
-            MailboxPerson? person = ofMailbox.FirstOrDefault(p => p.UserId == UserId && p.Reason == AccessReason.Given);
-            UserName = person?.Name ?? string.Empty;
-            return (person is not null, person);
-        }
-
-        UserItems = (await access.ListPeopleToPickAsync(MailboxId, HttpContext.RequestAborted))
-            .Select(p => new SelectListItem(p.IsGuest ? $"{p.Name} ({p.Detail}, {l["Guest"].Value})" : $"{p.Name} ({p.Detail})", p.Id.ToString())).ToList();
-        return (true, null);
+        this.Notify(notice);
+        return FromPerson ? RedirectToPage("/Admin/Users/Edit", new { Id = UserId, Tab = "mailboxes" }) : RedirectToPage("Access", new { Id = MailboxId });
     }
+
+    /// <summary>The names and the choices. Elsewhere: where to go when the mailbox, the person or the access is not there (any more).</summary>
+    private async Task<(IActionResult? Elsewhere, MailboxAccess? Level)> LoadAsync()
+    {
+        if (MailboxId == 0)
+        {
+            return (await LoadPersonAsync() ? null : this.Gone(l), null);
+        }
+
+        // "Unassigned" is opened by a role; what somebody was given there before can still be taken away.
+        if (await mailboxes.GetAsync(MailboxId, HttpContext.RequestAborted) is not { } mailbox || (!IsEdit && mailbox.Type == MailboxType.Unassigned))
+        {
+            return (this.Gone(l), null);
+        }
+
+        MailboxName = MailboxText.Name(mailbox.Name, mailbox.Type, l);
+        if (!IsEdit)
+        {
+            Items = ItemsOf(await access.ListPeopleToPickAsync(MailboxId, HttpContext.RequestAborted));
+            return (null, null);
+        }
+
+        MailboxPerson? person = (await access.ListPeopleAsync(MailboxId, HttpContext.RequestAborted)).FirstOrDefault(p => p.UserId == UserId && p.Reason == AccessReason.Given);
+        if (person is null)
+        {
+            return (this.Gone(l), null);
+        }
+
+        (PersonName, HasFullControl) = (person.Name, person.Access == MailboxAccess.Manage);
+        return (null, person.Access);
+    }
+
+    private async Task<bool> LoadPersonAsync()
+    {
+        string? name = (await people.GetAsync(UserId, HttpContext.RequestAborted))?.User.DisplayName ?? (await people.GetGuestAsync(UserId, HttpContext.RequestAborted))?.Name;
+        if (name is null)
+        {
+            return false;
+        }
+
+        (PersonName, From) = (name, "person");
+        Items = ItemsOf(await access.ListMailboxesToPickAsync(UserId, HttpContext.RequestAborted));
+        return true;
+    }
+
+    private List<SelectListItem> ItemsOf(IReadOnlyList<PickItem> items)
+        => items.Select(i => new SelectListItem($"{i.Name}{(i.Detail is null ? null : $" · {i.Detail}")}{(i.IsGuest ? $" ({l["Guest"].Value})" : null)}", i.Id.ToString())).ToList();
 }

@@ -1,239 +1,240 @@
 using System.Security.Claims;
 using MatMail.Data;
 using MatMail.Services;
+using MatPlatform;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Admin.Users;
 
+/// <summary>Somebody at home in the company: who they are, how they sign in, what they may do and which mailboxes they have.</summary>
 public class EditModel(
-    MatMailDbContext db, UserService users, MailboxService mailboxes, TwoFactorService twoFactor, CurrentUser currentUser, IStringLocalizer<SharedResource> l) : PageModel
+    UserService users, PeopleService people, MailboxAccessService access, AccountNames names, TwoFactorService twoFactor, ExternalSignInService external, KeptPassword kept,
+    WebAddress web, MatPlatformSettings platform, CurrentUser current, IStringLocalizer<SharedResource> l, MatAccess? identity = null) : PageModel
 {
+    /// <summary>The person <see cref="NewModel"/> has just added: their page shows once what to pass on to them.</summary>
+    public const string JustAdded = "JustAddedPerson";
+
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
+
+    /// <summary>The tab that is open first: signin | mailboxes.</summary>
+    [BindProperty(SupportsGet = true)]
+    public string? Tab { get; set; }
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
-    public IReadOnlyList<SelectListItem> RoleItems { get; private set; } = Array.Empty<SelectListItem>();
-    public Mailbox? Mailbox { get; private set; }
-    public IReadOnlyList<string> MailboxAddresses { get; private set; } = Array.Empty<string>();
+    /// <summary>The names somebody said yes to: old ones stop working with them, so the page asks first.</summary>
+    [BindProperty]
+    public string? NamesAgreed { get; set; }
 
-    /// <summary>Where the user stands with two-factor authentication (shown on the Access tab).</summary>
+    /// <summary>The password that was typed before the page asked (<see cref="KeptPassword"/>).</summary>
+    [BindProperty]
+    public string? Kept { get; set; }
+
+    [BindProperty]
+    public bool DeleteMailbox { get; set; }
+
+    public PersonDetails Person { get; private set; } = null!;
+    public User Account => Person.User;
+    public IReadOnlyList<RoleChoice> Roles { get; private set; } = [];
     public TwoFactorStatus TwoFactor { get; private set; } = TwoFactorStatus.Off;
 
-    /// <summary>Set for somebody a directory (Active Directory, LDAP) signs in: their password is the directory's, not one of this server.</summary>
-    public DirectorySignIn? DirectoryUser { get; private set; }
-
-    public sealed record DirectorySignIn(string Name, string? Dn, DateTime? BlockedSince);
-
-    /// <summary>The mailbox without an owner the new person would get: the page asks first.</summary>
-    public WaitingMailbox? Waiting { get; private set; }
+    /// <summary>The mailboxes and why; null: whoever asks does not manage mailboxes.</summary>
+    public PersonMailboxes? Mailboxes { get; private set; }
 
     /// <summary>The person works in other companies as well: deleting them ends that, too.</summary>
     public bool WorksElsewhere { get; private set; }
 
-    public bool IsEdit => Id != 0;
-    public bool IsSelf => Id == currentUser.UserId;
+    /// <summary>MatIdentity sets the role at every sign-in: a change here would not last.</summary>
+    public bool RoleIsDecided { get; private set; }
+
+    /// <summary>The names that would stop working, while the page asks.</summary>
+    public string? NamesLost { get; private set; }
+
+    /// <summary>Where a person who was just added signs in; null: nobody was.</summary>
+    public string? SignInAddress { get; private set; }
+
+    public bool IsSelf => Id == current.UserId;
+
+    /// <summary>A platform administrator is the business of the platform: nothing on this page can be saved.</summary>
+    public bool IsFixed => Account.IsSystemAdmin && !current.IsSystemAdmin;
+    public bool InDirectory => Account.DirectoryId is not null;
+    public bool Connected => Account.ExternalSubject is not null;
+    public bool ShowsMatIdentity => Connected || (platform.IdentityEnabled && !InDirectory);
 
     /// <summary>For a lost phone: not for oneself (that needs the password and a code, on the account page).</summary>
-    public bool CanResetTwoFactor => IsEdit && !IsSelf && TwoFactor.Enabled;
+    public bool CanResetTwoFactor => !IsSelf && !IsFixed && TwoFactor.Enabled;
 
-    public class InputModel : IPersonFields
+    public class InputModel : PersonInput
     {
-        public string? Email { get; set; }
-        public string? Username { get; set; }
-        public string DisplayName { get; set; } = string.Empty;
-        public string? ContactEmail { get; set; }
-        public string? Phone { get; set; }
-        public string? JobTitle { get; set; }
-        public string? Salutation { get; set; }
-        public string? Title { get; set; }
-        public string? FirstName { get; set; }
-        public string? LastName { get; set; }
-        public string? Department { get; set; }
-        public string? Mobile { get; set; }
-        public string? Fax { get; set; }
-        public string? Password { get; set; }
-        public bool MustChangePassword { get; set; }
         public bool IsActive { get; set; } = true;
-        public long[] RoleIds { get; set; } = Array.Empty<long>();
-        public bool CreateMailbox { get; set; } = true;
-        public string? PrimaryAddress { get; set; }
-
-        /// <summary>The mailbox without an owner somebody said yes to.</summary>
-        public long? TakeMailboxId { get; set; }
+        public long[] RoleIds { get; set; } = [];
     }
+
+    public string SignInText => InDirectory ? string.Format(l["Through the directory {0}"].Value, Person.Directory)
+        : !Connected ? l["With a password"].Value
+        : Account.HasPassword ? l["Through MatIdentity or with a password"].Value
+        : l["Through MatIdentity"].Value;
 
     public async Task<IActionResult> OnGetAsync()
     {
-        await LoadListsAsync();
-        if (!IsEdit)
+        if (Id == 0)
         {
-            long userRoleId = RoleItems.Where(r => r.Text == TenantService.UserRoleName).Select(r => long.Parse(r.Value)).FirstOrDefault();
-            Input.RoleIds = userRoleId == 0 ? Array.Empty<long>() : new[] { userRoleId };
-            return Page();
+            return RedirectToPage("New");
         }
 
-        User? user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == Id);
-        if (user is null)
+        if (!await LoadAsync())
         {
-            return NotFound();
+            return await people.GetGuestAsync(Id, HttpContext.RequestAborted) is null ? this.Gone(l) : RedirectToPage("Guest", new { Id });
         }
 
         Input = new InputModel
         {
-            Email = user.Email,
-            Username = user.Username,
-            DisplayName = user.DisplayName,
-            ContactEmail = user.ContactEmail,
-            Phone = user.Phone,
-            JobTitle = user.JobTitle,
-            Salutation = user.Salutation,
-            Title = user.Title,
-            FirstName = user.FirstName,
-            LastName = user.LastName,
-            Department = user.Department,
-            Mobile = user.Mobile,
-            Fax = user.Fax,
-            MustChangePassword = user.MustChangePassword,
-            IsActive = user.IsActive,
-            RoleIds = await db.UserRoles.Where(ur => ur.UserId == Id).Select(ur => ur.RoleId).ToArrayAsync(),
-            CreateMailbox = false,
+            DisplayName = Account.DisplayName,
+            Email = Account.Email ?? Person.Mailbox?.Address,   // no address yet: the one of the mailbox is proposed
+            Username = Account.Username,
+            ContactEmail = Account.ContactEmail,
+            JobTitle = Account.JobTitle,
+            Salutation = Account.Salutation,
+            Title = Account.Title,
+            FirstName = Account.FirstName,
+            LastName = Account.LastName,
+            Department = Account.Department,
+            Phone = Account.Phone,
+            Mobile = Account.Mobile,
+            Fax = Account.Fax,
+            MustChangePassword = Account.MustChangePassword,
+            IsActive = Account.IsActive,
+            RoleIds = Person.RoleIds.ToArray(),
         };
+        SignInAddress = TempData[JustAdded] as string == Id.ToString() ? await web.ForLinksAsync(HttpContext.RequestAborted) : null;
         return Page();
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
-        await LoadListsAsync();
-
-        var userInput = new UserInput
+        if (!await LoadAsync())
         {
-            Email = Input.Email,
-            Username = Input.Username,
-            DisplayName = Input.DisplayName,
-            ContactEmail = Input.ContactEmail,
-            Phone = Input.Phone,
-            JobTitle = Input.JobTitle,
-            Salutation = Input.Salutation,
-            Title = Input.Title,
-            FirstName = Input.FirstName,
-            LastName = Input.LastName,
-            Department = Input.Department,
-            Mobile = Input.Mobile,
-            Fax = Input.Fax,
-            Password = Input.Password,
-            MustChangePassword = Input.MustChangePassword,
-            IsActive = Input.IsActive,
-            IsSystemAdmin = false,   // who administers the platform is decided on the platform (Administrators), never here
-            RoleIds = Input.RoleIds ?? Array.Empty<long>(),
-            CreateMailbox = !IsEdit && Input.CreateMailbox,
-            PrimaryAddress = Input.PrimaryAddress,
-            TakeMailboxId = Input.TakeMailboxId,
-        };
-
-        if (IsEdit)
-        {
-            // The platform flag is not part of this page: a user keeps what the platform decided.
-            userInput.IsSystemAdmin = await db.Users.Where(u => u.Id == Id).Select(u => u.IsSystemAdmin).FirstOrDefaultAsync();
-
-            Guid.TryParse(User.FindFirstValue(AppClaims.SessionToken), out Guid ownSession);
-            string? error = await users.UpdateAsync(Id, userInput, ownSession == Guid.Empty ? null : ownSession);
-            if (error is not null)
-            {
-                return Refuse(error);
-            }
-
-            if (Input.CreateMailbox && Mailbox is null)
-            {
-                string? address = string.IsNullOrWhiteSpace(Input.PrimaryAddress) ? Input.Email : Input.PrimaryAddress;
-                (_, string? mailboxError) = await mailboxes.CreatePersonalAsync(Input.DisplayName, Id, string.IsNullOrWhiteSpace(address) ? null : address);
-                if (mailboxError is not null)
-                {
-                    ModelState.AddModelError("Input.PrimaryAddress", l[mailboxError]);
-                    return Page();
-                }
-            }
-
-            this.Notify(l["The user was saved."].Value);
-            return RedirectToPage("Index");
+            return this.Gone(l);
         }
 
-        // Read before: afterwards the mailbox has its owner.
-        WaitingMailbox? waiting = await WaitingMailboxAsync();
-        (User? user, string? createError) = await users.CreateAsync(userInput);
-        if (user is null)
+        (string? password, string? unreadable) = kept.Read(Input.Password, Kept);
+        Kept = null;
+        if (unreadable is not null)
         {
-            Waiting = createError == UserService.MailboxWaits || Input.TakeMailboxId is not null ? waiting : null;
-            return createError == UserService.MailboxWaits ? Page() : Refuse(createError!);
+            return Refuse(nameof(Input.Password), unreadable);
         }
 
-        this.Notify(waiting is null
-            ? string.Format(l["{0} was added."].Value, user.DisplayName)
-            : string.Format(l["{0} was added and got the mailbox {1}."].Value, user.DisplayName, waiting.Name));
+        UserInput input = Input.ToUserInput(password, Input.RoleIds);
+        input.IsActive = IsSelf || Input.IsActive;
+        input.IsSystemAdmin = Account.IsSystemAdmin;   // decided on the platform, never here
+
+        string wanted = $"{AccountNames.Normalize(input.Email)} {AccountNames.Normalize(input.Username)}";
+        NamesLost = NamesAgreed == wanted ? null : await LostNamesAsync(input);
+        if (NamesLost is not null)
+        {
+            (NamesAgreed, Kept) = (wanted, kept.Keep(password));
+            return Page();
+        }
+
+        string? error = await users.UpdateAsync(Id, input, OwnSession());
+        if (error is not null)
+        {
+            Kept = UserService.FieldOf(error) == nameof(Input.Password) ? null : kept.Keep(password);
+            return Refuse(UserService.FieldOf(error), error);
+        }
+
+        string? before = Account.Email ?? Account.Username;
+        Person = (await people.GetAsync(Id, HttpContext.RequestAborted))!;
+        string? now = Account.Email ?? Account.Username;
+        this.Notify(string.Format((before == now ? l["{0} was saved."] : l["{0} signs in with {1} now."]).Value, Account.DisplayName, now));
         return RedirectToPage("Index");
     }
 
-    private IActionResult Refuse(string error)
+    /// <summary>
+    /// The names of today that nobody could sign in with any more. The address of the own mailbox goes on working whatever stands here, and a name that
+    /// would be refused anyway is no question yet.
+    /// </summary>
+    private async Task<string?> LostNamesAsync(UserInput input)
     {
-        ModelState.AddModelError(UserService.FieldOf(error) is { } field ? "Input." + field : string.Empty, l[error]);
-        return Page();
+        (string email, string username) = (AccountNames.Normalize(input.Email), AccountNames.Normalize(input.Username));
+        if (email.Length > 0 && email != Account.Email && await names.CheckEmailAsync(email, Id, Account.TenantId, HttpContext.RequestAborted) is not null)
+        {
+            return null;
+        }
+
+        List<string> lost = [];
+        if (Account.Email is { } address && address != email && !await names.IsOwnMailboxAddressAsync(Id, Account.TenantId, address, HttpContext.RequestAborted))
+        {
+            lost.Add(address);
+        }
+
+        if (Account.Username is { } name && name != username && !InDirectory)
+        {
+            lost.Add(name);
+        }
+
+        return lost.Count == 0 ? null : string.Join(", ", lost);
     }
 
-    private async Task<WaitingMailbox?> WaitingMailboxAsync()
-    {
-        string? address = string.IsNullOrWhiteSpace(Input.PrimaryAddress) ? Input.Email : Input.PrimaryAddress;
-        return Input.CreateMailbox && !string.IsNullOrWhiteSpace(address) ? await users.WaitingMailboxAsync(address) : null;
-    }
-
-    /// <summary>An administrator takes two-factor authentication away from a user who lost their phone.</summary>
+    /// <summary>An administrator takes two-factor authentication away from somebody who lost their phone.</summary>
     public async Task<IActionResult> OnPostResetTwoFactorAsync()
+        => Tell(await twoFactor.ResetAsync(Id), Texts.TextKey("Two-factor authentication was reset. The person is signed out everywhere."));
+
+    public async Task<IActionResult> OnPostDisconnectAsync()
+        => Tell(
+            await external.DisconnectAsync(Id, byAdministrator: true, OwnSession(), HttpContext.Connection.RemoteIpAddress?.ToString(), HttpContext.RequestAborted),
+            Texts.TextKey("The person is disconnected from MatIdentity."));
+
+    private IActionResult Tell(string? error, string done)
     {
-        string? error = await twoFactor.ResetAsync(Id);
-        this.Notify(
-            error is null ? l["Two-factor authentication of the user was reset. They sign in with the password again."].Value : l[error].Value,
-            error is null ? NoticeKind.Ok : NoticeKind.Danger);
-        return RedirectToPage(new { Id });
+        this.Notify(l[error ?? done].Value, error is null ? NoticeKind.Ok : NoticeKind.Danger);
+        return RedirectToPage(new { Id, Tab = "signin" });
     }
 
-    public Task<IActionResult> OnPostDeleteAsync() => DeleteAsync(deleteMailbox: false);
-
-    public Task<IActionResult> OnPostDeleteWithMailboxAsync() => DeleteAsync(deleteMailbox: true);
-
-    private async Task<IActionResult> DeleteAsync(bool deleteMailbox)
+    public async Task<IActionResult> OnPostDeleteAsync()
     {
-        string? error = await users.DeleteAsync(Id, deleteMailbox);
+        if (!await LoadAsync())
+        {
+            return this.Gone(l);
+        }
+
+        string? error = await users.DeleteAsync(Id, DeleteMailbox);
         if (error is not null)
         {
             this.Notify(l[error].Value, NoticeKind.Danger);
             return RedirectToPage(new { Id });
         }
 
-        this.Notify(l["The user was deleted."].Value);
+        this.Notify(string.Format(l["{0} was deleted."].Value, Account.DisplayName));
         return RedirectToPage("Index");
     }
 
-    private async Task LoadListsAsync()
+    private IActionResult Refuse(string? field, string error)
     {
-        RoleItems = await db.Roles.AsNoTracking().OrderBy(r => r.Name).Select(r => new SelectListItem(r.Name, r.Id.ToString())).ToListAsync();
-        if (!IsEdit)
+        ModelState.AddModelError(field is null ? string.Empty : "Input." + field, l[error].Value);
+        return Page();
+    }
+
+    private Guid? OwnSession() => Guid.TryParse(User.FindFirstValue(AppClaims.SessionToken), out Guid token) ? token : null;
+
+    private async Task<bool> LoadAsync()
+    {
+        if (await people.GetAsync(Id, HttpContext.RequestAborted) is not { } person)
         {
-            return;
+            return false;
         }
 
+        Person = person;
+        Roles = await people.ListRolesAsync(HttpContext.RequestAborted);
         TwoFactor = await twoFactor.GetStatusAsync(Id);
-        WorksElsewhere = await users.HasOtherCompaniesAsync(Id);
-        DirectoryUser = await db.Users.AsNoTracking().Where(u => u.Id == Id && u.DirectoryId != null)
-            .Select(u => new DirectorySignIn(u.DirectoryConnection!.Name, u.DirectoryDn, u.DirectoryDisabledDate)).FirstOrDefaultAsync();
-        Mailbox = await db.Mailboxes.AsNoTracking().FirstOrDefaultAsync(m => m.OwnerUserId == Id && m.Type == MailboxType.Personal);
-        if (Mailbox is not null)
-        {
-            MailboxAddresses = await db.MailboxAliases.AsNoTracking().Where(a => a.MailboxId == Mailbox.Id)
-                .OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Address).Select(a => a.Address).ToListAsync();
-        }
+        WorksElsewhere = await users.HasOtherCompaniesAsync(Id, HttpContext.RequestAborted);
+        RoleIsDecided = identity is not null && Account.ExternalSubject is { } subject && await identity.IsDecidedAsync(subject, HttpContext.RequestAborted);
+        Mailboxes = !current.Can(Permissions.MailboxesManage) ? null
+            : new PersonMailboxes(Id, person.User.DisplayName, person.Mailbox is not null, person.State != PersonState.Inactive, await access.ListForPersonAsync(Id, HttpContext.RequestAborted));
+        return true;
     }
 }

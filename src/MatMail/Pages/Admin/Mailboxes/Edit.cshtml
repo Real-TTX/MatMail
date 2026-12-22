@@ -1,10 +1,13 @@
 @page "/Admin/Mailboxes/Edit"
 @model MatMail.Pages.Admin.Mailboxes.EditModel
 @{
-    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Mailboxes / Edit mailbox" : "Administration / Mailboxes / New mailbox";
-    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["New mailbox"].Value;
-    ViewData["Description"] = Model.IsEdit ? null : L["After saving you can add addresses and delegate access."].Value;
+    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Mailboxes / Edit mailbox" : "Administration / Mailboxes / Create a mailbox";
+    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["Create a mailbox"].Value;
+    ViewData["Description"] = Model.IsEdit ? MailboxText.Line(Model.Type, Model.Address, L) : null;
     ViewData["Width"] = "narrow";
+
+    // Somebody who comes from a person goes back to them.
+    string back = Model.Owner is long person && Model.OwnerName is not null ? $"/Admin/Users/Edit?id={person}&tab=mailboxes" : "/Admin/Mailboxes";
 }
 
 @if (Model.IsEdit)
@@ -21,81 +24,126 @@
     }
 
     <mm-form-section title='@L["Mailbox"]' icon="inbox">
-        <mm-field asp-for="Input.Name" label='@L["Name"]' autofocus="autofocus" />
-
         @if (Model.IsEdit)
         {
-            <input type="hidden" asp-for="Input.Type" />
-            <mm-field asp-for="TypeText" kind="readonly" label='@L["Type"]' />
+            <mm-field asp-for="Input.Name" label='@L["Name"]' />
+            @if (Model.Type == MailboxType.Personal)
+            {
+                <mm-picker asp-for="Input.OwnerUserId" asp-items="Model.OwnerItems" label='@L["Owner"]' placeholder='@L["Choose a person…"]' />
+            }
+            <mm-field asp-for="Input.Description" kind="textarea" rows="2" label='@L["Description"]' />
+            <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Off: nobody can open it."]' />
         }
         else
         {
-            <mm-field asp-for="Input.Type" kind="select" label='@L["Type"]' asp-items="Model.TypeItems" />
-        }
+            @if (Model.OwnerName is not null)
+            {
+                <input type="hidden" asp-for="Owner" />
+                <input type="hidden" asp-for="Input.Type" />
+                <input type="hidden" asp-for="Input.OwnerUserId" />
+                <mm-field asp-for="OwnerName" kind="readonly" label='@L["Person"]' />
+            }
+            else
+            {
+                <fieldset class="mat-field mat-fieldset">
+                    <legend class="mat-legend">@L["Type"]</legend>
+                    <div class="mat-checks">
+                        <label class="mat-check">
+                            <input type="radio" name="Input.Type" value="Shared" checked="@(Model.Input.Type != "Personal")" />
+                            <span class="mat-check__text">@L["Shared"]<small class="mat-muted">@L["Several people work in it."]</small></span>
+                        </label>
+                        <label class="mat-check">
+                            <input type="radio" name="Input.Type" value="Personal" checked="@(Model.Input.Type == "Personal")" />
+                            <span class="mat-check__text">@L["Personal"]<small class="mat-muted">@L["It belongs to one person."]</small></span>
+                        </label>
+                    </div>
+                </fieldset>
+                <mm-picker asp-for="Input.OwnerUserId" asp-items="Model.OwnerItems" label='@L["Person"]' placeholder='@L["Choose a person…"]'
+                           show-when-field="Input.Type" show-when-value="Personal" />
+            }
 
-        <mm-picker asp-for="Input.OwnerUserId" asp-items="Model.UserItems" label='@L["Owner"]' placeholder='@L["— Nobody —"]'
-                   help='@L["The owner has full access to a personal mailbox."]'
-                   show-when-field="Input.Type" show-when-value="Personal" />
-        <mm-field asp-for="Input.Description" kind="textarea" rows="2" label='@L["Description"]' />
-        <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' />
+            <mm-field asp-for="Input.Name" label='@L["Name"]' autocomplete="off" />
+            @if (Model.Domains.Count > 0)
+            {
+                <mm-field asp-for="Input.Address" kind="email" label='@L["Address"]' autocomplete="off" placeholder="@($"info@{Model.Domains[0]}")" />
+            }
+            else
+            {
+                <div class="mm-next">
+                    <span class="mat-muted">@L["Without a domain the mailbox has no address."]</span>
+                    @if (Model.CanAddDomain)
+                    {
+                        <mm-button variant="secondary" small="true" href="/Admin/Domains/Edit" icon="globe">@L["Add domain"]</mm-button>
+                    }
+                </div>
+            }
+        }
     </mm-form-section>
 
     @if (Model.IsEdit)
     {
-        <mm-form-section title='@L["Storage"]' icon="hard-drive"
-                         description='@L["What the mailbox takes up on this server: the complete messages with their attachments."]'>
-            <div class="mat-grid mat-grid--3">
-                <div class="mat-stat"><span class="mat-stat__label">@L["In use"]</span><span class="mat-stat__value">@Fmt.Size(Model.Usage.LocalBytes)</span></div>
-                <div class="mat-stat"><span class="mat-stat__label">@L["Messages"]</span><span class="mat-stat__value">@Model.Usage.Messages.ToString("N0")</span></div>
+        <mm-form-section title='@L["Storage"]' icon="hard-drive">
+            <dl class="mat-kv">
+                <dt>@L["In use"]</dt>
+                <dd>
+                    @if (Model.QuotaBytesStored is long quota)
+                    {
+                        int percent = Fmt.Percent(Model.Usage.LocalBytes, quota);
+                        <div class="mat-stack mat-stack--sm">
+                            <span>@string.Format(L["{0} of {1} used ({2} %)."].Value, Fmt.Size(Model.Usage.LocalBytes), Fmt.Size(quota), percent)</span>
+                            <mm-meter percent="@percent" state="@Fmt.UsageState(Model.Usage.LocalBytes, quota)" label='@L["Storage"]' />
+                        </div>
+                    }
+                    else
+                    {
+                        @Fmt.Size(Model.Usage.LocalBytes)
+                    }
+                </dd>
                 @if (Model.Usage.RemoteBytes > 0)
                 {
-                    <div class="mat-stat"><span class="mat-stat__label">@L["Stays at the provider"]</span><span class="mat-stat__value">@Fmt.Size(Model.Usage.RemoteBytes)</span></div>
+                    <dt>@L["Stays at the provider"]</dt>
+                    <dd>@Fmt.Size(Model.Usage.RemoteBytes)</dd>
                 }
-            </div>
-            @if (Model.QuotaBytesStored is long quota)
-            {
-                int percent = Fmt.Percent(Model.Usage.LocalBytes, quota);
-                string state = Fmt.UsageState(Model.Usage.LocalBytes, quota);
-                <div class="mat-stack mat-stack--sm">
-                    <mm-meter percent="@percent" state="@state" label='@L["Storage"]' />
-                    <span class="mat-hint">@string.Format(L["{0} of {1} used ({2} %)."].Value, Fmt.Size(Model.Usage.LocalBytes), Fmt.Size(quota), percent)</span>
-                </div>
-            }
+                <dt>@L["Messages"]</dt>
+                <dd>@Model.Usage.Messages.ToString("N0")</dd>
+            </dl>
             <mm-field asp-for="Input.QuotaGb" kind="number" step="0.01" min="0" max="100000" label='@L["Storage limit"]' suffix='@L["GB"]'
-                      help='@L["Empty: no limit. A mailbox that has reached its limit takes no new mail until something is deleted: mail from outside waits (the sender tries again, the provider keeps it); deleting is always possible."]' />
+                      help='@L["Empty: no limit. A full mailbox takes no new mail."]' />
         </mm-form-section>
 
-        <section class="mat-section" aria-labelledby="mailbox-folders-title">
-            <div class="mat-section__head"><h2 id="mailbox-folders-title">@L["Folders"]</h2></div>
-            <mm-table item-count="Model.FolderUsages.Count" empty-text='@L["No folders."]' empty-icon="folder">
-                <thead>
-                    <tr>
-                        <th>@L["Folder"]</th>
-                        <th class="mat-num">@L["Messages"]</th>
-                        <th class="mat-num">@L["Storage"]</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var folder in Model.FolderUsages)
-                    {
+        <details class="mat-collapse">
+            <summary>@L["Folders"]<mm-icon name="chevron-down" class="mat-accordion__chev" /></summary>
+            <div class="mat-accordion__body">
+                <mm-table item-count="Model.FolderUsages.Count" empty-text='@L["No folders."]' empty-icon="folder" caption='@L["Folders"]'>
+                    <thead>
                         <tr>
-                            <td>@folder.Path</td>
-                            <td class="mat-num">@folder.Messages.ToString("N0")</td>
-                            <td class="mat-num mat-nowrap">@(folder.Bytes == 0 ? "–" : Fmt.Size(folder.Bytes))</td>
+                            <th>@L["Folder"]</th>
+                            <th class="mat-num">@L["Messages"]</th>
+                            <th class="mat-num">@L["Storage"]</th>
                         </tr>
-                    }
-                </tbody>
-            </mm-table>
-        </section>
+                    </thead>
+                    <tbody>
+                        @foreach (var folder in Model.FolderUsages)
+                        {
+                            <tr>
+                                <td>@MailboxText.Folder(folder.Kind, folder.Path, L)</td>
+                                <td class="mat-num">@folder.Messages.ToString("N0")</td>
+                                <td class="mat-num mat-nowrap">@(folder.Bytes == 0 ? "–" : Fmt.Size(folder.Bytes))</td>
+                            </tr>
+                        }
+                    </tbody>
+                </mm-table>
+            </div>
+        </details>
     }
 
     <mm-button-row>
-        <mm-button variant="primary" type="submit" icon="save">@(Model.AsksFor is null ? L["Save"] : L["Hand over"])</mm-button>
-        <mm-button variant="secondary" href="/Admin/Mailboxes" icon="back">@L["Back"]</mm-button>
+        <mm-button variant="primary" icon="@(Model.IsEdit ? "save" : "plus")">@(Model.AsksFor is not null ? L["Hand over"] : Model.IsEdit ? L["Save"] : L["Create a mailbox"])</mm-button>
+        <mm-button variant="secondary" href="@back" icon="back">@L["Back"]</mm-button>
         <mm-button-spacer />
         @if (Model.IsEdit)
         {
-            <mm-button variant="danger" type="submit" handler="Delete" icon="trash"
+            <mm-button variant="danger" handler="Delete" icon="trash"
                        confirm='@L["Delete this mailbox with all its folders and messages? This cannot be undone."]' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
         }
     </mm-button-row>

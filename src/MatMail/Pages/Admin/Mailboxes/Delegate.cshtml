@@ -1,56 +1,61 @@
 @page "/Admin/Mailboxes/Delegate"
 @model MatMail.Pages.Admin.Mailboxes.DelegateModel
 @{
-    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Mailboxes / Delegation / Edit access" : "Administration / Mailboxes / Delegation / New access";
-    ViewData["Title"] = Model.IsEdit ? Model.UserName : L["Add user"].Value;
+    // Four parts, so that no part links by itself: the address of the page says "Mailboxes", also when one comes from a person.
+    ViewData["Breadcrumb"] = Model.FromPerson ? "Administration / People / Mailboxes / Give access" : "Administration / Mailboxes / Access / Give access";
+    ViewData["Parent"] = Model.Back;
+    ViewData["ActiveHref"] = Model.FromPerson ? "/Admin/Users" : "/Admin/Mailboxes";
+    ViewData["Title"] = Model.IsEdit ? string.Format(L["Access of {0} to “{1}”"].Value, Model.PersonName, Model.MailboxName)
+        : Model.FromPerson ? string.Format(L["Give {0} access"].Value, Model.PersonName)
+        : string.Format(L["Give access to “{0}”"].Value, Model.MailboxName);
     ViewData["Width"] = "narrow";
-
-    // What each level of access allows, shown under its name.
-    var accessHelp = new Dictionary<string, string>
-    {
-        [nameof(MailboxAccess.Read)] = L["See folders and messages."].Value,
-        [nameof(MailboxAccess.Edit)] = L["Also mark, move and delete messages and write drafts."].Value,
-        [nameof(MailboxAccess.Send)] = L["Also send mail from this mailbox’s addresses (as a substitute)."].Value,
-        [nameof(MailboxAccess.Manage)] = L["Also manage folders and the other users of this mailbox."].Value,
-    };
+    bool nothingLeft = !Model.IsEdit && Model.Items.Count == 0;
 }
 
 <mm-form>
+    <input type="hidden" asp-for="From" />
     <input type="hidden" asp-for="MailboxId" />
     <input type="hidden" asp-for="UserId" />
 
-    <mm-form-section title='@L["Access to this mailbox"]' icon="users">
-        @if (Model.IsEdit)
+    <mm-form-section title='@L["Access"]' icon="users">
+        @if (nothingLeft)
         {
-            <input type="hidden" asp-for="Input.UserId" />
-            <mm-field asp-for="UserName" kind="readonly" label='@L["User"]' />
+            <p>@(Model.FromPerson ? L["There is no other mailbox."] : L["Everybody already has access."])</p>
         }
         else
         {
-            <mm-picker asp-for="Input.UserId" asp-items="Model.UserItems" label='@L["User"]' placeholder='@L["Select a user…"]' />
-        }
+            @if (!Model.IsEdit)
+            {
+                <mm-picker asp-for="Input.Id" asp-items="Model.Items" label='@(Model.FromPerson ? L["Mailbox"] : L["Person"])'
+                           placeholder='@(Model.FromPerson ? L["Choose a mailbox…"] : L["Choose a person…"])' />
+            }
 
-        <fieldset class="mat-field mat-fieldset" id="Input_Access">
-            <legend class="mat-legend">@L["Access"]</legend>
-            <div class="mat-checks">
-                @foreach (var item in Model.AccessItems)
-                {
-                    <label class="mat-check">
-                        <input type="radio" id="Input_Access_@item.Value" name="Input.Access" value="@item.Value" checked="@(Model.Input.Access == item.Value)" />
-                        <span class="mat-check__text"><strong>@item.Text</strong><small class="mat-muted">@accessHelp[item.Value]</small></span>
-                    </label>
-                }
-            </div>
-        </fieldset>
+            <fieldset class="mat-field mat-fieldset" id="Input_Access">
+                <legend class="@(Model.IsEdit ? "mat-sr-only" : "mat-legend")">@L["Access"]</legend>
+                <div class="mat-checks">
+                    @foreach (var (level, help) in DelegateModel.Levels)
+                    {
+                        <label class="mat-check">
+                            <input type="radio" id="Input_Access_@level" name="Input.Access" value="@level" checked="@(Model.Input.Access == level.ToString())" />
+                            <span class="mat-check__text">@L[MailboxAccessService.LevelText(level)]<small class="mat-muted">@L[help]</small></span>
+                        </label>
+                    }
+                </div>
+            </fieldset>
+        }
     </mm-form-section>
 
     <mm-button-row>
-        <mm-button variant="primary" type="submit" icon="save">@L["Save"]</mm-button>
-        <mm-button variant="secondary" href="@($"/Admin/Mailboxes/Access?id={Model.MailboxId}")" icon="back">@L["Back"]</mm-button>
+        @if (!nothingLeft)
+        {
+            <mm-button variant="primary" icon="@(Model.IsEdit ? "save" : "user-plus")">@(Model.IsEdit ? L["Save"] : L["Give access"])</mm-button>
+        }
+        <mm-button variant="secondary" href="@Model.Back" icon="back">@L["Back"]</mm-button>
         <mm-button-spacer />
         @if (Model.IsEdit)
         {
-            <mm-button variant="danger" type="submit" handler="Delete" icon="trash" confirm='@L["Remove the access of this user?"]' confirm-ok='@L["Remove access"]'>@L["Remove access"]</mm-button>
+            <mm-button variant="danger" handler="Delete" icon="trash" confirm='@(L["Take this access away?"].Value + (Model.HasFullControl ? " " + L["Forwarding rules are switched off."].Value : null))'
+                       confirm-ok='@L["Take access away"]'>@L["Take access away"]</mm-button>
         }
     </mm-button-row>
 </mm-form>

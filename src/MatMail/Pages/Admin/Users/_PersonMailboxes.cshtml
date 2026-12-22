@@ -1,0 +1,61 @@
+@model MatMail.Pages.Admin.Users.PersonMailboxes
+@{
+    string PageOf(MailboxAccessRow row) => row.Reason switch
+    {
+        AccessReason.Own => $"/Admin/Mailboxes/Edit?id={row.MailboxId}",
+        AccessReason.Given when row.Type != MailboxType.Unassigned => $"/Admin/Mailboxes/Delegate?from=person&mailboxId={row.MailboxId}&userId={Model.UserId}",
+        _ => $"/Admin/Mailboxes/Access?id={row.MailboxId}",
+    };
+}
+<mm-list>
+    @if (!Model.HasOwn)
+    {
+        <mm-alert kind="info" icon="inbox">
+            <div class="mm-next">
+                <span>@string.Format(L["{0} has no mailbox."].Value, Model.Name)</span>
+                @if (Model.CanHaveOne)
+                {
+                    <mm-button variant="primary" small="true" href="@($"/Admin/Mailboxes/Edit?owner={Model.UserId}")">@L["Create a mailbox"]</mm-button>
+                }
+            </div>
+        </mm-alert>
+    }
+
+    @if (Model.Rows.Count > 0)
+    {
+        <mm-table item-count="Model.Rows.Count" caption='@L["Mailboxes"]'>
+            <thead>
+                <tr>
+                    <th>@L["Mailbox"]</th>
+                    <th>@L["Access"]</th>
+                    <th>@L["Why"]</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr data-row-href="@PageOf(row)">
+                        <td class="mat-table__primary">
+                            <div class="mat-table__name">
+                                <div>
+                                    <a href="@PageOf(row)">@(row.Type == MailboxType.Unassigned ? L["Unassigned"].Value : row.Name)</a>
+                                    @foreach (string address in row.Addresses)
+                                    {
+                                        <small>@address</small>
+                                    }
+                                </div>
+                            </div>
+                        </td>
+                        <td>@L[MailboxAccessService.LevelText(row.Access)]</td>
+                        <td>@AccessText.Why(row, L, Fmt)</td>
+                    </tr>
+                }
+            </tbody>
+        </mm-table>
+    }
+
+    <mm-list-actions>
+        <mm-button variant="@(Model.HasOwn ? "primary" : "secondary")" href="@($"/Admin/Mailboxes/Delegate?from=person&userId={Model.UserId}")" icon="user-plus">@L["Give access"]</mm-button>
+        <mm-button variant="secondary" href="/Admin/Users" icon="back">@L["Back"]</mm-button>
+    </mm-list-actions>
+</mm-list>

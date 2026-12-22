@@ -383,8 +383,8 @@ public class MailboxQuotaWebTests : IAsyncLifetime
     {
         IServiceProvider services = scope.ServiceProvider;
         EditModel page = new(
-            services.GetRequiredService<MatMailDbContext>(), services.GetRequiredService<MailboxService>(), services.GetRequiredService<MailboxAccessService>(),
-            services.GetRequiredService<MailboxUsageService>(), services.GetRequiredService<IStringLocalizer<SharedResource>>()) { Id = id };
+            services.GetRequiredService<MailboxService>(), services.GetRequiredService<MailboxAccessService>(), services.GetRequiredService<MailboxUsageService>(),
+            services.GetRequiredService<CurrentUser>(), services.GetRequiredService<IStringLocalizer<SharedResource>>()) { Id = id };
         return Prepare(page);
     }
 
@@ -563,7 +563,7 @@ public class MailboxQuotaWebTests : IAsyncLifetime
         Assert.True(edit.Usage.LocalBytes > 4000);
 
         EditModel create = EditOf(scope, 0);
-        create.Input = new EditModel.InputModel { Name = "Team", Type = nameof(MailboxType.Shared), QuotaGb = 1m };
+        create.Input = new EditModel.InputModel { Name = "Team", Address = "team@example.test", Type = nameof(MailboxType.Shared), QuotaGb = 1m };
         Assert.IsType<RedirectToPageResult>(await create.OnPostAsync());
         using IServiceScope check = _host.Scope();
         Mailbox team = await check.ServiceProvider.GetRequiredService<MatMailDbContext>().Mailboxes.AsNoTracking().SingleAsync(m => m.Name == "Team");

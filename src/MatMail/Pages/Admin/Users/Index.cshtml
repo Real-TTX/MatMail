@@ -1,79 +1,71 @@
 @page "/Admin/Users"
 @model MatMail.Pages.Admin.Users.IndexModel
 @{
-    ViewData["Breadcrumb"] = "Administration / Users";
-    ViewData["Title"] = L["Users"].Value;
-    ViewData["Description"] = L["People who can sign in to the web client, IMAP and SMTP of this tenant."].Value;
+    ViewData["Breadcrumb"] = "Administration / People";
+    ViewData["Title"] = L["People"].Value;
 }
 
+<partial name="_PeopleTabs" model='("people", Model.OpenInvitations)' />
+
 <mm-list>
-    <mm-toolbar count="Model.Paged.Total">
-        <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search name, login or e-mail…"]' />
-        <mm-toolbar-select name="RoleId" label='@L["Role"]' value="@Model.RoleId">
+    <mm-toolbar count="Model.Count">
+        <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search name or e-mail…"]' />
+        <mm-toolbar-select name="Show" label='@L["Show"]' value="@Model.Show">
+            <option value="">@L["Everybody"]</option>
+            <option value="guests">@L["Guests"]</option>
+            <option value="nomailbox">@L["Without a mailbox"]</option>
+            <option value="noemail">@L["Without an e-mail address"]</option>
+            <option value="inactive">@L["Inactive"]</option>
+        </mm-toolbar-select>
+        <mm-toolbar-select name="RoleId" label='@L["Role"]' value="@Model.RoleId?.ToString()">
             <option value="">@L["All roles"]</option>
             @foreach (var role in Model.Roles)
             {
-                <option value="@role.Id">@role.Name</option>
+                <option value="@role.Id">@RoleText.Name(role.Role, L)</option>
             }
-        </mm-toolbar-select>
-        <mm-toolbar-select name="Status" label='@L["Status"]' value="@Model.Status">
-            <option value="">@L["All"]</option>
-            <option value="active">@L["Active"]</option>
-            <option value="inactive">@L["Inactive"]</option>
-            <option value="locked">@L["Locked"]</option>
         </mm-toolbar-select>
         <mm-toolbar-select name="Sort" label='@L["Sort"]' value="@Model.Sort">
             <option value="name_asc">@L["Name (A–Z)"]</option>
             <option value="name_desc">@L["Name (Z–A)"]</option>
-            <option value="login_asc">@L["E-mail"]</option>
             <option value="lastlogin_desc">@L["Last sign-in"]</option>
-            <option value="created_desc">@L["Newest first"]</option>
         </mm-toolbar-select>
     </mm-toolbar>
 
-    <mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No users match."]' empty-icon="users">
+    <mm-table item-count="Model.People.Count" empty-text='@L["No people match."]' empty-icon="users" caption='@L["People"]'>
         <thead>
             <tr>
-                <th>@L["User"]</th>
-                <th class="mat-hide-sm">@L["Roles"]</th>
+                <th>@L["Person"]</th>
+                <th>@L["Role"]</th>
+                <th>@L["Mailbox"]</th>
                 <th class="mat-hide-sm">@L["Last sign-in"]</th>
-                <th>@L["Status"]</th>
-                <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
             </tr>
         </thead>
         <tbody>
-            @foreach (var user in Model.Paged.Rows)
+            @foreach (var person in Model.People)
             {
-                <tr data-row-href="/Admin/Users/Edit?id=@user.Id">
-                    <td>
-                        <div class="mat-table__name"><span><a href="/Admin/Users/Edit?id=@user.Id">@user.DisplayName</a> @if (user.InDirectory) { <mm-badge kind="muted" icon="server">@L["Directory"]</mm-badge> }<small>@user.AccountName</small></span></div>
-                    </td>
-                    <td class="mat-hide-sm">
-                        <div class="mat-row">@foreach (var role in user.Roles) { <span class="mat-tag">@role</span> }</div>
-                    </td>
-                    <td class="mat-hide-sm">@Fmt.Ago(user.LastLoginDate)</td>
-                    <td>
-                        <div class="mat-row">
-                            @if (!user.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
-                            else if (user.BlockedByDirectory) { <mm-badge kind="warn">@L["Blocked by the directory"]</mm-badge> }
-                            else if (user.LockedUntilDate > DateTime.UtcNow) { <mm-badge kind="warn">@L["Locked"]</mm-badge> }
-                            else { <mm-badge kind="ok">@L["Active"]</mm-badge> }
-                            @if (user.TwoFactor) { <mm-badge kind="info" icon="smartphone">2FA</mm-badge> }
+                string target = (person.IsGuest ? "/Admin/Users/Guest?id=" : "/Admin/Users/Edit?id=") + person.Id;
+                <tr data-row-href="@target">
+                    <td class="mat-table__primary">
+                        <div class="mat-table__name mm-named">
+                            <div><a href="@target">@person.Name</a><small>@person.AccountName</small></div>
+                            @if (person.IsGuest) { <mm-badge kind="muted">@L["Guest"]</mm-badge> }
+                            @if (person.State == PersonState.Inactive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
+                            @if (person.State == PersonState.Locked) { <mm-badge kind="warn">@L["Locked"]</mm-badge> }
+                            @if (person.State == PersonState.DirectoryDisabled) { <mm-badge kind="warn">@L["Locked by the directory"]</mm-badge> }
+                            @if (!person.HasEmail) { <mm-badge kind="warn">@L["Without an e-mail address"]</mm-badge> }
                         </div>
                     </td>
-                    <td class="mat-table__cell-actions">
-                        <div class="mat-table__actions">
-                            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Admin/Users/Edit?id=@user.Id" data-tip="@L["Edit"]" aria-label="@L["Edit"]"><mm-icon name="edit" /></a>
-                        </div>
-                    </td>
+                    <td>@(person.Roles.Count == 0 ? "–" : string.Join(", ", person.Roles.Select(r => RoleText.Name(r, L))))</td>
+                    <td>@if (person.Mailbox is null) { <mm-badge kind="muted">@L["No mailbox"]</mm-badge> } else { @person.Mailbox }</td>
+                    <td class="mat-hide-sm">@(person.IsGuest ? "–" : person.LastSignIn is null ? L["Never"].Value : Fmt.DateTimeText(person.LastSignIn))</td>
                 </tr>
             }
         </tbody>
     </mm-table>
 
-    <mm-pagination current-page="Model.Paged.PageNumber" total-pages="Model.Paged.TotalPages" total-count="Model.Paged.Total" page-size="Model.Paged.PageSize" />
+    <mm-pagination current-page="Model.PageNumber" total-pages="Model.TotalPages" total-count="Model.Count" page-size="Pager.DefaultPageSize" />
 
     <mm-list-actions>
-        <mm-button variant="primary" href="/Admin/Users/Edit" icon="user-plus">@L["New user"]</mm-button>
+        <mm-button variant="primary" href="/Admin/Users/New" icon="user-plus">@L["Add person"]</mm-button>
     </mm-list-actions>
 </mm-list>

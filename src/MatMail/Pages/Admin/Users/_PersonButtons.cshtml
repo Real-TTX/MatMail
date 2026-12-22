@@ -1,0 +1,14 @@
+@model MatMail.Pages.Admin.Users.EditModel
+@* The end of the tabs that have something to save. *@
+<mm-button-row>
+    @if (!Model.IsFixed)
+    {
+        <mm-button variant="primary" icon="save">@(Model.NamesLost is null ? L["Save"] : L["Change now"])</mm-button>
+    }
+    <mm-button variant="secondary" href="/Admin/Users" icon="back">@L["Back"]</mm-button>
+    <mm-button-spacer />
+    @if (!Model.IsSelf && !Model.IsFixed)
+    {
+        <mm-button variant="danger" type="button" icon="trash" data-dialog-open="person-delete">@L["Delete"]</mm-button>
+    }
+</mm-button-row>

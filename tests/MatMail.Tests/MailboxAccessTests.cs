@@ -363,7 +363,7 @@ public class MailboxAccessTests : IAsyncLifetime
     }
 
     [DbFact]
-    public async Task A_mailbox_is_found_by_the_name_of_its_owner_guests_too()
+    public async Task A_mailbox_is_found_by_the_name_of_its_people_guests_too()
     {
         long box = await _host.ReadAsync(async db =>
         {
@@ -373,21 +373,25 @@ public class MailboxAccessTests : IAsyncLifetime
             return created.Id;
         });
 
-        async Task<(long, string?)[]> SearchAsync(string text)
+        async Task<(long, string)[]> SearchAsync(string text)
         {
             using IServiceScope scope = Scope(_adminA, _a);
-            var page = new IndexModel(scope.ServiceProvider.GetRequiredService<MatMailDbContext>(), scope.ServiceProvider.GetRequiredService<MailboxAccessService>())
+            var page = new IndexModel(scope.ServiceProvider.GetRequiredService<MailboxService>(), scope.ServiceProvider.GetRequiredService<MailboxAccessService>())
             {
                 Search = text, PageContext = new PageContext { HttpContext = new DefaultHttpContext() },
             };
             await page.OnGetAsync();
-            return page.Paged.Rows.Select(m => (m.Id, page.OwnerName(m.Id))).ToArray();
+            return page.Paged.Rows.Select(m => (m.Id, page.NamesOf(m.Id))).ToArray();
         }
 
         Assert.Equal([(box, "carol")], await SearchAsync("carol"));
         Assert.Equal([(_seed.AliceMailbox.Id, "Alice")], await SearchAsync("alice"));
         Assert.Empty(await SearchAsync("admin-b"));
         Assert.Empty(await SearchAsync("nobody of this name"));
+
+        // somebody the mailbox was given to finds it too, and stands beside it
+        await SetAsync(_adminA, _a, box, _adminA.Id, MailboxAccess.Read);
+        Assert.Equal([(box, "carol, admin-a")], await SearchAsync("admin-a"));
     }
 
     [DbFact]
@@ -399,8 +403,8 @@ public class MailboxAccessTests : IAsyncLifetime
             IServiceProvider services = scope.ServiceProvider;
             var http = new DefaultHttpContext();
             var page = new EditModel(
-                services.GetRequiredService<MatMailDbContext>(), services.GetRequiredService<MailboxService>(), services.GetRequiredService<MailboxAccessService>(),
-                services.GetRequiredService<MailboxUsageService>(), services.GetRequiredService<IStringLocalizer<SharedResource>>())
+                services.GetRequiredService<MailboxService>(), services.GetRequiredService<MailboxAccessService>(), services.GetRequiredService<MailboxUsageService>(),
+                services.GetRequiredService<CurrentUser>(), services.GetRequiredService<IStringLocalizer<SharedResource>>())
             {
                 Id = _seed.AliceMailbox.Id, PageContext = new PageContext { HttpContext = http },
                 Input = new EditModel.InputModel { Name = "Alice", Type = nameof(MailboxType.Personal), OwnerUserId = personId, IsActive = true },

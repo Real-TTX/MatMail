@@ -2,18 +2,22 @@ using MatMail.Data;
 using MatMail.Messaging;
 using MatMail.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Admin.Mailboxes;
 
+/// <summary>Creates a mailbox with its first address, or changes the general data of one.</summary>
 public class EditModel(
-    MatMailDbContext db, MailboxService mailboxes, MailboxAccessService access, MailboxUsageService usageService, IStringLocalizer<SharedResource> l) : PageModel
+    MailboxService mailboxes, MailboxAccessService access, MailboxUsageService usageService, CurrentUser current, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
+
+    /// <summary>A new mailbox: the person it is for, when somebody comes from their page.</summary>
+    [BindProperty(SupportsGet = true)]
+    public long? Owner { get; set; }
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
@@ -27,25 +31,29 @@ public class EditModel(
     /// <summary>The name of the new owner while the page asks.</summary>
     public string? AsksFor { get; private set; }
 
+    public MailboxType Type { get; private set; } = MailboxType.Shared;
+    public string? Address { get; private set; }
+    public string? OwnerName { get; private set; }
+
     /// <summary>What the mailbox holds (existing mailboxes only) and where.</summary>
     public MailboxUsage Usage { get; private set; } = MailboxUsage.Empty;
 
     /// <summary>The limit as it is stored (the form shows what was typed).</summary>
     public long? QuotaBytesStored { get; private set; }
-    public IReadOnlyList<FolderUsage> FolderUsages { get; private set; } = Array.Empty<FolderUsage>();
-    public string TypeText { get; private set; } = string.Empty;
-    public IReadOnlyList<SelectListItem> UserItems { get; private set; } = Array.Empty<SelectListItem>();
+    public IReadOnlyList<FolderUsage> FolderUsages { get; private set; } = [];
+    public IReadOnlyList<SelectListItem> OwnerItems { get; private set; } = [];
 
-    public IReadOnlyList<SelectListItem> TypeItems => new[]
-    {
-        new SelectListItem(l["Personal mailbox of a user"].Value, nameof(MailboxType.Personal)),
-        new SelectListItem(l["Shared mailbox (public folder)"].Value, nameof(MailboxType.Shared)),
-    };
+    /// <summary>A mailbox gets its address in one of them; without any it has none yet.</summary>
+    public IReadOnlyList<string> Domains { get; private set; } = [];
+    public bool CanAddDomain => current.Can(Permissions.DomainsManage);
 
     public class InputModel
     {
-        public string Name { get; set; } = string.Empty;
-        public string Type { get; set; } = nameof(MailboxType.Personal);
+        public string? Name { get; set; }
+
+        /// <summary>A new mailbox only: its first address.</summary>
+        public string? Address { get; set; }
+        public string Type { get; set; } = nameof(MailboxType.Shared);
         public long? OwnerUserId { get; set; }
         public string? Description { get; set; }
         public bool IsActive { get; set; } = true;
@@ -55,70 +63,79 @@ public class EditModel(
     }
 
     private IReadOnlyList<PickItem> _possibleOwners = [];
+    private Mailbox? _mailbox;
 
     private const decimal BytesPerGb = 1024m * 1024m * 1024m;
 
     /// <summary>The limit in bytes (at least a megabyte, so that "0" is not a mailbox that takes nothing); null = none.</summary>
     private long? QuotaBytes => Input.QuotaGb is decimal gb and > 0 ? (long)Math.Max(1024m * 1024m, Math.Round(gb * BytesPerGb)) : null;
 
+    private MailboxInput General => new(Input.Name ?? string.Empty, Input.Description, Input.IsActive, QuotaBytes);
+
     public async Task<IActionResult> OnGetAsync()
     {
-        await LoadListsAsync();
-        if (!IsEdit)
+        if (await LoadAsync() is { } elsewhere)
         {
-            return Page();
+            return elsewhere;
         }
 
-        Mailbox? mailbox = await db.Mailboxes.AsNoTracking().FirstOrDefaultAsync(m => m.Id == Id && m.Type != MailboxType.Unassigned);
-        if (mailbox is null)
+        if (_mailbox is { } mailbox)
         {
-            return NotFound();
+            Input = new InputModel
+            {
+                Name = mailbox.Name,
+                Type = mailbox.Type.ToString(),
+                OwnerUserId = mailbox.OwnerUserId,
+                Description = mailbox.Description,
+                IsActive = mailbox.IsActive,
+                QuotaGb = mailbox.QuotaBytes is long quota ? Math.Round(quota / BytesPerGb, 2) : null,
+            };
+        }
+        else if (_possibleOwners.FirstOrDefault(p => p.Id == Owner) is { } person)
+        {
+            Input = new InputModel { Name = person.Name, Type = nameof(MailboxType.Personal), OwnerUserId = person.Id, Address = Proposal(person.Detail) };
         }
 
-        Input = new InputModel
-        {
-            Name = mailbox.Name,
-            Type = mailbox.Type.ToString(),
-            OwnerUserId = mailbox.OwnerUserId,
-            Description = mailbox.Description,
-            IsActive = mailbox.IsActive,
-            QuotaGb = mailbox.QuotaBytes is long quota ? Math.Round(quota / BytesPerGb, 2) : null,
-        };
-        TypeText = TypeLabel(mailbox.Type);
         return Page();
     }
 
+    /// <summary>The name somebody signs in with, when a mailbox here can have it as its address.</summary>
+    private string? Proposal(string? accountName) => accountName is not null && Domains.Contains(MailAddresses.DomainOf(accountName)) ? accountName : null;
+
     public async Task<IActionResult> OnPostAsync()
     {
-        await LoadListsAsync();
-        string name = Input.Name?.Trim() ?? string.Empty;
-        if (name.Length == 0)
+        if (await LoadAsync() is { } elsewhere)
         {
-            ModelState.AddModelError("Input.Name", l["Name is required."]);
+            return elsewhere;
         }
 
-        Mailbox? mailbox = null;
-        if (IsEdit)
+        if (string.IsNullOrWhiteSpace(Input.Name))
         {
-            mailbox = await db.Mailboxes.FirstOrDefaultAsync(m => m.Id == Id && m.Type != MailboxType.Unassigned);
-            if (mailbox is null)
-            {
-                return NotFound();
-            }
-
-            TypeText = TypeLabel(mailbox.Type);
+            ModelState.AddModelError("Input.Name", l[MailboxService.NameMissing]);
         }
 
-        MailboxType type = mailbox?.Type ?? (Input.Type == nameof(MailboxType.Shared) ? MailboxType.Shared : MailboxType.Personal);
-        long? ownerId = type == MailboxType.Personal ? Input.OwnerUserId : null;
-        if (type == MailboxType.Personal && ownerId is null)
-        {
-            ModelState.AddModelError("Input.OwnerUserId", l["A personal mailbox needs an owner."]);
-        }
-
-        if (Input.QuotaGb is decimal limit && (limit < 0 || limit > 100000))
+        if (Input.QuotaGb is < 0 or > 100000)
         {
             ModelState.AddModelError("Input.QuotaGb", l["The limit must be between 0 and 100000 gigabytes (empty: no limit)."]);
+        }
+
+        return _mailbox is { } mailbox ? await ChangeAsync(mailbox.OwnerUserId) : await CreateAsync();
+    }
+
+    private async Task<IActionResult> CreateAsync()
+    {
+        Type = Input.Type == nameof(MailboxType.Personal) ? MailboxType.Personal : MailboxType.Shared;
+        long? owner = Type == MailboxType.Personal ? Input.OwnerUserId : null;
+        if (Type == MailboxType.Personal && owner is null)
+        {
+            ModelState.AddModelError("Input.OwnerUserId", l["Choose the person it belongs to."]);
+        }
+
+        // Without a domain it can have none; mail then comes in through an external account.
+        string? address = Domains.Count == 0 ? null : Input.Address?.Trim();
+        if (address?.Length == 0 || (address is null && Domains.Count > 0))
+        {
+            ModelState.AddModelError("Input.Address", l[UserService.EmailMissing]);
         }
 
         if (!ModelState.IsValid)
@@ -126,49 +143,52 @@ public class EditModel(
             return Page();
         }
 
-        if (mailbox is null)
+        (long? id, string? error) = owner is long person
+            ? await mailboxes.CreatePersonalAsync(Input.Name!, person, address, HttpContext.RequestAborted)
+            : address is null ? ((await mailboxes.CreateMailboxAsync(Input.Name!, MailboxType.Shared, null)).Id, null)
+            : await mailboxes.CreateSharedAsync(Input.Name!, address, HttpContext.RequestAborted);
+        if (id is null)
         {
-            Mailbox? created;
-            if (ownerId is long person)
-            {
-                (long? id, string? error) = await mailboxes.CreatePersonalAsync(name, person, null);
-                if (id is null)
-                {
-                    ModelState.AddModelError("Input.OwnerUserId", l[error!]);
-                    return Page();
-                }
-
-                created = await db.Mailboxes.FirstAsync(m => m.Id == id);
-            }
-            else
-            {
-                created = await mailboxes.CreateMailboxAsync(name, type, null);
-            }
-
-            created.Description = Clean(Input.Description);
-            created.IsActive = Input.IsActive;
-            created.QuotaBytes = QuotaBytes;
-            await db.SaveChangesAsync();
-
-            this.Notify(l["The mailbox was created. Add its addresses now."].Value);
-            return RedirectToPage("Addresses", new { created.Id });
+            ModelState.AddModelError(error is MailboxService.HasMailbox or MailboxService.NotInCompany ? "Input.OwnerUserId" : "Input.Address", l[error!]);
+            return Page();
         }
 
-        if (ownerId != mailbox.OwnerUserId)
+        await mailboxes.SaveAsync(id.Value, General, HttpContext.RequestAborted);
+        this.Notify(l["The mailbox was created."].Value);
+        return Owner is not null && Owner == owner
+            ? RedirectToPage("/Admin/Users/Edit", new { Id = owner, Tab = "mailboxes" })
+            : RedirectToPage("Access", new { id });
+    }
+
+    /// <param name="before">The owner of today; none when somebody has left.</param>
+    private async Task<IActionResult> ChangeAsync(long? before)
+    {
+        long? owner = Type == MailboxType.Personal ? Input.OwnerUserId : null;
+        if (Type == MailboxType.Personal && owner is null && before is not null)
         {
-            if (HandOverTo != ownerId)
+            ModelState.AddModelError("Input.OwnerUserId", l["Choose the person it belongs to."]);
+        }
+
+        if (!ModelState.IsValid)
+        {
+            return Page();
+        }
+
+        if (owner is long next && next != before)
+        {
+            if (HandOverTo != owner)
             {
-                AsksFor = _possibleOwners.FirstOrDefault(p => p.Id == ownerId)?.Name;
+                AsksFor = _possibleOwners.FirstOrDefault(p => p.Id == owner)?.Name;
                 if (AsksFor is null)
                 {
                     // Not one of the list: they got a mailbox while the form was open, or they do not belong here (any more).
-                    ModelState.AddModelError("Input.OwnerUserId", l[await mailboxes.CheckOwnerAsync(ownerId!.Value, mailbox.TenantId) ?? MailboxService.NotInCompany]);
+                    ModelState.AddModelError("Input.OwnerUserId", l[await mailboxes.CheckOwnerAsync(next, current.TenantId ?? 0) ?? MailboxService.NotInCompany]);
                 }
 
                 return Page();
             }
 
-            string? refused = await mailboxes.SetOwnerAsync(Id, ownerId);
+            string? refused = await mailboxes.SetOwnerAsync(Id, owner);
             if (refused is not null)
             {
                 ModelState.AddModelError("Input.OwnerUserId", l[refused]);
@@ -176,50 +196,60 @@ public class EditModel(
             }
         }
 
-        mailbox.Name = name;
-        mailbox.Description = Clean(Input.Description);
-        mailbox.IsActive = Input.IsActive;
-        mailbox.QuotaBytes = QuotaBytes;
-        await db.SaveChangesAsync();
-
+        await mailboxes.SaveAsync(Id, General, HttpContext.RequestAborted);
         this.Notify(l["The mailbox was saved."].Value);
         return RedirectToPage("Index");
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()
     {
-        // Folders, messages, addresses and delegations go with it (cascading deletes in the database).
-        int deleted = await db.Mailboxes.Where(m => m.Id == Id && m.Type != MailboxType.Unassigned).ExecuteDeleteAsync();
-        if (deleted == 0)
+        if (!await mailboxes.DeleteAsync(Id, HttpContext.RequestAborted))
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         this.Notify(l["The mailbox was deleted."].Value);
         return RedirectToPage("Index");
     }
 
-    private string TypeLabel(MailboxType type) => type == MailboxType.Shared ? l["Shared mailbox (public folder)"].Value : l["Personal mailbox of a user"].Value;
-
-    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private async Task LoadListsAsync()
+    /// <summary>What both ways need. Returns where to go instead when the mailbox is not there, or the person cannot have one.</summary>
+    private async Task<IActionResult?> LoadAsync()
     {
         _possibleOwners = await access.ListPeopleToPickAsync(null, HttpContext.RequestAborted);
-        if (IsEdit && (await access.ListPeopleAsync(Id, HttpContext.RequestAborted)).FirstOrDefault(p => p.Reason == AccessReason.Own) is { } owner)
+        if (!IsEdit)
+        {
+            Domains = await mailboxes.ListDomainsAsync(HttpContext.RequestAborted);
+            OwnerItems = Items(_possibleOwners);
+            OwnerName = _possibleOwners.FirstOrDefault(p => p.Id == Owner)?.Name;
+            return Owner is long person && OwnerName is null ? await CannotOwnAsync(person) : null;
+        }
+
+        _mailbox = await mailboxes.GetAsync(Id, HttpContext.RequestAborted);
+        if (_mailbox is null || _mailbox.Type == MailboxType.Unassigned)
+        {
+            return this.Gone(l);
+        }
+
+        (Type, QuotaBytesStored) = (_mailbox.Type, _mailbox.QuotaBytes);
+        Address = (await mailboxes.GetAddressesAsync(Id, HttpContext.RequestAborted)).FirstOrDefault();
+        Usage = await usageService.GetAsync(Id, HttpContext.RequestAborted);
+        FolderUsages = await usageService.GetFoldersAsync(Id, HttpContext.RequestAborted);
+        if ((await access.ListPeopleAsync(Id, HttpContext.RequestAborted)).FirstOrDefault(p => p.Reason == AccessReason.Own) is { } owner)
         {
             // The owner of today is not among those without a mailbox; without them the field would show a number.
             _possibleOwners = [new PickItem(owner.UserId, owner.Name, owner.AccountName, owner.IsGuest), .. _possibleOwners];
         }
 
-        UserItems = _possibleOwners
-            .Select(p => new SelectListItem(p.IsGuest ? $"{p.Name} ({p.Detail}, {l["Guest"].Value})" : $"{p.Name} ({p.Detail})", p.Id.ToString())).ToList();
-
-        if (IsEdit)
-        {
-            Usage = await usageService.GetAsync(Id);
-            FolderUsages = await usageService.GetFoldersAsync(Id);
-            QuotaBytesStored = await db.Mailboxes.AsNoTracking().Where(m => m.Id == Id).Select(m => m.QuotaBytes).FirstOrDefaultAsync();
-        }
+        OwnerItems = Items(_possibleOwners);
+        return null;
     }
+
+    private async Task<IActionResult> CannotOwnAsync(long person)
+    {
+        this.Notify(l[await mailboxes.CheckOwnerAsync(person, current.TenantId ?? 0, HttpContext.RequestAborted) ?? MailboxService.NotInCompany].Value, NoticeKind.Warn);
+        return RedirectToPage("Index");
+    }
+
+    private List<SelectListItem> Items(IReadOnlyList<PickItem> people)
+        => people.Select(p => new SelectListItem($"{p.Name} · {p.Detail}{(p.IsGuest ? $" ({l["Guest"].Value})" : null)}", p.Id.ToString())).ToList();
 }

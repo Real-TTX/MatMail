@@ -1,0 +1,109 @@
+@page "/Admin/Users/New"
+@model MatMail.Pages.Admin.Users.NewModel
+@{
+    ViewData["Breadcrumb"] = "Administration / People / Add person";
+    ViewData["Title"] = L["Add person"].Value;
+    ViewData["Width"] = "narrow";
+
+    // Without a script the field is always there; with one only while the e-mail is none of the company (matmail.js).
+    bool needsDomain = Model.Domains.Count == 0;
+    string[] more = ["Input.Username", "Input.JobTitle"];
+}
+
+<mm-form>
+    <input type="hidden" name="Kept" value="@Model.Kept" />
+
+    @if (Model.Shows == NewModel.Step.Invitation)
+    {
+        @foreach (var (name, value) in Model.Typed("Input.RoleId"))
+        {
+            <input type="hidden" name="@name" value="@value" />
+        }
+
+        <mm-form-section title='@L["Invitation"]' icon="mail">
+            <p>@L["This person gets an invitation. You can create a mailbox once they have accepted."]</p>
+            <dl class="mat-kv">
+                <dt>@L["E-mail"]</dt>
+                <dd>@Model.Input.Email</dd>
+            </dl>
+            <partial name="_RoleChecks" model='new RoleChecks("Input.RoleId", Model.Roles, Model.Input.RoleId is long id ? [id] : [], One: true, ShowLegend: true)' />
+        </mm-form-section>
+
+        <mm-button-row>
+            <mm-button variant="primary" handler="Invite" icon="send">@L["Invite"]</mm-button>
+            <mm-button variant="secondary" handler="Form" icon="back">@L["Back"]</mm-button>
+        </mm-button-row>
+    }
+    else if (Model.Waiting is { } waiting)
+    {
+        @foreach (var (name, value) in Model.Typed("Input.TakeMailboxId"))
+        {
+            <input type="hidden" name="@name" value="@value" />
+        }
+
+        <input type="hidden" name="Input.TakeMailboxId" value="@waiting.Id" />
+        <mm-form-section title='@L["Mailbox"]' icon="inbox">
+            <p>@string.Format(L["There is a mailbox with this address (messages: {0}). {1} gets it."].Value, waiting.Messages.ToString("N0"), Model.Input.DisplayName)</p>
+            @if (waiting.People.Count > 0)
+            {
+                <p>@string.Format(L["These people keep their access: {0}"].Value, string.Join(", ", waiting.People))</p>
+            }
+            <p>@L["Forwarding rules are switched off."]</p>
+        </mm-form-section>
+
+        <mm-button-row>
+            <mm-button variant="primary" icon="user-plus">@L["Add person with this mailbox"]</mm-button>
+            <mm-button variant="secondary" handler="Form" icon="back">@L["Back"]</mm-button>
+        </mm-button-row>
+    }
+    else
+    {
+        <mm-form-section title='@L["Person"]' icon="user">
+            <mm-field asp-for="Input.DisplayName" label='@L["Name"]' autocomplete="off" autofocus="autofocus" />
+            <mm-field asp-for="Input.Email" kind="email" label='@L["E-mail"]' autocomplete="off" help='@L["Somebody who has an account already gets an invitation."]' />
+            @if (Model.KnownId is long known)
+            {
+                <div><mm-button variant="secondary" small="true" href="@($"/Admin/Users/Edit?id={known}")">@L["Open"]</mm-button></div>
+            }
+
+            @if (needsDomain)
+            {
+                <mm-field asp-for="Input.CreateMailbox" kind="checkbox" label='@L["Create a mailbox"]' help='@L["Add a domain first."]' disabled="disabled" />
+                @if (Model.CanAddDomain)
+                {
+                    <div><mm-button variant="secondary" small="true" href="/Admin/Domains/Edit" icon="globe">@L["Add domain"]</mm-button></div>
+                }
+            }
+            else
+            {
+                <mm-field asp-for="Input.CreateMailbox" kind="checkbox" label='@L["Create a mailbox"]' />
+                <div data-show-if="Input.CreateMailbox" data-show-value="true">
+                    <mm-field asp-for="Input.PrimaryAddress" kind="email" label='@L["Address of the mailbox"]' autocomplete="off" help='@L["Empty: the e-mail above."]'
+                              data-mailbox-address="Input.Email" data-mailbox-domains="@string.Join(' ', Model.Domains)" />
+                </div>
+            }
+
+            <partial name="_RoleChecks" model='new RoleChecks("Input.RoleId", Model.Roles, Model.Input.RoleId is long id ? [id] : [], One: true, ShowLegend: true)' />
+
+            <mm-field asp-for="Input.Password" kind="password" label='@L["Password"]' autocomplete="new-password" reveal="true"
+                      help='@(Model.Kept is not null ? L["Empty: the password you typed."] : Model.WithMatIdentity ? L["Empty: the person gets an invitation and signs in through MatIdentity."] : L["At least 10 characters."])' />
+            <mm-field asp-for="Input.MustChangePassword" kind="checkbox" label='@L["Change it at the first sign-in"]' />
+        </mm-form-section>
+
+        <details class="mat-collapse" open="@more.Any(field => Model.ErrorOf(field) is not null)">
+            <summary>@L["More details"]<mm-icon name="chevron-down" class="mat-accordion__chev" /></summary>
+            <div class="mat-accordion__body mat-stack">
+                <mm-form-section title='@L["Account"]' icon="key" columns="2">
+                    <mm-field asp-for="Input.Username" label='@L["Username"]' autocomplete="off" help='@L["For devices and old mail programs."]' />
+                    <mm-field asp-for="Input.JobTitle" label='@L["Job title"]' autocomplete="off" />
+                </mm-form-section>
+                <partial name="_PersonFields" for="Input" />
+            </div>
+        </details>
+
+        <mm-button-row>
+            <mm-button variant="primary" icon="user-plus">@L["Add person"]</mm-button>
+            <mm-button variant="secondary" href="/Admin/Users" icon="back">@L["Back"]</mm-button>
+        </mm-button-row>
+    }
+</mm-form>

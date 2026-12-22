@@ -1,152 +1,184 @@
 @page "/Admin/Users/Edit"
 @model MatMail.Pages.Admin.Users.EditModel
 @{
-    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Users / Edit user" : "Administration / Users / New user";
-    ViewData["Title"] = Model.IsEdit ? Model.Input.DisplayName : L["New user"].Value;
+    ViewData["Breadcrumb"] = "Administration / People / Edit person";
+    ViewData["Title"] = Model.Account.DisplayName;
     ViewData["Width"] = "narrow";
 
-    // What else ends with the account is said before it is deleted.
-    string elsewhere = Model.WorksElsewhere ? " " + L["The person also works in other companies. Access there ends too."].Value : string.Empty;
+    bool Wrong(params string[] fields) => fields.Any(field => ViewData.ModelState.TryGetValue("Input." + field, out var entry) && entry.Errors.Count > 0);
+}
+
+@if (Model.SignInAddress is { } address)
+{
+    // What the new person needs to sign in; the password was typed by whoever reads this, and is not shown again.
+    string name = Model.Account.Email ?? Model.Account.Username ?? string.Empty;
+    <mm-card title='@string.Format(L["Give {0} these details."].Value, Model.Account.DisplayName)' icon="user-plus" accent="true">
+        <div class="mm-next">
+            <dl class="mat-kv">
+                <dt>@L["Web address"]</dt>
+                <dd>@address</dd>
+                <dt>@(Model.Account.Email is null ? L["Username"] : L["E-mail"])</dt>
+                <dd>@name</dd>
+            </dl>
+            <mm-button variant="secondary" type="button" icon="copy" data-copy="@($"{address}\n{name}")">@L["Copy"]</mm-button>
+        </div>
+    </mm-card>
+}
+
+@if (Model.IsFixed)
+{
+    <mm-alert kind="info" icon="shield">@L["Only platform administrators can change this person."]</mm-alert>
 }
 
 <mm-form>
     <input type="hidden" asp-for="Id" />
-    @if (Model.Waiting is { } waiting)
-    {
-        <mm-alert kind="warn" id="user-waiting-mailbox">
-            @string.Format(L["There is a mailbox with this address (messages: {0}). {1} gets it."].Value, waiting.Messages.ToString("N0"), Model.Input.DisplayName)
-            @if (waiting.People.Count > 0)
+    <input type="hidden" name="Kept" value="@Model.Kept" />
+    <input type="hidden" name="NamesAgreed" value="@Model.NamesAgreed" />
+
+    <mm-tabs active="@Model.Tab">
+        <mm-tab-panel title='@L["Person"]' icon="user" key="person">
+            @if (Model.NamesLost is { } lost)
             {
-                @string.Format(L["These people keep their access: {0}"].Value, string.Join(", ", waiting.People))
+                <mm-alert kind="warn" id="person-names">@string.Format(L["Mail programs and devices that use “{0}” need the new name."].Value, lost)</mm-alert>
             }
-            @L["Forwarding rules are switched off."]
-        </mm-alert>
-        <input type="hidden" name="Input.TakeMailboxId" value="@waiting.Id" />
-    }
 
-    @* The cards of a tab stand in a stack: a tab panel does not space its children by itself. *@
-    <mm-tabs>
-        <mm-tab-panel title='@L["General"]' icon="user">
-            <div class="mat-stack">
-                <mm-form-section title='@L["User"]' icon="user" columns="2">
-                    <mm-field asp-for="Input.DisplayName" label='@L["Name"]' autocomplete="off" autofocus="autofocus" />
-                    <mm-field asp-for="Input.Email" kind="email" label='@L["E-mail"]' autocomplete="off" />
-                    <mm-field asp-for="Input.Username" label='@L["Username"]' autocomplete="off" readonly="@(Model.DirectoryUser is null ? null : "readonly")"
-                              help='@(Model.DirectoryUser is null ? L["For devices and old mail programs."].Value : L["The username comes from the directory."].Value)' />
-                    <mm-field asp-for="Input.ContactEmail" kind="email" label='@L["Contact address"]' />
-                    <mm-field asp-for="Input.JobTitle" label='@L["Job title"]' />
-                </mm-form-section>
-                <partial name="_PersonFields" for="Input" />
-            </div>
-        </mm-tab-panel>
-
-        <mm-tab-panel title='@L["Access"]' icon="shield">
-            <div class="mat-stack">
-                @if (Model.DirectoryUser is { } directory)
+            <mm-form-section title='@L["Person"]' icon="user">
+                <mm-field asp-for="Input.DisplayName" label='@L["Name"]' autocomplete="off" help='@(Model.InDirectory ? L["Comes from the directory."].Value : null)' />
+                <mm-field asp-for="Input.Email" kind="email" label='@L["E-mail"]' autocomplete="off"
+                          help='@(Model.Account.Email is null && Model.Person.Mailbox?.Address is not null ? L["Suggested: the address of the mailbox."].Value : null)' />
+                @if (Model.Account.Email is not null && !Model.Person.EmailIsProven)
                 {
-                    <mm-form-section title='@L["Password"]' icon="key">
-                        <mm-alert kind="@(directory.BlockedSince is null ? "info" : "warn")" icon="@(directory.BlockedSince is null ? "server" : "lock")">
-                            @string.Format(L["Signs in through the directory “{0}”: the password is the one of the directory and is changed there. Name and contact data are taken over from the directory."].Value, directory.Name)
-                            @if (directory.BlockedSince is not null)
-                            {
-                                <strong> @string.Format(L["Blocked since {0}: the directory no longer has the person, has disabled them or no longer lets them in."].Value, Fmt.DateTimeText(directory.BlockedSince))</strong>
-                            }
-                        </mm-alert>
-                    </mm-form-section>
+                    <div class="mm-field-state"><mm-badge kind="warn">@L["Not confirmed"]</mm-badge></div>
                 }
-                else
-                {
-                    <mm-form-section title='@L["Password"]' icon="key">
-                        <mm-field asp-for="Input.Password" kind="password" label='@(Model.IsEdit ? L["New password"].Value : L["Password"].Value)'
-                                  autocomplete="new-password" reveal="true"
-                                  help='@(Model.IsEdit ? L["Leave empty to keep the current password."].Value : L["At least 10 characters."].Value)' />
-                        <mm-field asp-for="Input.MustChangePassword" kind="checkbox" label='@L["The user must choose a new password at the next sign-in"]' />
-                    </mm-form-section>
-                }
+            </mm-form-section>
 
-                <mm-form-section title='@L["Permissions"]' icon="shield">
-                    <mm-picker asp-for="Input.RoleIds" asp-items="Model.RoleItems" multiple="true" label='@L["Roles"]'
-                               help='@L["Roles decide what the user may administer. Access to other people’s mailboxes is delegated per mailbox."]' />
-                    <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' />
-                </mm-form-section>
-
-                @if (Model.IsEdit)
-                {
-                    <mm-form-section title='@L["Two-factor authentication"]' icon="smartphone"
-                                     description='@L["A code from an authenticator app after the password. The rules are set under Security and in the roles."]'>
-                        <dl class="mat-kv">
-                            <dt>@L["Status"]</dt>
-                            <dd>
-                                <div class="mat-row">
-                                    @if (Model.TwoFactor.Enabled) { <mm-badge kind="ok">@L["On"]</mm-badge> } else { <mm-badge kind="muted">@L["Off"]</mm-badge> }
-                                    @if (Model.TwoFactor.SetupRequired) { <mm-badge kind="warn">@L["Required, not set up yet"]</mm-badge> }
-                                    else if (Model.TwoFactor.Required) { <mm-badge kind="info">@L["Required"]</mm-badge> }
-                                </div>
-                            </dd>
-                        </dl>
-                        @if (Model.CanResetTwoFactor)
+            <details class="mat-collapse" open="@Wrong("Username", "ContactEmail")">
+                <summary>@L["More details"]<mm-icon name="chevron-down" class="mat-accordion__chev" /></summary>
+                <div class="mat-accordion__body mat-stack">
+                    <mm-form-section title='@L["Account"]' icon="key" columns="2">
+                        @if (Model.InDirectory)
                         {
-                            <p class="mat-hint">@L["Lost phone? “Reset two-factor authentication” (at the bottom) removes the authenticator app and the recovery codes and signs the user out everywhere. App passwords stay."]</p>
-                        }
-                    </mm-form-section>
-                }
-            </div>
-        </mm-tab-panel>
-
-        <mm-tab-panel title='@L["Mailbox"]' icon="inbox">
-            <div class="mat-stack">
-                @if (Model.IsEdit)
-                {
-                    <mm-form-section title='@L["Personal mailbox"]' icon="inbox">
-                        @if (Model.Mailbox is { } mailbox)
-                        {
-                            <dl class="mat-kv">
-                                <dt>@L["Mailbox"]</dt>
-                                <dd><a href="/Admin/Mailboxes/Edit?id=@mailbox.Id">@mailbox.Name</a></dd>
-                                <dt>@L["Addresses"]</dt>
-                                <dd>@(Model.MailboxAddresses.Count == 0 ? "–" : string.Join(", ", Model.MailboxAddresses))</dd>
-                            </dl>
+                            <mm-field asp-for="Input.Username" label='@L["Username"]' readonly="readonly" help='@L["The username comes from the directory."]' />
                         }
                         else
                         {
-                            <p class="mat-muted">@L["This user has no personal mailbox yet."]</p>
-                            <mm-field asp-for="Input.CreateMailbox" kind="checkbox" label='@L["Create a personal mailbox when saving"]' />
-                            <mm-field asp-for="Input.PrimaryAddress" kind="email" label='@L["Primary address"]' show-when-field="Input.CreateMailbox" show-when-value="true" />
+                            <mm-field asp-for="Input.Username" label='@L["Username"]' autocomplete="off" help='@L["For devices and old mail programs."]' />
+                        }
+                        <mm-field asp-for="Input.JobTitle" label='@L["Job title"]' autocomplete="off" />
+                        @if (Model.Account.ContactEmail is not null)
+                        {
+                            <mm-field asp-for="Input.ContactEmail" kind="email" label='@L["Contact address"]' autocomplete="off" />
                         }
                     </mm-form-section>
+                    <partial name="_PersonFields" for="Input" />
+                </div>
+            </details>
+            <partial name="_PersonButtons" model="Model" />
+        </mm-tab-panel>
+
+        <mm-tab-panel title='@L["Sign-in and role"]' icon="key" key="signin">
+            <mm-form-section title='@L["Sign-in"]' icon="key">
+                <dl class="mat-kv">
+                    <dt>@L["Sign-in"]</dt>
+                    <dd>@Model.SignInText</dd>
+                    <dt>@L["Last sign-in"]</dt>
+                    <dd>@(Model.Account.LastLoginDate is null ? L["Never"].Value : Fmt.DateTimeText(Model.Account.LastLoginDate))</dd>
+                    @if (Model.Person.State is PersonState.Locked or PersonState.DirectoryDisabled)
+                    {
+                        <dt>@L["Status"]</dt>
+                        <dd><mm-badge kind="warn">@(Model.Person.State == PersonState.Locked ? L["Locked"] : L["Locked by the directory"])</mm-badge></dd>
+                    }
+                    @if (Model.ShowsMatIdentity)
+                    {
+                        <dt>MatIdentity</dt>
+                        <dd>
+                            <div class="mat-row">
+                                @if (!Model.Connected)
+                                {
+                                    <mm-badge kind="muted">@L["Not connected"]</mm-badge>
+                                }
+                                else
+                                {
+                                    <mm-badge kind="ok">@L["Connected"]</mm-badge>
+                                    @if (!Model.Account.HasPassword && !Model.InDirectory)
+                                    {
+                                        <span class="mat-muted">@L["Set a password first."]</span>
+                                    }
+                                    else if (!Model.IsFixed)
+                                    {
+                                        <mm-button variant="secondary" small="true" handler="Disconnect" confirm='@string.Format(L["Disconnect {0} from MatIdentity? All sessions end."].Value, Model.Account.DisplayName)'
+                                                   confirm-ok='@L["Disconnect"]'>@L["Disconnect"]</mm-button>
+                                    }
+                                }
+                            </div>
+                        </dd>
+                    }
+                </dl>
+                @if (Model.InDirectory)
+                {
+                    <p class="mat-muted">@L["The password is managed in the directory."]</p>
                 }
                 else
                 {
-                    <mm-form-section title='@L["Personal mailbox"]' icon="inbox" description='@L["The mailbox holds the user’s mail and folders."]'>
-                        <mm-field asp-for="Input.CreateMailbox" kind="checkbox" label='@L["Create a personal mailbox"]' />
-                        <mm-field asp-for="Input.PrimaryAddress" kind="email" label='@L["Primary address"]' show-when-field="Input.CreateMailbox" show-when-value="true"
-                                  help='@L["Empty: the e-mail above."]' />
-                    </mm-form-section>
+                    <mm-field asp-for="Input.Password" kind="password" label='@L["New password"]' autocomplete="new-password" reveal="true"
+                              help='@(Model.Kept is null ? L["Empty: it stays as it is."] : L["Empty: the password you typed."])' />
+                    <mm-field asp-for="Input.MustChangePassword" kind="checkbox" label='@L["Change it at the next sign-in"]' />
                 }
-            </div>
+                @if (!Model.IsSelf)
+                {
+                    <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Off: the person cannot sign in."]' />
+                }
+            </mm-form-section>
+
+            <mm-form-section title='@L["Role"]' icon="shield">
+                @if (Model.RoleIsDecided)
+                {
+                    <mm-alert kind="info">@L["MatIdentity sets the role at every sign-in."]</mm-alert>
+                }
+                <partial name="_RoleChecks" model='new RoleChecks("Input.RoleIds", Model.Roles, Model.Input.RoleIds)' />
+            </mm-form-section>
+
+            <mm-form-section title='@L["Two-factor authentication"]' icon="smartphone">
+                <div class="mm-next">
+                    <div class="mat-row">
+                        @if (Model.TwoFactor.Enabled) { <mm-badge kind="ok">@L["On"]</mm-badge> } else { <mm-badge kind="muted">@L["Off"]</mm-badge> }
+                        @if (Model.TwoFactor.SetupRequired) { <mm-badge kind="warn">@L["Required, not set up yet"]</mm-badge> }
+                        else if (Model.TwoFactor.Required) { <mm-badge kind="info">@L["Required"]</mm-badge> }
+                    </div>
+                    @if (Model.CanResetTwoFactor)
+                    {
+                        <mm-button variant="secondary" small="true" handler="ResetTwoFactor" icon="rotate-ccw"
+                                   confirm='@L["Reset two-factor authentication? The person sets it up again and is signed out everywhere."]' confirm-ok='@L["Reset"]'>@L["Reset two-factor authentication"]</mm-button>
+                    }
+                </div>
+            </mm-form-section>
+            <partial name="_PersonButtons" model="Model" />
         </mm-tab-panel>
+
+        @if (Model.Mailboxes is { } mailboxes)
+        {
+            <mm-tab-panel title='@L["Mailboxes"]' icon="inbox" key="mailboxes">
+                <partial name="_PersonMailboxes" model="mailboxes" />
+            </mm-tab-panel>
+        }
     </mm-tabs>
 
-    <mm-button-row>
-        <mm-button variant="primary" type="submit" icon="save">@(Model.Waiting is null ? L["Save"] : L["Add person with this mailbox"])</mm-button>
-        <mm-button variant="secondary" href="/Admin/Users" icon="back">@L["Back"]</mm-button>
-        <mm-button-spacer />
-        @if (Model.CanResetTwoFactor)
+    <mm-dialog id="person-delete" title='@string.Format(L["Delete {0}?"].Value, Model.Account.DisplayName)' icon="trash" size="sm">
+        @if (Model.Person.Mailbox is not null)
         {
-            <mm-button variant="danger" type="submit" handler="ResetTwoFactor" icon="rotate-ccw"
-                       confirm='@L["Reset two-factor authentication of this user? They have to set it up again, and they are signed out everywhere."]' confirm-ok='@L["Reset"]'>@L["Reset two-factor authentication"]</mm-button>
+            <mm-field asp-for="DeleteMailbox" kind="checkbox" label='@L["Also delete the mailbox with all messages"]' />
         }
-
-        @if (Model.IsEdit && !Model.IsSelf)
-        {
-            @if (Model.Mailbox is not null)
+        <p>
+            @L["Forwarding rules are switched off."]
+            @if (Model.WorksElsewhere)
             {
-                <mm-button variant="danger" type="submit" handler="DeleteWithMailbox" icon="trash"
-                           confirm='@(L["Delete this user and their mailbox with all messages? This cannot be undone."].Value + elsewhere)' confirm-ok='@L["Delete with mailbox"]'>@L["Delete with mailbox"]</mm-button>
+                @L["The person also works in other companies. Access there ends too."]
             }
-
-            <mm-button variant="danger" type="submit" handler="Delete" icon="trash"
-                       confirm='@(L["Delete this user? Their mailbox is kept."].Value + elsewhere)' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
-        }
-    </mm-button-row>
+        </p>
+        <p><strong>@L["This cannot be undone."]</strong></p>
+        <mm-dialog-foot>
+            <mm-button variant="secondary" type="button" data-dialog-close="data-dialog-close">@L["Cancel"]</mm-button>
+            <mm-button variant="danger" handler="Delete">@L["Delete"]</mm-button>
+        </mm-dialog-foot>
+    </mm-dialog>
 </mm-form>

@@ -1,12 +1,14 @@
 @page "/Admin/Mailboxes/Address"
 @model MatMail.Pages.Admin.Mailboxes.AddressModel
 @{
-    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Mailboxes / Addresses / Edit address" : "Administration / Mailboxes / Addresses / New address";
-    ViewData["Title"] = Model.IsEdit ? Model.Input.Address : L["New address"].Value;
+    // Four parts, so that no part links by itself: "Addresses" needs the mailbox in its address.
+    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Mailboxes / Addresses / Edit address" : "Administration / Mailboxes / Addresses / Add address";
+    ViewData["Parent"] = $"/Admin/Mailboxes/Addresses?id={Model.MailboxId}";
+    ViewData["Title"] = Model.IsEdit ? L["Edit address"].Value : string.Format(L["Add an address to “{0}”"].Value, Model.MailboxName);
     ViewData["Width"] = "narrow";
 
     // An optional choice: its first row is "nothing" (the text of the placeholder), so that an account that was chosen can be taken away again.
-    var accountChoices = Model.AccountItems.Prepend(new SelectListItem(L["Default (matching account, otherwise direct delivery)"].Value, string.Empty)).ToList();
+    var accountChoices = Model.AccountItems.Prepend(new SelectListItem(L["Automatic"].Value, string.Empty)).ToList();
 }
 
 <mm-form>
@@ -14,26 +16,31 @@
     <input type="hidden" asp-for="Id" />
 
     <mm-form-section title='@L["Address"]' icon="at-sign">
-        <mm-field asp-for="Input.Address" kind="email" label='@L["E-mail address"]' placeholder="name@example.com" autofocus="autofocus"
-                  help='@L["Use *@example.com to catch every address of the domain that has no mailbox of its own."]' />
+        <mm-field asp-for="Input.Address" kind="email" label='@L["E-mail address"]' placeholder="name@example.com" autocomplete="off"
+                  help='@L["*@example.com catches every address of the domain that has no mailbox."]' />
+        @if (Model.Holder is { } holder && Model.CanOpenHolder)
+        {
+            <div><mm-button variant="secondary" small="true" href="@($"/Admin/Users/Edit?id={holder.Id}")">@string.Format(L["Open {0}"].Value, holder.Name)</mm-button></div>
+        }
         <mm-field asp-for="Input.IsPrimary" kind="checkbox" label='@L["Primary address of this mailbox"]' />
         <mm-field asp-for="Input.CanSend" kind="checkbox" label='@L["This mailbox may send as this address"]' />
-        <mm-picker asp-for="Input.SendAccountId" asp-items="accountChoices" label='@L["Send through"]' placeholder='@L["Default (matching account, otherwise direct delivery)"]'
-                   help='@L["The connected provider account whose SMTP server delivers mail sent as this address."]'
-                   show-when-field="Input.CanSend" show-when-value="true" />
+        @if (Model.AccountItems.Count > 0)
+        {
+            <mm-picker asp-for="Input.SendAccountId" asp-items="accountChoices" label='@L["Send through"]' placeholder='@L["Automatic"]' show-when-field="Input.CanSend" show-when-value="true" />
+        }
         @if (Model.CanRegisterDomain)
         {
-            <mm-field asp-for="Input.RegisterDomain" kind="checkbox" label='@L["Register the domain if it does not exist yet"]' />
+            <mm-field asp-for="Input.RegisterDomain" kind="checkbox" label='@L["Add the domain if it is new"]' />
         }
     </mm-form-section>
 
     <mm-button-row>
-        <mm-button variant="primary" type="submit" icon="save">@L["Save"]</mm-button>
+        <mm-button variant="primary" icon="@(Model.IsEdit ? "save" : "plus")">@(Model.IsEdit ? L["Save"] : L["Add address"])</mm-button>
         <mm-button variant="secondary" href="@($"/Admin/Mailboxes/Addresses?id={Model.MailboxId}")" icon="back">@L["Back"]</mm-button>
         <mm-button-spacer />
         @if (Model.IsEdit)
         {
-            <mm-button variant="danger" type="submit" handler="Delete" icon="trash" confirm='@L["Remove this address? Mail to it will no longer reach this mailbox."]' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
+            <mm-button variant="danger" handler="Delete" icon="trash" confirm='@L["Remove this address? Mail to it will no longer reach this mailbox."]' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
         }
     </mm-button-row>
 </mm-form>

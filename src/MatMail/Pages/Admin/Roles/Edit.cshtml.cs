@@ -40,11 +40,11 @@ public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser curr
         Role? role = await db.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == Id);
         if (role is null)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         IsBuiltIn = role.IsBuiltIn;
-        Input = new InputModel { Name = role.Name, Description = role.Description, Permissions = role.Permissions, RequiresTwoFactor = role.RequiresTwoFactor };
+        Input = new InputModel { Name = NameOf(role), Description = AboutOf(role), Permissions = role.Permissions, RequiresTwoFactor = role.RequiresTwoFactor };
         return Page();
     }
 
@@ -78,7 +78,7 @@ public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser curr
             Role? existing = await db.Roles.FirstOrDefaultAsync(r => r.Id == Id);
             if (existing is null)
             {
-                return NotFound();
+                return this.Gone(l);
             }
 
             role = existing;
@@ -89,8 +89,9 @@ public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser curr
             db.Roles.Add(role);
         }
 
-        role.Name = name;
-        role.Description = string.IsNullOrWhiteSpace(Input.Description) ? null : Input.Description.Trim();
+        // A built-in role is shown in the language of the reader; what they left alone stays as it is stored.
+        string? about = string.IsNullOrWhiteSpace(Input.Description) ? null : Input.Description.Trim();
+        (role.Name, role.Description) = (IsEdit && name == NameOf(role) ? role.Name : name, IsEdit && about == AboutOf(role) ? role.Description : about);
         role.Permissions = permissions;
         if (CanSetTwoFactor)
         {
@@ -109,7 +110,7 @@ public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser curr
         Role? role = await db.Roles.FirstOrDefaultAsync(r => r.Id == Id);
         if (role is null)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         if (role.IsBuiltIn)
@@ -120,7 +121,7 @@ public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser curr
 
         if (await db.UserRoles.AnyAsync(ur => ur.RoleId == Id))
         {
-            this.Notify(l["This role is still assigned to users."].Value, NoticeKind.Danger);
+            this.Notify(l["Some people still have this role."].Value, NoticeKind.Danger);
             return RedirectToPage(new { Id });
         }
 
@@ -130,4 +131,8 @@ public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser curr
         this.Notify(l["The role was deleted."].Value);
         return RedirectToPage("Index");
     }
+
+    private string NameOf(Role role) => RoleText.Name(new RoleLabel(role.Name, role.IsBuiltIn), l);
+
+    private string? AboutOf(Role role) => RoleText.Description(new RoleLabel(role.Name, role.IsBuiltIn), role.Description, l);
 }

@@ -1,49 +1,67 @@
 @page "/Admin/Mailboxes/Access"
 @model MatMail.Pages.Admin.Mailboxes.AccessModel
 @{
-    ViewData["Breadcrumb"] = "Administration / Mailboxes / Delegation";
+    ViewData["Breadcrumb"] = "Administration / Mailboxes / Access";
     ViewData["Title"] = Model.MailboxName;
+    ViewData["Description"] = MailboxText.Line(Model.Type, Model.Address, L);
     ViewData["Width"] = "narrow";
 }
 
-<partial name="_MailboxTabs" model='(Model.Id, "access")' />
+@if (Model.CanGive)
+{
+    <partial name="_MailboxTabs" model='(Model.Id, "access")' />
+}
 
-@* The explanation of the tab stands under the tabs, not in the page head: the tab bar keeps its place when one moves from tab to tab. *@
-<p class="mat-muted">
-    @(Model.IsShared
-        ? L["The users listed here work in this shared mailbox (public folder), for example everybody who answers info@."]
-        : L["The owner always has full access. Users listed here may also work in this mailbox, for example as a substitute."])
-</p>
+@if (Model.LocksMeOut)
+{
+    <mm-alert kind="info" icon="lock">
+        <div class="mm-next">
+            <span>@L["You have no access yourself."]</span>
+            <form method="post" asp-page-handler="GiveMe">
+                <input type="hidden" name="id" value="@Model.Id" />
+                <mm-button variant="secondary" small="true">@L["Give me access"]</mm-button>
+            </form>
+        </div>
+    </mm-alert>
+}
+
+@if (Model.People.Count > 0)
+{
+    <p class="mat-muted">@L["These people may use the mailbox."]</p>
+}
 
 <mm-list>
-    <mm-table item-count="Model.People.Count" empty-text='@L["Nobody else has access to this mailbox."]' empty-icon="users">
+    <mm-table item-count="Model.People.Count" empty-text='@L["Nobody can open this mailbox yet."]' empty-icon="users" caption='@L["Access"]'>
         <thead>
             <tr>
-                <th>@L["User"]</th>
+                <th>@L["Person"]</th>
                 <th>@L["Access"]</th>
-                <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
+                <th>@L["Why"]</th>
             </tr>
         </thead>
         <tbody>
             @foreach (var person in Model.People)
             {
-                <tr data-row-href="/Admin/Mailboxes/Delegate?mailboxId=@Model.Id&userId=@person.UserId">
-                    <td>
-                        <div class="mat-table__name"><span><a href="/Admin/Mailboxes/Delegate?mailboxId=@Model.Id&userId=@person.UserId">@person.Name</a><small>@person.AccountName</small></span></div>
-                    </td>
-                    <td><mm-badge kind="@(person.Access >= MailboxAccess.Send ? "warn" : "info")">@L[MailboxAccessService.LevelText(person.Access)]</mm-badge></td>
-                    <td class="mat-table__cell-actions">
-                        <div class="mat-table__actions">
-                            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Admin/Mailboxes/Delegate?mailboxId=@Model.Id&userId=@person.UserId" data-tip="@L["Edit"]" aria-label="@L["Edit"]"><mm-icon name="edit" /></a>
+                string? target = Model.PageOf(person);
+                <tr data-row-href="@target">
+                    <td class="mat-table__primary">
+                        <div class="mat-table__name mm-named">
+                            <div>@if (target is null) { @person.Name } else { <a href="@target">@person.Name</a> }<small>@person.AccountName</small></div>
+                            @if (person.IsGuest) { <mm-badge kind="muted">@L["Guest"]</mm-badge> }
                         </div>
                     </td>
+                    <td>@L[MailboxAccessService.LevelText(person.Access)]</td>
+                    <td>@AccessText.Why(person, L, Fmt)</td>
                 </tr>
             }
         </tbody>
     </mm-table>
 
     <mm-list-actions>
-        <mm-button variant="primary" href="@($"/Admin/Mailboxes/Delegate?mailboxId={Model.Id}")" icon="user-plus">@L["Add user"]</mm-button>
+        @if (Model.CanGive)
+        {
+            <mm-button variant="primary" href="@($"/Admin/Mailboxes/Delegate?mailboxId={Model.Id}")" icon="user-plus">@L["Give access"]</mm-button>
+        }
         <mm-button variant="secondary" href="/Admin/Mailboxes" icon="back">@L["Back"]</mm-button>
     </mm-list-actions>
 </mm-list>

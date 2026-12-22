@@ -238,7 +238,10 @@ public sealed class PeopleService(MatMailDbContext db, CurrentUser current, Acco
             return (NewPersonAnswer.Invalid, null);
         }
 
-        if (current.UserId is long asking && !tries.Allow("people-lookup", asking, MaxLookUpsPerHour, TimeSpan.FromHours(1)))
+        // In a domain this company has confirmed there is nothing to find out about others: a whole department is added in one go.
+        string domain = MailAddresses.DomainOf(address);
+        bool ours = await db.Domains.AnyAsync(d => d.TenantId == here && d.Name == domain && d.VerifiedDate != null, cancel);
+        if (!ours && current.UserId is long asking && !tries.Allow("people-lookup", asking, MaxLookUpsPerHour, TimeSpan.FromHours(1)))
         {
             return (NewPersonAnswer.TooMany, null);
         }
@@ -261,7 +264,6 @@ public sealed class PeopleService(MatMailDbContext db, CurrentUser current, Acco
             return (NewPersonAnswer.Here, null);   // an invitation would say the same
         }
 
-        string domain = MailAddresses.DomainOf(address);
         bool foreign = await db.Domains.IgnoreQueryFilters().AnyAsync(d => d.Name == domain && d.TenantId != here && d.VerifiedDate != null, cancel);
         return (elsewhere.Count > 0 || foreign ? NewPersonAnswer.Invite : NewPersonAnswer.Free, null);
     }

@@ -2,46 +2,39 @@ using MatMail.Data;
 using MatMail.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Admin.Mailboxes;
 
-public class AddressesModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) : PageModel
+/// <summary>The addresses of a mailbox.</summary>
+public class AddressesModel(MailboxService mailboxes, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
 
     public string MailboxName { get; private set; } = string.Empty;
-    public IReadOnlyList<MailboxAlias> Aliases { get; private set; } = Array.Empty<MailboxAlias>();
+    public MailboxType Type { get; private set; }
+    public IReadOnlyList<AddressRow> Addresses { get; private set; } = [];
 
     public async Task<IActionResult> OnGetAsync()
     {
-        Mailbox? mailbox = await db.Mailboxes.AsNoTracking().FirstOrDefaultAsync(m => m.Id == Id && m.Type != MailboxType.Unassigned);
-        if (mailbox is null)
+        if (await mailboxes.GetAsync(Id, HttpContext.RequestAborted) is not { } mailbox || mailbox.Type == MailboxType.Unassigned)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
-        MailboxName = mailbox.Name;
-        Aliases = await db.MailboxAliases.AsNoTracking().Include(a => a.SendAccount)
-            .Where(a => a.MailboxId == Id)
-            .OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Address)
-            .ToListAsync();
+        (MailboxName, Type) = (mailbox.Name, mailbox.Type);
+        Addresses = await mailboxes.ListAddressesAsync(Id, HttpContext.RequestAborted);
         return Page();
     }
 
     public async Task<IActionResult> OnPostMakePrimaryAsync(long aliasId)
     {
-        List<MailboxAlias> aliases = await db.MailboxAliases.Where(a => a.MailboxId == Id).ToListAsync();
-        MailboxAlias? target = aliases.FirstOrDefault(a => a.Id == aliasId);
-        if (target is null || target.IsCatchAll)
+        if (!await mailboxes.MakePrimaryAsync(Id, aliasId, HttpContext.RequestAborted))
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
-        aliases.ForEach(a => a.IsPrimary = a.Id == aliasId);
-        await db.SaveChangesAsync();
         this.Notify(l["The primary address was changed."].Value);
         return RedirectToPage(new { Id });
     }

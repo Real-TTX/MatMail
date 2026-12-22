@@ -44,15 +44,15 @@ public partial class EditModel(
 
     public IReadOnlyList<SelectListItem> SecurityItems => new[]
     {
-        new SelectListItem(l["STARTTLS (port 389, switched to encryption before anything is sent)"].Value, nameof(DirectorySecurity.StartTls)),
-        new SelectListItem(l["LDAPS (port 636, encrypted from the start)"].Value, nameof(DirectorySecurity.Ldaps)),
-        new SelectListItem(l["None (not encrypted: passwords travel in the clear)"].Value, nameof(DirectorySecurity.None)),
+        new SelectListItem(l["STARTTLS (port 389)"].Value, nameof(DirectorySecurity.StartTls)),
+        new SelectListItem(l["LDAPS (port 636)"].Value, nameof(DirectorySecurity.Ldaps)),
+        new SelectListItem(l["None: passwords travel unprotected"].Value, nameof(DirectorySecurity.None)),
     };
 
     public IReadOnlyList<SelectListItem> LookupItems => new[]
     {
-        new SelectListItem(l["From the person (memberOf: Active Directory, FreeIPA, OpenLDAP with the memberOf overlay)"].Value, nameof(GroupLookup.UserMemberOf)),
-        new SelectListItem(l["From the group (its member list: OpenLDAP without memberOf)"].Value, nameof(GroupLookup.GroupMembers)),
+        new SelectListItem(l["From the person (memberOf)"].Value, nameof(GroupLookup.UserMemberOf)),
+        new SelectListItem(l["From the group (list of its members)"].Value, nameof(GroupLookup.GroupMembers)),
     };
 
     public class InputModel
@@ -100,7 +100,7 @@ public partial class EditModel(
 
         if (Connection is null)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         Input = ToInput(Connection);
@@ -112,7 +112,7 @@ public partial class EditModel(
         await LoadAsync();
         if (IsEdit && Connection is null)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         if (!MayChange)
@@ -181,7 +181,7 @@ public partial class EditModel(
         await LoadAsync();
         if (Connection is null)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         Input = ToInput(Connection);
@@ -203,7 +203,7 @@ public partial class EditModel(
         int deleted = await db.DirectoryConnections.Where(d => d.Id == Id).ExecuteDeleteAsync();
         if (deleted == 0)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         this.Notify(l["The directory was deleted."].Value);
@@ -220,7 +220,8 @@ public partial class EditModel(
 
     private async Task LoadAsync()
     {
-        RoleItems = await db.Roles.AsNoTracking().OrderBy(r => r.Name).Select(r => new SelectListItem(r.Name, r.Id.ToString())).ToListAsync();
+        RoleItems = (await db.Roles.AsNoTracking().OrderBy(r => r.Name).Select(r => new { r.Id, r.Name, r.IsBuiltIn }).ToListAsync())
+            .Select(r => new SelectListItem(RoleText.Name(new RoleLabel(r.Name, r.IsBuiltIn), l), r.Id.ToString())).ToList();
         if (IsEdit)
         {
             Connection = await db.DirectoryConnections.AsNoTracking().FirstOrDefaultAsync(d => d.Id == Id);

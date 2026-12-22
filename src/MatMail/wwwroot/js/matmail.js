@@ -177,3 +177,29 @@
     root.addEventListener("mat:theme", labelThemeButton);
   });
 })();
+
+// ---- Add person: the address of the mailbox -----------------------------------------------------------
+// <input data-mailbox-address="Input.Email" data-mailbox-domains="example.com example.org">: the mailbox gets the e-mail of the person, so the field is only
+// there while that cannot be: then it says the part before the "@" with the first domain of the company. What somebody typed there is never touched.
+(function () {
+  "use strict";
+  var field = document.querySelector("[data-mailbox-domains]");
+  var email = field && document.querySelector('[name="' + field.getAttribute("data-mailbox-address") + '"]');
+  if (!email) { return; }
+  var domains = field.getAttribute("data-mailbox-domains").split(" ");
+  var proposed = "";
+
+  function follow() {
+    var at = email.value.trim().lastIndexOf("@");
+    var name = email.value.trim().slice(0, Math.max(at, 0));
+    var needed = name !== "" && domains.indexOf(email.value.trim().slice(at + 1).toLowerCase()) < 0;
+    if (field.value === proposed) {
+      proposed = needed ? name + "@" + domains[0] : "";
+      field.value = proposed;
+    }
+    field.closest(".mat-field").hidden = !needed && field.value === "" && !field.classList.contains("is-invalid");
+  }
+
+  email.addEventListener("input", follow);
+  follow();
+})();

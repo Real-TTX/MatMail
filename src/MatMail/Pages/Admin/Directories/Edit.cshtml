@@ -1,8 +1,8 @@
 @page "/Admin/Directories/Edit"
 @model MatMail.Pages.Admin.Directories.EditModel
 @{
-    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Directories / Edit directory" : "Administration / Directories / New directory";
-    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["New directory"].Value;
+    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Directories / Edit directory" : "Administration / Directories / Add directory";
+    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["Add directory"].Value;
     ViewData["Width"] = "narrow";
 }
 
@@ -34,8 +34,8 @@
             <mm-form-section title='@L["Directory"]' icon="server" columns="2">
                 <mm-field asp-for="Input.Name" label='@L["Name"]' placeholder='@L["e.g. Company Active Directory"]' autofocus="autofocus" />
                 <mm-field asp-for="Input.Preset" kind="select" label='@L["Usual values"]' asp-items="Model.PresetItems"
-                          help='@L["Fills in the filter, the login attribute and the attributes below; you can change them afterwards."]' />
-                <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Enabled (people of this directory can sign in)"]' full="true" />
+                          help='@L["Fills in the filter and the attributes; you can change them."]' />
+                <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Off: people of this directory cannot sign in."]' full="true" />
             </mm-form-section>
 
             <mm-form-section title='@L["Connection"]' icon="network" columns="2">
@@ -48,9 +48,9 @@
             </mm-form-section>
 
             <mm-form-section title='@L["Account that searches"]' icon="key" columns="2"
-                             description='@L["Looks up the people and the groups (read access is enough). Empty: the directory is asked anonymously. The passwords of the people are never read: they are checked by signing in as the person."]'>
+                             description='@L["Needs read access only. Empty: the directory is asked without an account."]'>
                 <mm-field asp-for="Input.BindDn" label='@L["Account"]' placeholder="cn=matmail,ou=service,dc=example,dc=com" autocomplete="off"
-                          help='@L["A distinguished name; Active Directory also takes name@example.com."]' />
+                          help='@L["Active Directory also takes name@example.com."]' />
                 <mm-field asp-for="Input.BindPassword" kind="password" label='@L["Password"]' autocomplete="new-password" reveal="true"
                           help='@(Model.HasStoredPassword ? L["Leave empty to keep the stored password. It is stored encrypted."].Value : L["Stored encrypted."].Value)' />
             </mm-form-section>
@@ -59,15 +59,15 @@
         <mm-tab-panel title='@L["People"]' icon="users">
             <mm-form-section title='@L["Who is a person"]' icon="search" columns="2">
                 <mm-field asp-for="Input.BaseDn" label='@L["Base"]' placeholder="ou=people,dc=example,dc=com" autocomplete="off" full="true"
-                          help='@L["Where the search starts; everything below it is searched. Active Directory: the domain, e.g. dc=example,dc=com."]' />
-                <mm-field asp-for="Input.UserFilter" label='@L["Filter"]' autocomplete="off"
-                          help='@L["An LDAP filter that matches the people, e.g. (objectClass=person)."]' />
-                <mm-field asp-for="Input.LoginAttribute" label='@L["Login attribute"]' autocomplete="off"
-                          help='@L["What people type as their login name: uid, sAMAccountName or userPrincipalName."]' />
+                          help='@L["Where the search starts, e.g. dc=example,dc=com."]' />
+                <mm-field asp-for="Input.UserFilter" label='@L["LDAP filter"]' autocomplete="off"
+                          help='@L["Finds the people, e.g. (objectClass=person)."]' />
+                <mm-field asp-for="Input.LoginAttribute" label='@L["Attribute of the username"]' autocomplete="off"
+                          help='@L["For example uid, sAMAccountName or userPrincipalName."]' />
             </mm-form-section>
 
             <mm-form-section title='@L["Attributes"]' icon="list" columns="2"
-                             description='@L["Which attribute of the directory fills which field of the user. Empty: the field is not filled from the directory. They are read at every sign-in and at every comparison."]'>
+                             description='@L["Which attribute fills which field. Empty: it is not filled from the directory."]'>
                 <mm-field asp-for="Input.DisplayNameAttribute" label='@L["Name"]' autocomplete="off" />
                 <mm-field asp-for="Input.EmailAttribute" label='@L["E-mail address"]' autocomplete="off" />
                 <mm-field asp-for="Input.FirstNameAttribute" label='@L["First name"]' autocomplete="off" />
@@ -79,7 +79,7 @@
             </mm-form-section>
         </mm-tab-panel>
 
-        <mm-tab-panel title='@L["Access"]' icon="shield">
+        <mm-tab-panel title='@L["Sign-in"]' icon="shield">
             <mm-form-section title='@L["Who may sign in"]' icon="shield">
                 <mm-field asp-for="Input.AllowedGroupDn" label='@L["Group"]' placeholder="cn=mail,ou=groups,dc=example,dc=com" autocomplete="off"
                           help='@L["Only the members of this group may sign in. Empty: everybody the filter finds."]' />
@@ -88,13 +88,12 @@
                           show-when-field="Input.GroupLookup" show-when-value="UserMemberOf" />
             </mm-form-section>
 
-            <mm-form-section title='@L["New users"]' icon="user-plus"
-                             description='@L["What somebody gets who signs in for the first time. A login name that exists on this server already always belongs to that user."]'>
-                <mm-field asp-for="Input.CreateUsersOnSignIn" kind="checkbox" label='@L["Somebody the directory lets in gets a user when they sign in for the first time"]' />
+            <mm-form-section title='@L["New people"]' icon="user-plus">
+                <mm-field asp-for="Input.CreateUsersOnSignIn" kind="checkbox" label='@L["Add people at their first sign-in"]' />
                 <mm-picker asp-for="Input.DefaultRoleIds" asp-items="Model.RoleItems" multiple="true" label='@L["Roles"]'
-                           placeholder='@L["Add role…"]' help='@L["Empty: the role “User”."]' />
+                           placeholder='@L["Add role…"]' help='@L["Empty: the role “Mail only”."]' />
                 <mm-field asp-for="Input.CreateMailbox" kind="checkbox"
-                          label='@L["A personal mailbox, with the address of the directory when it is one of the domains of the tenant"]' />
+                          label='@L["Create a mailbox"]' help='@L["With the address from the directory when its domain is one of yours."]' />
             </mm-form-section>
         </mm-tab-panel>
     </mm-tabs>
@@ -110,7 +109,7 @@
             @if (check.Sample.Count > 0)
             {
                 <mm-table item-count="check.Sample.Count">
-                    <thead><tr><th>@L["Name"]</th><th>@L["Login name"]</th><th class="mat-hide-sm">@L["E-mail address"]</th></tr></thead>
+                    <thead><tr><th>@L["Name"]</th><th>@L["Username"]</th><th class="mat-hide-sm">@L["E-mail address"]</th></tr></thead>
                     <tbody>
                         @foreach (var person in check.Sample)
                         {
@@ -143,13 +142,13 @@
         @if (Model.IsEdit)
         {
             <mm-button variant="secondary" type="submit" handler="Compare" icon="refresh">@L["Compare now"]</mm-button>
-            <mm-button variant="secondary" href="/Admin/Directories/Import?id=@Model.Id" icon="user-plus">@L["Import people"]</mm-button>
+            <mm-button variant="secondary" href="/Admin/Directories/Import?id=@Model.Id" icon="user-plus">@L["Add people"]</mm-button>
         }
         <mm-button-spacer />
         @if (Model.IsEdit && Model.MayChange)
         {
             <mm-button variant="danger" type="submit" handler="Delete" icon="trash"
-                       confirm='@string.Format(L["Delete this directory? The {0} users that sign in through it stay, but they cannot sign in until an administrator gives each of them a password."].Value, Model.LinkedUsers)' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
+                       confirm='@string.Format(L["Delete this directory? {0} people stay and need a password to sign in."].Value, Model.LinkedUsers)' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
         }
     </mm-button-row>
 </mm-form>

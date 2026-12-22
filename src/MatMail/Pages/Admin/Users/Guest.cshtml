@@ -1,0 +1,60 @@
+@page "/Admin/Users/Guest"
+@model MatMail.Pages.Admin.Users.GuestModel
+@{
+    ViewData["Breadcrumb"] = "Administration / People / Guest";
+    ViewData["Title"] = Model.Guest.Name;
+    ViewData["Width"] = "narrow";
+}
+
+<mm-form>
+    <input type="hidden" asp-for="Id" />
+
+    <mm-tabs active="@Model.Tab">
+        <mm-tab-panel title='@L["Guest"]' icon="user" key="person">
+            <mm-form-section title='@L["Guest"]' icon="user">
+                <dl class="mat-kv">
+                    <dt>@L["Name"]</dt>
+                    <dd>@Model.Guest.Name</dd>
+                    <dt>@(Model.Guest.AccountName?.Contains('@') == true ? L["E-mail"] : L["Username"])</dt>
+                    <dd>@(Model.Guest.AccountName ?? "–")</dd>
+                    <dt>@L["Guest since"]</dt>
+                    <dd>@Fmt.DateText(Model.Guest.GuestSince)</dd>
+                    <dt>@L["Two-factor authentication"]</dt>
+                    <dd>@if (Model.Guest.TwoFactor) { <mm-badge kind="ok">@L["On"]</mm-badge> } else { <mm-badge kind="muted">@L["Off"]</mm-badge> }</dd>
+                </dl>
+                <p class="mat-muted">@L["The company this person comes from manages the account."]</p>
+            </mm-form-section>
+
+            <mm-form-section title='@L["Role"]' icon="shield">
+                <partial name="_RoleChecks" model='new RoleChecks("RoleIds", Model.Roles, Model.RoleIds)' />
+            </mm-form-section>
+
+            <mm-button-row>
+                <mm-button variant="primary" icon="save">@L["Save"]</mm-button>
+                <mm-button variant="secondary" href="/Admin/Users" icon="back">@L["Back"]</mm-button>
+                <mm-button-spacer />
+                <mm-button variant="danger" type="button" icon="logout" data-dialog-open="guest-remove">@L["Remove from the company"]</mm-button>
+            </mm-button-row>
+        </mm-tab-panel>
+
+        @if (Model.Mailboxes is { } mailboxes)
+        {
+            <mm-tab-panel title='@L["Mailboxes"]' icon="inbox" key="mailboxes">
+                <partial name="_PersonMailboxes" model="mailboxes" />
+            </mm-tab-panel>
+        }
+    </mm-tabs>
+
+    <mm-dialog id="guest-remove" title='@string.Format(L["Remove {0} from the company?"].Value, Model.Guest.Name)' icon="logout" size="sm">
+        <p>@L["Roles and access here end."]</p>
+        @if (Model.Guest.Mailbox is not null)
+        {
+            <mm-field asp-for="DeleteMailbox" kind="checkbox" label='@L["Also delete the mailbox with all messages"]' />
+            <p>@L["Forwarding rules are switched off."]</p>
+        }
+        <mm-dialog-foot>
+            <mm-button variant="secondary" type="button" data-dialog-close="data-dialog-close">@L["Cancel"]</mm-button>
+            <mm-button variant="danger" handler="Remove">@L["Remove from the company"]</mm-button>
+        </mm-dialog-foot>
+    </mm-dialog>
+</mm-form>

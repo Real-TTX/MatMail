@@ -1,0 +1,48 @@
+@page "/Admin/Users/Invitations"
+@model MatMail.Pages.Admin.Users.InvitationsModel
+@{
+    ViewData["Breadcrumb"] = "Administration / People / Invitations";
+    ViewData["Title"] = L["People"].Value;
+}
+
+<partial name="_PeopleTabs" model='("invitations", InvitationsModel.CountOpen(Model.Invitations))' />
+
+<mm-list>
+    <mm-table item-count="Model.Invitations.Count" empty-text='@L["No invitations yet."]' empty-icon="mail" caption='@L["Invitations"]'>
+        <thead>
+            <tr>
+                <th>@L["E-mail"]</th>
+                <th>@L["Role"]</th>
+                <th>@L["Invited by"]</th>
+                <th>@L["Valid until"]</th>
+                <th>@L["Status"]</th>
+                <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var invitation in Model.Invitations)
+            {
+                <tr>
+                    <td class="mat-table__primary"><div class="mat-table__name">@invitation.Identifier</div></td>
+                    <td>@(invitation.Roles.Count == 0 ? "–" : string.Join(", ", invitation.Roles.Select(r => RoleText.Name(r, L))))</td>
+                    <td>@(invitation.InvitedBy ?? "–")</td>
+                    <td>@(invitation.State == InvitationState.Open ? Fmt.DateText(invitation.ExpiresDate) : "–")</td>
+                    <td><mm-badge kind="@InvitationsModel.KindOf(invitation)">@Model.StatusOf(invitation)</mm-badge></td>
+                    <td class="mat-table__cell-actions">
+                        @if (InvitationsModel.IsOpen(invitation))
+                        {
+                            <form method="post" asp-page-handler="Withdraw" data-confirm="@string.Format(L["Withdraw the invitation to {0}?"].Value, invitation.Identifier)" data-confirm-ok="@L["Withdraw"]">
+                                <input type="hidden" name="id" value="@invitation.Id" />
+                                <mm-button variant="secondary" small="true">@L["Withdraw"]</mm-button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </mm-table>
+
+    <mm-list-actions>
+        <mm-button variant="primary" href="/Admin/Users/New" icon="user-plus">@L["Add person"]</mm-button>
+    </mm-list-actions>
+</mm-list>

@@ -1,0 +1,15 @@
+@model MatMail.Pages.Admin.Users.RoleChecks
+@* A role with permissions one does not hold oneself is shown and stays as it is: nobody hands it out or takes it away. *@
+<fieldset class="mat-field mat-fieldset @(Model.Error is null ? null : "is-invalid")">
+    <legend class="@(Model.ShowLegend ? "mat-legend" : "mat-sr-only")">@L["Role"]</legend>
+    <div class="mat-checks">
+        @foreach (var choice in Model.Roles)
+        {
+            <label class="mat-check">
+                <input type="@(Model.One ? "radio" : "checkbox")" name="@Model.Field" value="@choice.Id" checked="@Model.Chosen.Contains(choice.Id)" disabled="@(!choice.Grantable)" />
+                <span class="mat-check__text">@RoleText.Name(choice.Role, L)<small class="mat-muted">@RoleText.Description(choice.Role, choice.Description, L)</small></span>
+            </label>
+        }
+    </div>
+    <span class="mat-error" aria-live="polite">@Model.Error</span>
+</fieldset>

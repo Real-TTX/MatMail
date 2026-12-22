@@ -3,16 +3,15 @@
 @{
     ViewData["Breadcrumb"] = "Administration / Mailboxes";
     ViewData["Title"] = L["Mailboxes"].Value;
-    ViewData["Description"] = L["Where mail lives: personal mailboxes of users and shared mailboxes (public folders) that several users work in."].Value;
 }
 
 <mm-list>
     <mm-toolbar count="Model.Paged.Total">
-        <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search name or address…"]' />
+        <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search name, address or person…"]' />
         <mm-toolbar-select name="Type" label='@L["Type"]' value="@Model.Type">
             <option value="">@L["All"]</option>
             <option value="Personal">@L["Personal"]</option>
-            <option value="Shared">@L["Shared (public folder)"]</option>
+            <option value="Shared">@L["Shared"]</option>
         </mm-toolbar-select>
         <mm-toolbar-select name="Status" label='@L["Status"]' value="@Model.Status">
             <option value="">@L["All"]</option>
@@ -28,54 +27,47 @@
         </mm-toolbar-select>
     </mm-toolbar>
 
-    <mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No mailboxes match."]' empty-icon="inbox">
+    <mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No mailboxes match."]' empty-icon="inbox" caption='@L["Mailboxes"]'>
         <thead>
             <tr>
                 <th>@L["Mailbox"]</th>
+                <th>@L["Access"]</th>
                 <th class="mat-hide-sm">@L["Type"]</th>
-                <th>@L["Addresses"]</th>
-                <th class="mat-num mat-hide-sm">@L["Delegates"]</th>
                 <th class="mat-num mat-hide-sm">@L["Messages"]</th>
                 <th class="mat-num mat-hide-sm">@L["Storage"]</th>
-                <th>@L["Status"]</th>
-                <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
             </tr>
         </thead>
         <tbody>
             @foreach (var mailbox in Model.Paged.Rows)
             {
-                <tr data-row-href="/Admin/Mailboxes/Edit?id=@mailbox.Id">
-                    <td>
-                        <div class="mat-table__name"><span><a href="/Admin/Mailboxes/Edit?id=@mailbox.Id">@mailbox.Name</a>@if (Model.OwnerName(mailbox.Id) is { } owner) { <small>@owner</small> }</span></div>
+                bool unassigned = mailbox.Type == MailboxType.Unassigned;
+                string people = "/Admin/Mailboxes/Access?id=" + mailbox.Id;
+                string target = unassigned ? people : "/Admin/Mailboxes/Edit?id=" + mailbox.Id;
+                string names = Model.NamesOf(mailbox.Id);
+                <tr data-row-href="@target">
+                    <td class="mat-table__primary">
+                        <div class="mat-table__name mm-named">
+                            <div>
+                                <a href="@target">@MailboxText.Name(mailbox.Name, mailbox.Type, L)</a>
+                                @if (mailbox.Address is not null) { <small>@mailbox.Address@(mailbox.AddressCount > 1 ? $" +{mailbox.AddressCount - 1}" : null)</small> }
+                            </div>
+                            @if (mailbox.Address is null && !unassigned) { <mm-badge kind="warn">@L["No address"]</mm-badge> }
+                            @if (mailbox.Type == MailboxType.Personal && !mailbox.HasOwner) { <mm-badge kind="warn">@L["No owner"]</mm-badge> }
+                            @if (!mailbox.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
+                        </div>
                     </td>
-                    <td class="mat-hide-sm">
-                        @if (mailbox.Type == MailboxType.Shared) { <mm-badge kind="info" icon="users">@L["Public folder"]</mm-badge> }
-                        else { <mm-badge kind="muted" icon="user">@L["Personal"]</mm-badge> }
-                    </td>
-                    <td>
-                        @if (mailbox.PrimaryAddress is null) { <span class="mat-muted">–</span> }
-                        else { <span>@mailbox.PrimaryAddress @if (mailbox.AddressCount > 1) { <span class="mat-muted">+@(mailbox.AddressCount - 1)</span> }</span> }
-                    </td>
-                    <td class="mat-num mat-hide-sm">@Model.DelegateCount(mailbox.Id)</td>
-                    <td class="mat-num mat-hide-sm">@mailbox.MessageCount</td>
+                    <td>@if (names.Length == 0) { <mm-badge kind="warn">@L["Nobody"]</mm-badge> } else { <a href="@people">@names</a> }</td>
+                    <td class="mat-hide-sm">@MailboxText.Kind(mailbox.Type, L)</td>
+                    <td class="mat-num mat-hide-sm">@mailbox.Messages.ToString("N0")</td>
                     <td class="mat-num mat-hide-sm">
                         @if (mailbox.QuotaBytes is long quota)
                         {
-                            int percent = Fmt.Percent(mailbox.UsedBytes, quota);
-                            string state = Fmt.UsageState(mailbox.UsedBytes, quota);
                             <div class="mat-stack mat-stack--sm">
                                 <span class="mat-nowrap">@Fmt.Size(mailbox.UsedBytes) <span class="mat-muted">/ @Fmt.Size(quota)</span></span>
-                                <mm-meter percent="@percent" state="@state" label='@L["Storage"]' small="true" />
+                                <mm-meter percent="@Fmt.Percent(mailbox.UsedBytes, quota)" state="@Fmt.UsageState(mailbox.UsedBytes, quota)" label='@L["Storage"]' small="true" />
                             </div>
                         }
                         else { <span class="mat-nowrap">@(mailbox.UsedBytes == 0 ? "–" : Fmt.Size(mailbox.UsedBytes))</span> }
-                    </td>
-                    <td>@if (mailbox.IsActive) { <mm-badge kind="ok">@L["Active"]</mm-badge> } else { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</td>
-                    <td class="mat-table__cell-actions">
-                        <div class="mat-table__actions">
-                            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Admin/Mailboxes/Addresses?id=@mailbox.Id" data-tip="@L["Addresses"]" aria-label="@L["Addresses"]"><mm-icon name="at-sign" /></a>
-                            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Admin/Mailboxes/Edit?id=@mailbox.Id" data-tip="@L["Edit"]" aria-label="@L["Edit"]"><mm-icon name="edit" /></a>
-                        </div>
                     </td>
                 </tr>
             }
@@ -85,6 +77,6 @@
     <mm-pagination current-page="Model.Paged.PageNumber" total-pages="Model.Paged.TotalPages" total-count="Model.Paged.Total" page-size="Model.Paged.PageSize" />
 
     <mm-list-actions>
-        <mm-button variant="primary" href="/Admin/Mailboxes/Edit" icon="plus">@L["New mailbox"]</mm-button>
+        <mm-button variant="primary" href="/Admin/Mailboxes/Edit" icon="plus">@L["Create a mailbox"]</mm-button>
     </mm-list-actions>
 </mm-list>

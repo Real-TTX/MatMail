@@ -8,6 +8,27 @@ namespace MatMail.Services;
 /// <param name="RegisterDomain">Registers the domain of the address for the tenant when nobody has it yet; only for somebody who may do that.</param>
 public sealed record AddressInput(string Address, bool IsPrimary, bool CanSend = true, long? SendAccountId = null, bool RegisterDomain = false);
 
+/// <summary>What the page of a mailbox edits, apart from its owner and its addresses.</summary>
+/// <param name="QuotaBytes">Null: no limit.</param>
+public sealed record MailboxInput(string Name, string? Description, bool IsActive, long? QuotaBytes);
+
+/// <summary>What the list of mailboxes is asked for.</summary>
+/// <param name="People">Whose mailboxes fit the search too: the ones they own and the ones they were given (<see cref="MailboxAccessService.FindPeopleAsync"/>).</param>
+/// <param name="Status">active | inactive; anything else: both.</param>
+/// <param name="Sort">name_desc | messages_desc | size_desc | created_desc; anything else: by name. "Unassigned" always comes last.</param>
+public sealed record MailboxQuery(
+    string? Search = null, IReadOnlyCollection<long>? People = null, MailboxType? Type = null, string? Status = null, string? Sort = null, int Page = 1,
+    int PageSize = Pager.DefaultPageSize);
+
+/// <summary>A mailbox in the list of mailboxes. Who can open it is asked for the whole page at once (<see cref="MailboxAccessService"/>).</summary>
+/// <param name="Address">The primary one, else the first, or null.</param>
+public sealed record MailboxRow(
+    long Id, string Name, MailboxType Type, bool IsActive, bool HasOwner, string? Address, int AddressCount, int Messages, long UsedBytes, long? QuotaBytes);
+
+/// <summary>An address of a mailbox, for its pages.</summary>
+/// <param name="SendAccount">The name of the external account that sends for it, or null.</param>
+public sealed record AddressRow(long Id, string Address, bool IsPrimary, bool IsCatchAll, bool CanSend, long? SendAccountId, string? SendAccount);
+
 /// <summary>What changed with the owner of a mailbox, to be told once it is saved (<see cref="MailboxService.TellAsync(OwnerChange)"/>).</summary>
 internal sealed record OwnerChange(long? Before, long? After, StoppedForwarding Forwarding);
 
@@ -120,6 +141,55 @@ public sealed class MailboxService
 
         InvalidateOwner(ownerUserId);
         return (mailbox.Id, null);
+    }
+
+    /// <summary>Saves the general data of a mailbox of the open tenant. Returns what is wrong (a key) or null.</summary>
+    public async Task<string?> SaveAsync(long id, MailboxInput input, CancellationToken cancel = default)
+    {
+        Mailbox? mailbox = await _db.Mailboxes.FirstOrDefaultAsync(m => m.Id == id && m.Type != MailboxType.Unassigned, cancel);
+        if (mailbox is null || string.IsNullOrWhiteSpace(input.Name))
+        {
+            return mailbox is null ? NoMailbox : NameMissing;
+        }
+
+        bool switched = mailbox.IsActive != input.IsActive;
+        mailbox.Name = input.Name.Trim();
+        mailbox.Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim();
+        mailbox.IsActive = input.IsActive;
+        mailbox.QuotaBytes = input.QuotaBytes;
+        await _db.SaveChangesAsync(cancel);
+        if (switched)
+        {
+            Invalidate(await WhoOpensAsync(mailbox, cancel));
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Deletes a mailbox of the open tenant with its folders, messages, addresses and accesses (cascading in the database). Its addresses were names
+    /// its owner signs in with, so their session is read again. Returns whether it was there.
+    /// </summary>
+    public async Task<bool> DeleteAsync(long id, CancellationToken cancel = default)
+    {
+        Mailbox? mailbox = await GetAsync(id, cancel);
+        if (mailbox is null || mailbox.Type == MailboxType.Unassigned)
+        {
+            return false;
+        }
+
+        IReadOnlyList<long> people = await WhoOpensAsync(mailbox, cancel);
+        await _db.Mailboxes.Where(m => m.Id == id).ExecuteDeleteAsync(cancel);
+        Invalidate(people);
+        await _log.InfoAsync(ActivityCategory.Admin, $"The mailbox '{mailbox.Name}' was deleted.", tenantId: mailbox.TenantId, userId: _current.UserId);
+        return true;
+    }
+
+    /// <summary>The owner and everybody who was given access: their sessions know whether there is a mailbox for them.</summary>
+    private async Task<IReadOnlyList<long>> WhoOpensAsync(Mailbox mailbox, CancellationToken cancel)
+    {
+        List<long> people = await _db.MailboxPermissions.Where(p => p.MailboxId == mailbox.Id).Select(p => p.UserId).ToListAsync(cancel);
+        return mailbox.OwnerUserId is long owner ? [owner, .. people] : people;
     }
 
     /// <summary>Adds the folders a mailbox is missing. Saves.</summary>
@@ -259,6 +329,21 @@ public sealed class MailboxService
         return deleted > 0;
     }
 
+    /// <summary>Makes an address the primary one of its mailbox. Returns false for one that is not there, and for a catch-all.</summary>
+    public async Task<bool> MakePrimaryAsync(long mailboxId, long addressId, CancellationToken cancel = default)
+    {
+        List<MailboxAlias> aliases = await _db.MailboxAliases.Where(a => a.MailboxId == mailboxId).ToListAsync(cancel);
+        if (aliases.Find(a => a.Id == addressId) is not { IsCatchAll: false })
+        {
+            return false;
+        }
+
+        aliases.ForEach(a => a.IsPrimary = a.Id == addressId);
+        await _db.SaveChangesAsync(cancel);
+        InvalidateOwner(await OwnerNowAsync(mailboxId));   // the shell shows it as their address in this tenant
+        return true;
+    }
+
     private async Task FillAsync(MailboxAlias alias, AddressInput input)
     {
         string address = MailAddresses.Normalize(input.Address);
@@ -303,6 +388,14 @@ public sealed class MailboxService
         if (ownerUserId is long owner)
         {
             _cache.InvalidateUser(owner);
+        }
+    }
+
+    private void Invalidate(IReadOnlyList<long> userIds)
+    {
+        foreach (long userId in userIds)
+        {
+            _cache.InvalidateUser(userId);
         }
     }
 
@@ -419,6 +512,70 @@ public sealed class MailboxService
     }
 
     // ---- reading ---------------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>One page of the mailboxes of the open tenant, and how many there are in all.</summary>
+    public async Task<PageResult<MailboxRow>> ListAsync(MailboxQuery query)
+    {
+        IQueryable<Mailbox> boxes = _db.Mailboxes.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            string pattern = Pager.ContainsPattern(query.Search);
+            long[] people = query.People?.ToArray() ?? [];
+            boxes = boxes.Where(m => EF.Functions.ILike(m.Name, pattern)
+                                     || _db.MailboxAliases.Any(a => a.MailboxId == m.Id && EF.Functions.ILike(a.Address, pattern))
+                                     || (m.OwnerUserId != null && people.Contains(m.OwnerUserId.Value))
+                                     || _db.MailboxPermissions.Any(p => p.MailboxId == m.Id && people.Contains(p.UserId)));
+        }
+
+        boxes = query.Type is { } type ? boxes.Where(m => m.Type == type) : boxes;
+        boxes = query.Status switch
+        {
+            "active" => boxes.Where(m => m.IsActive),
+            "inactive" => boxes.Where(m => !m.IsActive),
+            _ => boxes,
+        };
+
+        return await Order(boxes, query.Sort)
+            .Select(m => new MailboxRow(
+                m.Id, m.Name, m.Type, m.IsActive, m.OwnerUserId != null,
+                _db.MailboxAliases.Where(a => a.MailboxId == m.Id).OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Address).Select(a => a.Address).FirstOrDefault(),
+                _db.MailboxAliases.Count(a => a.MailboxId == m.Id),
+                _db.MailMessages.Count(x => x.MailboxId == m.Id),
+                _db.MailMessages.Where(x => x.MailboxId == m.Id && x.Storage == MessageStorage.Local).Sum(x => x.SizeBytes),
+                m.QuotaBytes))
+            .ToPageAsync(query.Page, query.PageSize);
+    }
+
+    private IQueryable<Mailbox> Order(IQueryable<Mailbox> boxes, string? sort)
+    {
+        IOrderedQueryable<Mailbox> last = boxes.OrderBy(m => m.Type == MailboxType.Unassigned);
+        return (sort switch
+        {
+            "name_desc" => last.ThenByDescending(m => m.Name),
+            "messages_desc" => last.ThenByDescending(m => _db.MailMessages.Count(x => x.MailboxId == m.Id)).ThenBy(m => m.Name),
+            "size_desc" => last.ThenByDescending(m => _db.MailMessages.Where(x => x.MailboxId == m.Id && x.Storage == MessageStorage.Local).Sum(x => x.SizeBytes)).ThenBy(m => m.Name),
+            "created_desc" => last.ThenByDescending(m => m.CreateDate),
+            _ => last.ThenBy(m => m.Name),
+        }).ThenBy(m => m.Id);
+    }
+
+    /// <summary>A mailbox of the open tenant ("Unassigned" too), or null. Not tracked.</summary>
+    public Task<Mailbox?> GetAsync(long id, CancellationToken cancel = default) => _db.Mailboxes.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id, cancel);
+
+    /// <summary>The addresses of a mailbox of the open tenant with what each may do, the primary one first.</summary>
+    public async Task<IReadOnlyList<AddressRow>> ListAddressesAsync(long id, CancellationToken cancel = default)
+        => (await _db.MailboxAliases.AsNoTracking().Include(a => a.SendAccount).Where(a => a.MailboxId == id)
+                .OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Address).ToListAsync(cancel))
+            .ConvertAll(a => new AddressRow(a.Id, a.Address, a.IsPrimary, a.IsCatchAll, a.CanSend, a.SendAccountId, a.SendAccount?.Name));
+
+    /// <summary>The domains of the open tenant an address can have, the one that was there first at the top.</summary>
+    public Task<List<string>> ListDomainsAsync(CancellationToken cancel = default)
+        => _db.Domains.AsNoTracking().Where(d => d.IsActive).OrderBy(d => d.Id).Select(d => d.Name).ToListAsync(cancel);
+
+    /// <summary>The external accounts of the open tenant that can send for an address.</summary>
+    public async Task<IReadOnlyList<PickItem>> ListSendAccountsAsync(CancellationToken cancel = default)
+        => await _db.MailAccounts.AsNoTracking().Where(a => a.SendHost != null && a.SendHost != string.Empty).OrderBy(a => a.Name)
+            .Select(a => new PickItem(a.Id, a.Name, a.Address, false)).ToListAsync(cancel);
 
     /// <summary>The addresses of a mailbox, the primary one first.</summary>
     public Task<List<string>> GetAddressesAsync(long mailboxId, CancellationToken cancel = default)

@@ -1,8 +1,8 @@
 @page "/Admin/Unassigned/Assign"
 @model MatMail.Pages.Admin.Unassigned.AssignModel
 @{
-    ViewData["Breadcrumb"] = "Administration / Unassigned / Hand over";
-    ViewData["Title"] = L["Hand over to a mailbox"].Value;
+    ViewData["Breadcrumb"] = "Administration / Unassigned / Assign";
+    ViewData["Title"] = L["Assign the message"].Value;
     ViewData["Width"] = "narrow";
 }
 
@@ -21,16 +21,16 @@
     <mm-form>
         <input type="hidden" asp-for="Id" />
         <mm-form-section title='@L["Where does it belong?"]' icon="folder-input">
-            <mm-picker asp-for="Input.MailboxId" asp-items="Model.MailboxItems" label='@L["Mailbox"]' placeholder='@L["Select a mailbox…"]' />
+            <mm-picker asp-for="Input.MailboxId" asp-items="Model.MailboxItems" label='@L["Mailbox"]' placeholder='@L["Choose a mailbox…"]' />
             @if (Model.Addresses.Count > 0)
             {
-                <mm-field asp-for="Input.AddAddresses" kind="checkbox" label='@string.Format(L["Add {0} to this mailbox, so future mail arrives there directly"].Value, string.Join(", ", Model.Addresses))' />
-                <mm-field asp-for="Input.MoveSimilar" kind="checkbox" label='@L["Hand over all other waiting messages for these addresses as well"]' />
+                <mm-field asp-for="Input.AddAddresses" kind="checkbox" label='@string.Format(L["Give the mailbox this address: {0}"].Value, string.Join(", ", Model.Addresses))' />
+                <mm-field asp-for="Input.MoveSimilar" kind="checkbox" label='@L["Assign the other messages to this address too"]' />
             }
         </mm-form-section>
 
         <mm-button-row>
-            <mm-button variant="primary" type="submit" icon="folder-input">@L["Hand over"]</mm-button>
+            <mm-button variant="primary" type="submit" icon="folder-input">@L["Assign"]</mm-button>
             <mm-button variant="secondary" href="/Admin/Unassigned" icon="back">@L["Back"]</mm-button>
             <mm-button-spacer />
             <mm-button variant="danger" type="submit" handler="Delete" icon="trash" confirm='@L["Delete this message for good?"]'>@L["Delete"]</mm-button>

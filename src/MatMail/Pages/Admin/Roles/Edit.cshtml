@@ -17,8 +17,7 @@
         <mm-field asp-for="Input.Description" kind="textarea" rows="2" label='@L["Description"]' />
     </mm-form-section>
 
-    <mm-form-section title='@L["Permissions"]' icon="key"
-                     description='@L["What members of this role may do. Reading somebody else’s mail is never part of a role: delegate it on the mailbox."]'>
+    <mm-form-section title='@L["Permissions"]' icon="key">
         @foreach (var group in Permissions.Catalogue.GroupBy(p => p.Group))
         {
             <fieldset class="mat-field mat-fieldset">
@@ -28,7 +27,7 @@
                     {
                         <label class="mat-check">
                             <input type="checkbox" id="Input_Permissions_@(box++)" name="Input.Permissions" value="@permission.Key" checked="@Model.Input.Permissions.Contains(permission.Key)" />
-                            <span class="mat-check__text">@L[permission.Description]<small class="mat-muted mat-mono">@permission.Key</small></span>
+                            <span class="mat-check__text">@L[permission.Description]</span>
                         </label>
                     }
                 </div>
@@ -39,12 +38,12 @@
     <mm-form-section title='@L["Sign-in"]' icon="lock">
         @if (Model.CanSetTwoFactor)
         {
-            <mm-field asp-for="Input.RequiresTwoFactor" kind="checkbox" label='@L["Members must use two-factor authentication"]'
-                      help='@L["Everybody who holds this role signs in with a code from an authenticator app, whatever the policy of the tenant says. Mail programs then need app passwords."]' />
+            <mm-field asp-for="Input.RequiresTwoFactor" kind="checkbox" label='@L["People with this role must use two-factor authentication"]'
+                      help='@L["Mail programs then need app passwords."]' />
         }
         else
         {
-            <p class="mat-muted">@(Model.Input.RequiresTwoFactor ? L["Members of this role must use two-factor authentication."] : L["Members of this role do not have to use two-factor authentication."]) @L["Changing this needs the permission to manage security."]</p>
+            <p class="mat-muted">@(Model.Input.RequiresTwoFactor ? L["People with this role must use two-factor authentication."] : L["People with this role do not have to use two-factor authentication."])</p>
         }
     </mm-form-section>
 

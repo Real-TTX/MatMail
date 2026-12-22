@@ -2,12 +2,15 @@ using MatMail.Data;
 using MatMail.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
 
 namespace MatMail.Pages.Admin.Mailboxes;
 
-public class IndexModel(MatMailDbContext db, MailboxAccessService access) : PageModel
+/// <summary>The mailboxes of the company, each with the people who can open it.</summary>
+public class IndexModel(MailboxService mailboxes, MailboxAccessService access) : PageModel
 {
+    /// <summary>So many names stand in a row; the others are a number.</summary>
+    private const int NamesShown = 2;
+
     [BindProperty(SupportsGet = true)]
     public string? Search { get; set; }
 
@@ -23,64 +26,25 @@ public class IndexModel(MatMailDbContext db, MailboxAccessService access) : Page
     [BindProperty(SupportsGet = true)]
     public int PageNumber { get; set; } = 1;
 
-    public PageResult<MailboxRow> Paged { get; private set; } = new(Array.Empty<MailboxRow>(), 0, 1, 1, Pager.DefaultPageSize);
-
-    public sealed record MailboxRow(
-        long Id, string Name, MailboxType Type, bool IsActive, string? PrimaryAddress, int AddressCount, int MessageCount, long UsedBytes, long? QuotaBytes);
+    public PageResult<MailboxRow> Paged { get; private set; } = new([], 0, 1, 1, Pager.DefaultPageSize);
 
     /// <summary>Who can open the mailboxes of this page, guests too.</summary>
     private Dictionary<long, IReadOnlyList<MailboxPerson>> People { get; set; } = [];
 
-    public string? OwnerName(long mailboxId) => People.GetValueOrDefault(mailboxId)?.FirstOrDefault(p => p.Reason == AccessReason.Own)?.Name;
-
-    public int DelegateCount(long mailboxId) => People.GetValueOrDefault(mailboxId)?.Count(p => p.Reason == AccessReason.Given) ?? 0;
+    /// <summary>"Jana Beispiel, Lena Sommer, +2"; empty: nobody.</summary>
+    public string NamesOf(long mailboxId)
+    {
+        IReadOnlyList<MailboxPerson> people = People.GetValueOrDefault(mailboxId) ?? [];
+        int shown = people.Count == NamesShown + 1 ? people.Count : NamesShown;   // "+1" would take as much room as the name
+        IEnumerable<string> names = people.Take(shown).Select(p => p.Name);
+        return string.Join(", ", people.Count > shown ? names.Append($"+{people.Count - shown}") : names);
+    }
 
     public async Task OnGetAsync()
     {
-        IQueryable<Mailbox> query = db.Mailboxes.AsNoTracking().Where(m => m.Type != MailboxType.Unassigned);
-
-        if (!string.IsNullOrWhiteSpace(Search))
-        {
-            string pattern = Pager.ContainsPattern(Search);
-            long?[] owners = (await access.FindPeopleAsync(pattern, HttpContext.RequestAborted)).Select(id => (long?)id).ToArray();
-            query = query.Where(m => EF.Functions.ILike(m.Name, pattern)
-                                     || db.MailboxAliases.Any(a => a.MailboxId == m.Id && EF.Functions.ILike(a.Address, pattern))
-                                     || owners.Contains(m.OwnerUserId));
-        }
-
-        if (Enum.TryParse(Type, out MailboxType type) && type != MailboxType.Unassigned)
-        {
-            query = query.Where(m => m.Type == type);
-        }
-
-        query = Status switch
-        {
-            "active" => query.Where(m => m.IsActive),
-            "inactive" => query.Where(m => !m.IsActive),
-            _ => query,
-        };
-
-        query = Sort switch
-        {
-            "name_desc" => query.OrderByDescending(m => m.Name),
-            "messages_desc" => query.OrderByDescending(m => db.MailMessages.Count(x => x.MailboxId == m.Id)).ThenBy(m => m.Name),
-            "size_desc" => query.OrderByDescending(m => db.MailMessages.Where(x => x.MailboxId == m.Id && x.Storage == MessageStorage.Local).Sum(x => x.SizeBytes)).ThenBy(m => m.Name),
-            "created_desc" => query.OrderByDescending(m => m.CreateDate),
-            _ => query.OrderBy(m => m.Name),
-        };
-
-        Paged = await query
-            .Select(m => new MailboxRow(
-                m.Id,
-                m.Name,
-                m.Type,
-                m.IsActive,
-                db.MailboxAliases.Where(a => a.MailboxId == m.Id).OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Address).Select(a => a.Address).FirstOrDefault(),
-                db.MailboxAliases.Count(a => a.MailboxId == m.Id),
-                db.MailMessages.Count(x => x.MailboxId == m.Id),
-                db.MailMessages.Where(x => x.MailboxId == m.Id && x.Storage == MessageStorage.Local).Sum(x => x.SizeBytes),
-                m.QuotaBytes))
-            .ToPageAsync(PageNumber);
+        IReadOnlyList<long> found = string.IsNullOrWhiteSpace(Search) ? [] : await access.FindPeopleAsync(Pager.ContainsPattern(Search), HttpContext.RequestAborted);
+        MailboxType? type = Enum.TryParse(Type, out MailboxType wanted) && Enum.IsDefined(wanted) ? wanted : null;
+        Paged = await mailboxes.ListAsync(new MailboxQuery(Search, found, type, Status, Sort, PageNumber));
         PageNumber = Paged.PageNumber;
         People = await access.ListPeopleAsync(Paged.Rows.Select(m => m.Id).ToArray(), HttpContext.RequestAborted);
     }

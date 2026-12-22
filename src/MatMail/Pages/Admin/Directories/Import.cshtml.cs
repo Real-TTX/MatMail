@@ -65,7 +65,7 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
     {
         if (!await LoadAsync())
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         Input.RoleIds = Connection!.DefaultRoleIds;
@@ -78,7 +78,7 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
     {
         if (!await LoadAsync())
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         string[] logins = (Input.Selected ?? Array.Empty<string>()).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxImport).ToArray();
@@ -174,11 +174,11 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
             else
             {
                 skipped++;
-                problems.Add(string.Format(l["“{0}” is a user with a password of their own already."].Value, person.Login));
+                problems.Add(string.Format(l["“{0}” is here already, with a password of their own."].Value, person.Login));
             }
         }
 
-        string summary = string.Format(l["{0} users made, {1} switched to the directory, {2} left out."].Value, created, switched, skipped);
+        string summary = string.Format(l["Added: {0}. Switched to the directory: {1}. Left out: {2}."].Value, created, switched, skipped);
         if (problems.Count > 0)
         {
             summary += " " + string.Join(" ", problems.Take(5)) + (problems.Count > 5 ? " …" : string.Empty);
@@ -198,7 +198,8 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
             return false;
         }
 
-        RoleItems = await db.Roles.AsNoTracking().OrderBy(r => r.Name).Select(r => new SelectListItem(r.Name, r.Id.ToString())).ToListAsync();
+        RoleItems = (await db.Roles.AsNoTracking().OrderBy(r => r.Name).Select(r => new { r.Id, r.Name, r.IsBuiltIn }).ToListAsync())
+            .Select(r => new SelectListItem(RoleText.Name(new RoleLabel(r.Name, r.IsBuiltIn), l), r.Id.ToString())).ToList();
         return true;
     }
 

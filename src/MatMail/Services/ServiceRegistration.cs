@@ -60,6 +60,7 @@ public static class ServiceRegistration
         services.AddSingleton<InvitationNotice>();
         services.AddScoped<MailboxAccessService>();
         services.AddScoped<PeopleService>();
+        services.AddScoped<KeptPassword>();
         services.AddScoped<MailboxService>();
         services.AddScoped<SetupService>();
         services.AddScoped<ExternalSignInService>();

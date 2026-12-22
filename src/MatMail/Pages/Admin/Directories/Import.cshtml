@@ -1,23 +1,22 @@
 @page "/Admin/Directories/Import"
 @model MatMail.Pages.Admin.Directories.ImportModel
 @{
-    ViewData["Breadcrumb"] = "Administration / Directories / Import people";
-    ViewData["Title"] = Model.Connection?.Name ?? L["Import people"].Value;
-    ViewData["Description"] = L["People of the directory who have no user yet can be made users now, with a mailbox and rights, before they sign in the first time."].Value;
+    ViewData["Breadcrumb"] = "Administration / Directories / Add people";
+    ViewData["Title"] = string.Format(L["Add people from “{0}”"].Value, Model.Connection?.Name);
 }
 
 <mm-toolbar count="Model.People.Count">
-    <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search name, login or e-mail…"]' />
+    <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search name, username or e-mail…"]' />
 </mm-toolbar>
 
 <mm-form>
     <div data-selectable>
-    <mm-table item-count="Model.People.Count" empty-text='@L["Nobody found."]' empty-icon="users">
+    <mm-table item-count="Model.People.Count" empty-text='@L["Nobody found."]' empty-icon="users" caption='@L["People"]'>
         <thead>
             <tr>
                 <th scope="col" class="mat-table__select"><input type="checkbox" id="people-all" data-select-all aria-label="@L["Select all"]" /></th>
                 <th>@L["Person"]</th>
-                <th class="mat-hide-sm">@L["Login name"]</th>
+                <th class="mat-hide-sm">@L["Username"]</th>
                 <th>@L["Status"]</th>
             </tr>
         </thead>
@@ -31,7 +30,7 @@
                         <input type="checkbox" name="Input.Selected" value="@row.Person.Login" data-select-row="@(selectable ? string.Empty : null)"
                                disabled="@(!selectable)" aria-label="@row.Person.DisplayName" />
                     </td>
-                    <td>
+                    <td class="mat-table__primary">
                         <div class="mat-table__name"><span>@row.Person.DisplayName @if (row.Person.Disabled) { <mm-badge kind="muted">@L["Disabled"]</mm-badge> }<small>@row.Person.Email</small></span></div>
                     </td>
                     <td class="mat-hide-sm">@row.Person.Login</td>
@@ -39,18 +38,18 @@
                         @switch (row.State)
                         {
                             case MatMail.Pages.Admin.Directories.ImportModel.PersonState.Imported:
-                                <mm-badge kind="ok">@L["Is a user"]</mm-badge>
+                                <mm-badge kind="ok">@L["Added"]</mm-badge>
                                 break;
                             case MatMail.Pages.Admin.Directories.ImportModel.PersonState.Local:
-                                <mm-badge kind="info">@L["Local user"]</mm-badge>
+                                <mm-badge kind="info">@L["Has a password here"]</mm-badge>
                                 <small class="mat-muted">@row.Here</small>
                                 break;
                             case MatMail.Pages.Admin.Directories.ImportModel.PersonState.SameAddress:
-                                <mm-badge kind="info">@L["Local user"]</mm-badge>
+                                <mm-badge kind="info">@L["Has a password here"]</mm-badge>
                                 <small class="mat-muted">@row.Here – @L["There is already a person with this address."]</small>
                                 break;
                             case MatMail.Pages.Admin.Directories.ImportModel.PersonState.Taken:
-                                <mm-badge kind="warn">@L["Login name in use"]</mm-badge>
+                                <mm-badge kind="warn">@L["Username taken"]</mm-badge>
                                 break;
                             default:
                                 <mm-badge kind="muted">@L["New"]</mm-badge>
@@ -69,15 +68,15 @@
 
     <mm-form-section title='@L["What they get"]' icon="user-plus">
         <mm-picker asp-for="Input.RoleIds" asp-items="Model.RoleItems" multiple="true" label='@L["Roles"]'
-                   placeholder='@L["Add role…"]' help='@L["Empty: the role “User”."]' />
+                   placeholder='@L["Add role…"]' help='@L["Empty: the role “Mail only”."]' />
         <mm-field asp-for="Input.CreateMailbox" kind="checkbox"
-                  label='@L["A personal mailbox, with the address of the directory when it is one of the domains of the tenant"]' />
+                  label='@L["Create a mailbox"]' help='@L["With the address from the directory when its domain is one of yours."]' />
         <mm-field asp-for="Input.SwitchExisting" kind="checkbox"
-                  label='@L["People who are here already (same username or address) sign in through the directory from now on: their old password stops working"]' />
+                  label='@L["Switch people who are here already"]' help='@L["With the same username or address: they sign in through the directory, their old password stops working."]' />
     </mm-form-section>
 
     <mm-button-row>
-        <mm-button variant="primary" type="submit" icon="user-plus">@L["Import selected"]</mm-button>
+        <mm-button variant="primary" type="submit" icon="user-plus">@L["Add selected people"]</mm-button>
         <mm-button variant="secondary" href="/Admin/Directories/Edit?id=@Model.Id" icon="back">@L["Back"]</mm-button>
     </mm-button-row>
 </mm-form>

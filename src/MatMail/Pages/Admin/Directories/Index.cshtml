@@ -2,7 +2,8 @@
 @model MatMail.Pages.Admin.Directories.IndexModel
 @{
     ViewData["Breadcrumb"] = "Administration / Directories";
-    ViewData["Description"] = L["Active Directory or another LDAP server: people sign in to the web client, IMAP and SMTP with the password they already have there."].Value;
+    ViewData["Title"] = L["Directories"].Value;
+    ViewData["Description"] = L["People sign in with the password of your directory."].Value;
 }
 
 <mm-list>
@@ -21,7 +22,7 @@
     </mm-toolbar-select>
 </mm-toolbar>
 
-<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No directories yet."]' empty-icon="server">
+<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No directories yet."]' empty-icon="server" caption='@L["Directories"]'>
     <thead>
         <tr>
             <th>@L["Directory"]</th>
@@ -36,7 +37,7 @@
         {
             DirectoryConnection dir = row.Directory;
             <tr data-row-href="/Admin/Directories/Edit?id=@dir.Id">
-                <td>
+                <td class="mat-table__primary">
                     <div class="mat-table__name"><span><a href="/Admin/Directories/Edit?id=@dir.Id">@dir.Name</a> @if (!dir.IsActive) { <mm-badge kind="muted">@L["Disabled"]</mm-badge> }<small>@dir.BaseDn</small></span></div>
                 </td>
                 <td class="mat-hide-sm">
@@ -64,7 +65,6 @@
                                 <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" data-tip="@L["Compare now"]" aria-label="@L["Compare now"]"><mm-icon name="refresh" /></button>
                             </form>
                         }
-                        <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Admin/Directories/Edit?id=@dir.Id" data-tip="@L["Edit"]" aria-label="@L["Edit"]"><mm-icon name="edit" /></a>
                     </div>
                 </td>
             </tr>
@@ -75,6 +75,6 @@
 <mm-pagination current-page="Model.Paged.PageNumber" total-pages="Model.Paged.TotalPages" total-count="Model.Paged.Total" page-size="Model.Paged.PageSize" />
 
 <mm-list-actions>
-    <mm-button variant="primary" href="/Admin/Directories/Edit" icon="plus">@L["New directory"]</mm-button>
+    <mm-button variant="primary" href="/Admin/Directories/Edit" icon="plus">@L["Add directory"]</mm-button>
 </mm-list-actions>
 </mm-list>

@@ -1,14 +1,14 @@
 using MatMail.Data;
 using MatMail.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Admin.Mailboxes;
 
-public class AddressModel(MatMailDbContext db, MailboxService mailboxes, AccountNames names, CurrentUser currentUser, IStringLocalizer<SharedResource> l) : PageModel
+/// <summary>Adds an address to a mailbox, or changes one.</summary>
+public class AddressModel(MailboxService mailboxes, AccountNames names, CurrentUser currentUser, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public long MailboxId { get; set; }
@@ -20,44 +20,46 @@ public class AddressModel(MatMailDbContext db, MailboxService mailboxes, Account
     public InputModel Input { get; set; } = new();
 
     public bool IsEdit => Id != 0;
+    public string MailboxName { get; private set; } = string.Empty;
+
+    /// <summary>Whoever manages the domains can register one with its first address.</summary>
     public bool CanRegisterDomain => currentUser.Can(Permissions.DomainsManage);
-    public IReadOnlyList<SelectListItem> AccountItems { get; private set; } = Array.Empty<SelectListItem>();
+    public IReadOnlyList<SelectListItem> AccountItems { get; private set; } = [];
+
+    /// <summary>Somebody of this company signs in with the address: they need another e-mail first.</summary>
+    public PersonName? Holder { get; private set; }
+    public bool CanOpenHolder => currentUser.Can(Permissions.UsersManage);
 
     public class InputModel
     {
-        public string Address { get; set; } = string.Empty;
+        public string? Address { get; set; }
         public bool IsPrimary { get; set; }
         public bool CanSend { get; set; } = true;
         public long? SendAccountId { get; set; }
-        public bool RegisterDomain { get; set; } = true;
+        public bool RegisterDomain { get; set; }
     }
+
+    private Mailbox? _mailbox;
+    private IReadOnlyList<AddressRow> _addresses = [];
 
     public async Task<IActionResult> OnGetAsync()
     {
-        await LoadListsAsync();
-        if (!IsEdit)
+        if (!await LoadAsync())
         {
-            Input.IsPrimary = !await db.MailboxAliases.AnyAsync(a => a.MailboxId == MailboxId);
-            return await MailboxExistsAsync() ? Page() : NotFound();
+            return this.Gone(l);
         }
 
-        MailboxAlias? alias = await db.MailboxAliases.AsNoTracking().FirstOrDefaultAsync(a => a.Id == Id && a.MailboxId == MailboxId);
-        if (alias is null)
-        {
-            return NotFound();
-        }
-
-        Input = new InputModel { Address = alias.Address, IsPrimary = alias.IsPrimary, CanSend = alias.CanSend, SendAccountId = alias.SendAccountId, RegisterDomain = false };
+        Input = _addresses.FirstOrDefault(a => a.Id == Id) is { } address
+            ? new InputModel { Address = address.Address, IsPrimary = address.IsPrimary, CanSend = address.CanSend, SendAccountId = address.SendAccountId }
+            : new InputModel { IsPrimary = _addresses.Count == 0 };
         return Page();
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
-        await LoadListsAsync();
-        Mailbox? mailbox = await db.Mailboxes.FirstOrDefaultAsync(m => m.Id == MailboxId && m.Type != MailboxType.Unassigned);
-        if (mailbox is null)
+        if (!await LoadAsync())
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         if (Input.SendAccountId is long accountId && !AccountItems.Any(a => a.Value == accountId.ToString()))
@@ -70,15 +72,10 @@ public class AddressModel(MatMailDbContext db, MailboxService mailboxes, Account
             return Page();
         }
 
-        if (IsEdit && !await db.MailboxAliases.AnyAsync(a => a.Id == Id && a.MailboxId == MailboxId))
-        {
-            return NotFound();
-        }
-
-        bool registerDomain = CanRegisterDomain && Input.RegisterDomain;
+        var input = new AddressInput(Input.Address ?? string.Empty, Input.IsPrimary, Input.CanSend, Input.SendAccountId, CanRegisterDomain && Input.RegisterDomain);
         string? error = IsEdit
-            ? await mailboxes.ChangeAddressAsync(MailboxId, Id, new AddressInput(Input.Address, Input.IsPrimary, Input.CanSend, Input.SendAccountId, registerDomain))
-            : await mailboxes.AddAddressAsync(mailbox, Input.Address, Input.IsPrimary, Input.CanSend, Input.SendAccountId, registerDomain);
+            ? await mailboxes.ChangeAddressAsync(MailboxId, Id, input)
+            : await mailboxes.AddAddressAsync(_mailbox!, input.Address, input.IsPrimary, input.CanSend, input.SendAccountId, input.RegisterDomain);
         if (error is not null)
         {
             ModelState.AddModelError("Input.Address", await ExplainAsync(error));
@@ -92,29 +89,33 @@ public class AddressModel(MatMailDbContext db, MailboxService mailboxes, Account
     /// <summary>Who signs in with the address is only told about somebody of this company.</summary>
     private async Task<string> ExplainAsync(string error)
     {
-        PersonName? holder = error == AccountNames.AddressSignsIn ? await names.HolderHereAsync(Input.Address) : null;
-        return holder is null ? l[error].Value : string.Format(l["{0} signs in with this address. Enter another e-mail there first."].Value, holder.Name);
+        Holder = error == AccountNames.AddressSignsIn ? await names.HolderHereAsync(Input.Address ?? string.Empty) : null;
+        return Holder is null ? l[error].Value : string.Format(l["{0} signs in with this address. Enter another e-mail there first."].Value, Holder.Name);
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()
     {
         if (!await mailboxes.DeleteAddressAsync(MailboxId, Id))
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         this.Notify(l["The address was removed."].Value);
         return RedirectToPage("Addresses", new { Id = MailboxId });
     }
 
-    private Task<bool> MailboxExistsAsync() => db.Mailboxes.AnyAsync(m => m.Id == MailboxId && m.Type != MailboxType.Unassigned);
-
-    private async Task LoadListsAsync()
+    /// <summary>False: the mailbox or the address is not there.</summary>
+    private async Task<bool> LoadAsync()
     {
-        AccountItems = await db.MailAccounts.AsNoTracking()
-            .Where(a => a.SendHost != null && a.SendHost != string.Empty)
-            .OrderBy(a => a.Name)
-            .Select(a => new SelectListItem(a.Name + " (" + a.Address + ")", a.Id.ToString()))
-            .ToListAsync();
+        _mailbox = await mailboxes.GetAsync(MailboxId, HttpContext.RequestAborted);
+        if (_mailbox is null || _mailbox.Type == MailboxType.Unassigned)
+        {
+            return false;
+        }
+
+        MailboxName = _mailbox.Name;
+        _addresses = await mailboxes.ListAddressesAsync(MailboxId, HttpContext.RequestAborted);
+        AccountItems = (await mailboxes.ListSendAccountsAsync(HttpContext.RequestAborted)).Select(a => new SelectListItem($"{a.Name} ({a.Detail})", a.Id.ToString())).ToList();
+        return !IsEdit || _addresses.Any(a => a.Id == Id);
     }
 }

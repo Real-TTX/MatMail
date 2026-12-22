@@ -1,0 +1,6 @@
+@model (string Active, int Open)
+@* The two lists of the people: those who are here, and those who were asked. *@
+<mm-tabbar>
+    <mm-tab title='@L["People"]' href="/Admin/Users" icon="users" active='@(Model.Active == "people")' />
+    <mm-tab href="/Admin/Users/Invitations" active='@(Model.Active == "invitations")'><mm-icon name="mail" />@L["Invitations"]@if (Model.Open > 0) { <span class="mat-nav__badge">@Model.Open</span> }</mm-tab>
+</mm-tabbar>

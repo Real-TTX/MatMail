@@ -30,20 +30,20 @@ public class AssignModel(MatMailDbContext db, MailStore store, FolderService fol
 
     public async Task<IActionResult> OnGetAsync()
     {
-        return await LoadAsync() ? Page() : NotFound();
+        return await LoadAsync() ? Page() : this.Gone(l);
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
         if (!await LoadAsync())
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         Mailbox? target = Input.MailboxId is long id ? await db.Mailboxes.FirstOrDefaultAsync(m => m.Id == id && m.Type != MailboxType.Unassigned && m.IsActive) : null;
         if (target is null)
         {
-            ModelState.AddModelError("Input.MailboxId", l["Select a mailbox."]);
+            ModelState.AddModelError("Input.MailboxId", l["Choose a mailbox."]);
             return Page();
         }
 
@@ -76,7 +76,7 @@ public class AssignModel(MatMailDbContext db, MailStore store, FolderService fol
         }
 
         IReadOnlyList<MailMessage> moved = await store.MoveAsync(toMove, inbox.Id);
-        this.Notify(string.Format(l["{0} message(s) were handed over to “{1}”."].Value, moved.Count, target.Name));
+        this.Notify(string.Format(l["Assigned to “{1}”: {0}"].Value, moved.Count, target.Name));
         return RedirectToPage("Index");
     }
 
@@ -84,7 +84,7 @@ public class AssignModel(MatMailDbContext db, MailStore store, FolderService fol
     {
         if (!await LoadAsync())
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         await store.DeleteAsync(new[] { Id }, permanent: true);

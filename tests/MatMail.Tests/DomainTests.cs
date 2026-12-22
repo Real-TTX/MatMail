@@ -90,6 +90,45 @@ public class DomainTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task A_domain_that_goes_to_another_company_leaves_nobody_with_a_proof_of_its_addresses()
+    {
+        long moved = await _host.ReadAsync(async db =>
+        {
+            var domain = new Domain { TenantId = _b.Id, Name = "moved.example", VerifiedDate = DateTime.UtcNow };
+            db.Domains.Add(domain);
+            await db.SaveChangesAsync();
+            return domain.Id;
+        });
+        User eva = await PersonAsync("eva@moved.example", createMailbox: true);
+        User outside = await PersonAsync("eva@not-moved.example", createMailbox: false);
+        await ConfirmEmailAsync(outside);
+        Assert.Equal(eva.Id, await ProvenAsync("eva@moved.example"));
+
+        // company B lets go of it, and company A gets it
+        await _host.ReadAsync(db => db.Mailboxes.Where(m => m.OwnerUserId == eva.Id).ExecuteDeleteAsync());
+        Assert.Null(await AsAsync(_boss, s => s.DeleteAsync(moved)));
+        Assert.True(await IsConfirmedAsync(await AddAsync(_root, "moved.example")));
+
+        // an invitation or a right for this address is not for the person of company B any more, who still signs in with it
+        Assert.Null(await ProvenAsync("eva@moved.example"));
+        Assert.Equal(eva.Id, (await _host.SignInAsync("eva@moved.example", TwoFactorTestExtensions.Password, SignInPurpose.Web)).User?.Id);
+        Assert.Equal(outside.Id, await ProvenAsync("eva@not-moved.example"));
+    }
+
+    [DbFact]
+    public async Task Deleting_a_domain_nobody_confirmed_takes_no_proof_away()
+    {
+        // entered by mistake: it has proven no address, so the person did it themselves
+        User eva = await PersonAsync("eva@big-provider.example", createMailbox: false);
+        await ConfirmEmailAsync(eva);
+        long id = await AddAsync(_boss, "big-provider.example");
+
+        Assert.Null(await AsAsync(_boss, s => s.DeleteAsync(id)));
+
+        Assert.Equal(eva.Id, await ProvenAsync("eva@big-provider.example"));
+    }
+
+    [DbFact]
     public async Task The_name_of_a_domain_does_not_change()
     {
         long id = await AddAsync(_root, "harmless.example");
@@ -194,6 +233,29 @@ public class DomainTests : IAsyncLifetime
         (long? id, string? error) = await CreateSharedAsync(user, address);
         Assert.Null(error);
         return id!.Value;
+    }
+
+    /// <summary>Somebody of company B.</summary>
+    private async Task<User> PersonAsync(string email, bool createMailbox)
+    {
+        using IServiceScope scope = _host.Scope();
+        (User? user, string? error) = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(
+            new UserInput { Email = email, DisplayName = email, Password = TwoFactorTestExtensions.Password, CreateMailbox = createMailbox }, _b.Id);
+        Assert.Null(error);
+        return user!;
+    }
+
+    /// <summary>The person has proven the address themselves, with a link that was sent there.</summary>
+    private Task ConfirmEmailAsync(User user) => _host.WriteAsync(async db =>
+    {
+        User row = await db.Users.SingleAsync(u => u.Id == user.Id);
+        row.SetEmail(row.Email, DateTime.UtcNow);
+    });
+
+    private async Task<long?> ProvenAsync(string address)
+    {
+        using IServiceScope scope = _host.Scope();
+        return await scope.ServiceProvider.GetRequiredService<AccountNames>().FindProvenAsync(address);
     }
 
     private async Task<string?> CheckEmailAsync(string address)

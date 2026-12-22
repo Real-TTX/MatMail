@@ -86,7 +86,10 @@ public sealed class DomainService(MatMailDbContext db, AccountNames names, Curre
         return (domain.Id, null);
     }
 
-    /// <summary>Lets go of a domain of the open tenant that has no addresses any more. Whoever registers it again starts from nothing: not confirmed, and it takes in nobody.</summary>
+    /// <summary>
+    /// Lets go of a domain of the open tenant that has no addresses any more. Whoever registers it again starts from nothing: not confirmed, it takes
+    /// in nobody, and the people here who have an address of it sign in with it but prove nothing by it.
+    /// </summary>
     public async Task<string?> DeleteAsync(long id, CancellationToken cancel = default)
     {
         await using IDbContextTransaction? own = await names.BeginAsync(cancel);
@@ -103,11 +106,20 @@ public sealed class DomainService(MatMailDbContext db, AccountNames names, Curre
 
         db.Domains.Remove(domain);
         await db.SaveChangesAsync(cancel);
+        if (domain.VerifiedDate is not null)
+        {
+            // Another tenant may get the domain: a right or an invitation for one of its addresses must not reach somebody who had it here.
+            await db.Users.IgnoreQueryFilters()
+                .Where(u => u.TenantId == domain.TenantId && u.EmailConfirmedDate != null && u.Email!.EndsWith("@" + domain.Name))
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.EmailConfirmedDate, (DateTime?)null).SetProperty(u => u.UpdateDate, DateTime.UtcNow), cancel);
+        }
+
         if (own is not null)
         {
             await own.CommitAsync(cancel);
         }
 
+        cache.Clear();
         return null;
     }
 

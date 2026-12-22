@@ -1,18 +1,80 @@
 @page "/Account"
 @model MatMail.Pages.Account.IndexModel
 @{
-    ViewData["Breadcrumb"] = "Account";
+    ViewData["Breadcrumb"] = "My account";
     ViewData["Title"] = L["Profile"].Value;
     ViewData["Width"] = "narrow";
+    AccountView me = Model.Me;
 }
 
+@* Who am I here: the way in and the company, before anything that can be typed. *@
+<mm-card title='@L["Signed in as"]' icon="user-circle">
+    <dl class="mat-kv mm-account">
+        <dt>@L["E-mail"]</dt>
+        <dd>
+            @if (me.Email is { } email)
+            {
+                <span class="mm-account__value"><strong>@email</strong> @if (!me.EmailConfirmed) { <mm-badge kind="warn">@L["Not confirmed"]</mm-badge> }</span>
+            }
+            else
+            {
+                <span class="mm-account__value mat-muted">@L["You have no e-mail for signing in yet."]</span>
+            }
+            @if (me.Email is not null && !me.EmailConfirmed)
+            {
+                <form method="post" asp-page-handler="SendLink"><mm-button variant="secondary" small="true" type="submit" icon="send">@(Model.LinkIsOut ? L["Send again"] : L["Send link"])</mm-button></form>
+            }
+            @if (me.DirectoryName is null)
+            {
+                <mm-button variant="secondary" small="true" href="/Account/Email" icon="edit">@(me.Email is null ? L["Enter e-mail"] : L["Change e-mail"])</mm-button>
+            }
+            @if (me.PendingEmail is { } pending)
+            {
+                <small class="mm-account__line">@string.Format(L["Open the link we sent to {0}."].Value, pending)</small>
+            }
+        </dd>
+        @if (me.Username is { } username)
+        {
+            <dt>@L["Username"]</dt>
+            <dd>
+                <span class="mm-account__value">@username</span>
+                @if (me.Email is not null) { <small class="mm-account__line">@L["You can sign in with it, too."]</small> }
+            </dd>
+        }
+        <dt>@L["Sign-in"]</dt>
+        <dd><span class="mm-account__value">@Model.WayIn</span></dd>
+        @if (me.IdentityEnabled)
+        {
+            <dt>MatIdentity</dt>
+            <dd>
+                @if (me.Connected)
+                {
+                    <span class="mm-account__value"><mm-badge kind="ok">@L["Connected"]</mm-badge></span>
+                    <mm-button variant="secondary" small="true" href="/Account/Connect" icon="x-circle">@L["Disconnect"]</mm-button>
+                }
+                else
+                {
+                    <span class="mm-account__value"><mm-badge kind="muted">@L["Not connected"]</mm-badge></span>
+                    <form method="post" asp-page="/Account/Connect" asp-page-handler="Start"><mm-button variant="secondary" small="true" type="submit" icon="link">@L["Connect"]</mm-button></form>
+                }
+            </dd>
+        }
+        <dt>@L["Company"]</dt>
+        <dd>
+            <span class="mm-account__value">@me.HomeCompany</span>
+            <mm-button variant="secondary" small="true" href="/Account/Companies" icon="building">@L["Companies and mailboxes"]</mm-button>
+        </dd>
+    </dl>
+</mm-card>
+
 <mm-form>
-    <mm-form-section title='@L["Account"]' description='@L["These details appear in your signature and in the user list."]' icon="user" columns="2">
-        <mm-field asp-for="AccountName" kind="readonly" label='@L["Login name"]' />
-        <mm-field asp-for="TenantName" kind="readonly" label='@L["Tenant"]' />
-        <mm-field asp-for="Input.DisplayName" label='@L["Name"]' autocomplete="name" />
-        <mm-field asp-for="Input.ContactEmail" kind="email" label='@L["E-mail address"]' help='@L["Used for notifications; it is not your login."]' />
-        <mm-field asp-for="Input.JobTitle" label='@L["Job title"]' full="true" />
+    <mm-form-section title='@L["Personal details"]' icon="user" columns="2">
+        <mm-field asp-for="Input.DisplayName" label='@L["Name"]' autocomplete="name" required="true" />
+        <mm-field asp-for="Input.JobTitle" label='@L["Job title"]' autocomplete="organization-title" />
+        @if (Model.ShowContactAddress)
+        {
+            <mm-field asp-for="Input.ContactEmail" kind="email" label='@L["Contact address"]' help='@L["You do not sign in with it."]' full="true" />
+        }
     </mm-form-section>
     <partial name="_PersonFields" for="Input" />
 

@@ -1,10 +1,15 @@
 using System.Net;
+using System.Security.Claims;
 using System.Text.RegularExpressions;
 using MatMail.Platform;
 using MatPlatform;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing.Handlers;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 
 namespace MatMail.Tests.Support;
@@ -57,6 +62,48 @@ internal sealed partial class IdentityBrowser
             target = MailIdentityUsers.TargetOf(http) ?? target;
             TakeCookies(http);
             return target;
+        }
+        finally
+        {
+            accessor.HttpContext = null;
+        }
+    }
+
+    /// <summary>
+    /// The way back from MatIdentity: it was asked with <paramref name="challenge"/> (the address the browser was sent to) and answers with this person. What
+    /// the challenge carried is read from it, as the handler of <c>/signin-oidc</c> does. Returns where the browser goes; the cookies go into this one.
+    /// </summary>
+    public async Task<string> ReturnFromIdentityAsync(Uri challenge, string subject, string? email, bool confirmed = true, string? role = null)
+    {
+        OpenIdConnectOptions options = _site.Services.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(MatIdentitySignIn.Scheme);
+        AuthenticationProperties carried = options.StateDataFormat.Unprotect(QueryHelpers.ParseQuery(challenge.Query)["state"].ToString())!;
+        Claim[] claims = [new("sub", subject), new("name", subject), new("email_verified", confirmed ? "true" : "false")];
+        var person = new ClaimsIdentity(claims, "test");
+        if (email is not null)
+        {
+            person.AddClaim(new Claim("email", email));
+        }
+
+        if (role is not null)
+        {
+            person.AddClaim(new Claim("role", role));
+        }
+
+        using IServiceScope scope = _site.Services.CreateScope();
+        var http = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        http.Request.Scheme = "http";
+        http.Request.Host = new HostString("localhost");
+        var accessor = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
+        accessor.HttpContext = http;
+        try
+        {
+            var ticket = new AuthenticationTicket(new ClaimsPrincipal(person), carried, MatIdentitySignIn.Scheme);
+            var scheme = new AuthenticationScheme(MatIdentitySignIn.Scheme, null, typeof(OpenIdConnectHandler));
+            var context = new TicketReceivedContext(http, scheme, options, ticket) { ReturnUri = carried.RedirectUri };
+            await options.Events.TicketReceived(context);
+            Assert.True(context.Result?.Handled);   // else the handler would sign in to its own cookie
+            TakeCookies(http);
+            return http.Response.Headers.Location.ToString();
         }
         finally
         {

@@ -1,8 +1,9 @@
 @page "/Account/Security"
 @model MatMail.Pages.Account.SecurityModel
 @{
-    ViewData["Breadcrumb"] = "Account / Security";
+    ViewData["Breadcrumb"] = "My account / Security";
     ViewData["Title"] = L["Security"].Value;
+    ViewData["Description"] = L["Protect your account with a code from your phone."].Value;
     ViewData["Width"] = "narrow";
     TwoFactorStatus status = Model.Status;
     bool setUpRunning = Model.Overview.PendingSecret is not null;
@@ -13,7 +14,13 @@
 
 @if (status.SetupRequired)
 {
-    <mm-alert kind="warn">@L["Two-factor authentication is required for your account. Set it up now: everything else stays closed until you have."]</mm-alert>
+    <mm-alert kind="warn">@L["Your account needs a code from your phone. Set it up now."]</mm-alert>
+}
+
+@* Without a password here, a fresh sign-in shows that it is them: said once, and nothing that needs it is offered before. *@
+@if (Model.MustSignInAgain)
+{
+    <partial name="_ConfirmIdentity" for="Start" />
 }
 
 @* ---- What is shown only once: the recovery codes and a new app password ---- *@
@@ -22,7 +29,8 @@
     string codeText = string.Join("\n", recoveryCodes);
     string downloadHref = "data:text/plain;charset=utf-8," + Uri.EscapeDataString(codeText + "\n");
     <mm-card title='@L["Your recovery codes"]' icon="key" accent="true" role="alert">
-        <p>@L["Keep these codes in a safe place, for example in a password manager. Each code works once, in place of the code of the app. They are shown only now."]</p>
+        <p>@L["Keep these codes in a safe place. They are shown only now."]</p>
+        <p class="mat-muted">@L["Without your phone, each of them lets you in once."]</p>
         <ul class="mm-code-grid">
             @foreach (string code in recoveryCodes)
             {
@@ -40,7 +48,7 @@
 {
     string createdTitle = string.Format(L["App password “{0}”"].Value, Model.CreatedAppPasswordName);
     <mm-card title="@createdTitle" icon="key" accent="true" role="alert">
-        <p>@L["Enter this instead of your password in the mail program (IMAP and SMTP). It is shown only now. If you lose it, revoke it and create a new one."]</p>
+        <p>@L["Enter it in your mail program instead of your password. It is shown only now."]</p>
         <div class="mat-input-group">
             <input class="mat-input mat-mono" id="created-app-password" value="@created" readonly aria-label="@createdTitle" />
             <mm-button variant="secondary" type="button" icon="copy" data-copy="#created-app-password">@L["Copy"]</mm-button>
@@ -52,49 +60,46 @@
 @if (status.Enabled)
 {
     <mm-card title='@L["Authenticator app"]' icon="smartphone">
-        <p class="mat-muted">@L["Signing in asks for a code from your authenticator app after the password. For a new phone, turn it off and set it up again."]</p>
         <dl class="mat-kv">
             <dt>@L["Status"]</dt>
-            <dd><mm-badge kind="ok">@L["On"]</mm-badge> @if (status.Required) { <mm-badge kind="info">@L["Required for your account"]</mm-badge> }</dd>
+            <dd><mm-badge kind="ok">@L["On"]</mm-badge></dd>
             <dt>@L["On since"]</dt>
-            <dd>@Fmt.DateTimeText(Model.Overview.EnabledSince)</dd>
+            <dd>@Fmt.DateText(Model.Overview.EnabledSince)</dd>
             <dt>@L["Recovery codes left"]</dt>
             <dd>@Model.Overview.RecoveryCodesLeft @if (Model.Overview.RecoveryCodesLeft <= 2) { <mm-badge kind="warn">@L["Create new ones soon"]</mm-badge> }</dd>
         </dl>
+
+        @if (!Model.MustSignInAgain)
+        {
+            <details class="mat-collapse" open="@Model.IsOpen(nameof(Model.Renew))">
+                <summary><span>@L["Create new recovery codes"]</span><mm-icon name="chevron-down" class="mat-accordion__chev" /></summary>
+                <form class="mat-accordion__body mat-form" method="post" asp-page-handler="Renew" novalidate>
+                    <p class="mat-muted">@L["The old codes stop working."]</p>
+                    <partial name="_ConfirmIdentity" for="Renew" />
+                    <div><mm-button variant="primary" type="submit" icon="refresh">@L["Create"]</mm-button></div>
+                </form>
+            </details>
+            <details class="mat-collapse" open="@Model.IsOpen(nameof(Model.Disable))">
+                <summary><span>@L["Turn off or change the phone"]</span><mm-icon name="chevron-down" class="mat-accordion__chev" /></summary>
+                <form class="mat-accordion__body mat-form" method="post" asp-page-handler="Disable" novalidate>
+                    <p class="mat-muted">@(status.Required ? L["Your account needs a code: set it up again right afterwards."] : L["You then sign in without a code. For a new phone, set it up again."])</p>
+                    <partial name="_ConfirmIdentity" for="Disable" />
+                    <div><mm-button variant="danger" type="submit" icon="x-circle" confirm='@L["Turn off two-factor authentication?"]' confirm-ok='@L["Turn off"]'>@L["Turn off"]</mm-button></div>
+                </form>
+            </details>
+        }
     </mm-card>
-
-    <form class="mat-form" method="post" asp-page-handler="Renew" novalidate>
-        <mm-form-section title='@L["Recovery codes"]' icon="key" columns="2"
-                         description='@L["If you lose your phone, a recovery code takes the place of the code of the app. Creating new codes makes the old ones worthless."]'>
-            <mm-field asp-for="Renew.Password" kind="password" label='@L["Your password"]' autocomplete="current-password" />
-            <mm-field asp-for="Renew.Code" label='@L["Code of the app or a recovery code"]' autocomplete="one-time-code" autocapitalize="none" spellcheck="false" />
-        </mm-form-section>
-        <mm-button-row>
-            <mm-button variant="secondary" type="submit" icon="refresh">@L["Create new recovery codes"]</mm-button>
-        </mm-button-row>
-    </form>
-
-    <form class="mat-form" method="post" asp-page-handler="Disable" novalidate>
-        <mm-form-section title='@L["Turn off two-factor authentication"]' icon="x-circle" columns="2"
-                         description='@(status.Required ? L["Your account is bound to two-factor authentication: after turning it off you have to set it up again at once."].Value : L["Signing in needs the password alone again, and mail programs may use your password."].Value)'>
-            <mm-field asp-for="Disable.Password" kind="password" label='@L["Your password"]' autocomplete="current-password" />
-            <mm-field asp-for="Disable.Code" label='@L["Code of the app or a recovery code"]' autocomplete="one-time-code" autocapitalize="none" spellcheck="false" />
-        </mm-form-section>
-        <mm-button-row>
-            <mm-button variant="danger" type="submit" icon="x-circle" confirm='@L["Turn off two-factor authentication?"]' confirm-ok='@L["Turn off"]'>@L["Turn off"]</mm-button>
-        </mm-button-row>
-    </form>
 }
 else if (setUpRunning)
 {
     <form class="mat-form" method="post" asp-page-handler="Confirm" novalidate>
-        <mm-form-section title='@L["Set up the authenticator app"]' icon="smartphone"
-                         description='@L["Two steps: add this account to an authenticator app (Google Authenticator, Microsoft Authenticator, Aegis, 1Password …), then enter the code it shows."]'>
+        <mm-form-section title='@L["Set up the authenticator app"]' icon="smartphone">
             <div class="mm-setup">
                 <div class="mm-qr" role="img" aria-label="@L["QR code for your authenticator app"]">@Html.Raw(Model.SetupQr)</div>
                 <div class="mm-setup__key mat-stack mat-stack--sm">
                     <h3 class="mat-fs-md">@L["1. Add the account"]</h3>
-                    <p class="mat-muted">@L["Scan the QR code with the app. Cannot scan it? Enter this key in the app (type: time based):"]</p>
+                    <p>@L["Scan the code with an authenticator app on your phone."]</p>
+                    <p class="mat-muted">@L["Or enter this key there:"]</p>
                     <p class="mm-secret">@Model.SetupSecret</p>
                     <div class="mat-row">
                         <mm-button variant="secondary" type="button" small="true" icon="copy" data-copy="@Model.Overview.PendingSecret">@L["Copy the key"]</mm-button>
@@ -103,8 +108,7 @@ else if (setUpRunning)
                 </div>
             </div>
             <h3 class="mat-fs-md">@L["2. Enter the code"]</h3>
-            <mm-field asp-for="Enrol.Code" label='@L["Code of the app"]' autocomplete="one-time-code" autofocus="autofocus" placeholder="123 456"
-                      help='@L["The app shows a new 6-digit code every 30 seconds."]' />
+            <mm-field asp-for="Enrol.Code" label='@L["Code of the app"]' autocomplete="one-time-code" autofocus="autofocus" placeholder="123 456" />
         </mm-form-section>
         <mm-button-row>
             <mm-button variant="primary" type="submit" icon="check">@L["Turn on"]</mm-button>
@@ -115,18 +119,17 @@ else if (setUpRunning)
 else
 {
     <form class="mat-form" method="post" asp-page-handler="Start" novalidate>
-        <mm-form-section title='@L["Authenticator app"]' icon="smartphone"
-                         description='@L["A second step after the password: a 6-digit code from an app on your phone. Someone who knows your password cannot sign in without it."]'>
+        <mm-form-section title='@L["Authenticator app"]' icon="smartphone">
             <dl class="mat-kv">
                 <dt>@L["Status"]</dt>
-                <dd><mm-badge kind="muted">@L["Off"]</mm-badge> @if (status.Required) { <mm-badge kind="warn">@L["Required for your account"]</mm-badge> }</dd>
+                <dd><mm-badge kind="muted">@L["Off"]</mm-badge></dd>
             </dl>
-            <mm-field asp-for="Start.Password" kind="password" label='@L["Your password"]' autocomplete="current-password"
-                      help='@L["Asked once more, so that nobody who only holds your open session can set up a second factor of their own."]' />
+            @if (!Model.MustSignInAgain)
+            {
+                <partial name="_ConfirmIdentity" for="Start" />
+                <div><mm-button variant="primary" type="submit" icon="smartphone">@L["Set up"]</mm-button></div>
+            }
         </mm-form-section>
-        <mm-button-row>
-            <mm-button variant="primary" type="submit" icon="smartphone">@L["Set up the authenticator app"]</mm-button>
-        </mm-button-row>
     </form>
 }
 
@@ -134,16 +137,7 @@ else
 @if (Model.CanCreateAppPasswords)
 {
     <mm-card title='@L["App passwords"]' icon="key">
-        <p class="mat-muted">
-            @if (status.ProtocolsNeedAppPassword)
-            {
-                @L["Mail programs such as Outlook, Thunderbird or your phone cannot ask for a code. Create an app password for each of them and enter it instead of your password. Your password itself does not work in mail programs while two-factor authentication is on or required."]
-            }
-            else
-            {
-                @L["A password of its own for each mail program, which you can revoke one by one. Once two-factor authentication is on, mail programs need one, because they cannot ask for a code."]
-            }
-        </p>
+        <p class="mat-muted">@L["Create a separate password for each mail program."]</p>
 
         <mm-list>
             <mm-table item-count="Model.AppPasswords.Count" empty-text='@L["No app passwords yet."]' empty-icon="key">
@@ -193,24 +187,28 @@ else
                 </tbody>
             </mm-table>
 
-            <mm-list-actions>
-                <mm-button variant="primary" type="button" icon="plus" data-dialog-open="new-app-password">@L["New app password"]</mm-button>
-            </mm-list-actions>
+            @if (!Model.MustSignInAgain)
+            {
+                <mm-list-actions>
+                    <mm-button variant="primary" type="button" icon="plus" data-dialog-open="new-app-password">@L["New app password"]</mm-button>
+                </mm-list-actions>
+            }
         </mm-list>
     </mm-card>
 
-    <mm-dialog id="new-app-password" title='@L["New app password"]' icon="key" size="sm">
-        <form id="new-app-password-form" class="mat-form" method="post" asp-page-handler="CreateAppPassword" novalidate>
-            <mm-field asp-for="NewAppPassword.Name" label='@L["Name"]' placeholder='@L["Thunderbird on my laptop"]' autocomplete="off"
-                      help='@L["What it is used for, so you can tell the passwords apart."]' />
-            <mm-field asp-for="NewAppPassword.Password" kind="password" label='@L["Your password"]' autocomplete="current-password"
-                      help='@L["Asked again because an app password signs in without a code."]' />
-        </form>
-        <mm-dialog-foot>
-            <mm-button variant="primary" type="submit" icon="key" form="new-app-password-form">@L["Create app password"]</mm-button>
-            <mm-button variant="secondary" type="button" data-dialog-close="data-dialog-close">@L["Cancel"]</mm-button>
-        </mm-dialog-foot>
-    </mm-dialog>
+    @if (!Model.MustSignInAgain)
+    {
+        <mm-dialog id="new-app-password" title='@L["New app password"]' icon="key" size="sm">
+            <form id="new-app-password-form" class="mat-form" method="post" asp-page-handler="CreateAppPassword" novalidate>
+                <mm-field asp-for="NewAppPassword.Name" label='@L["Name"]' placeholder='@L["Thunderbird on my laptop"]' autocomplete="off" required="true" />
+                <partial name="_ConfirmIdentity" for="AppPasswordProof" />
+            </form>
+            <mm-dialog-foot>
+                <mm-button variant="primary" type="submit" icon="key" form="new-app-password-form">@L["Create app password"]</mm-button>
+                <mm-button variant="secondary" type="button" data-dialog-close="data-dialog-close">@L["Cancel"]</mm-button>
+            </mm-dialog-foot>
+        </mm-dialog>
+    }
 }
 
 @section Scripts {

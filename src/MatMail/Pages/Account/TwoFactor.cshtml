@@ -9,15 +9,15 @@
     <partial name="_AuthBrand" />
     <div class="mat-stack mat-stack--sm">
         <h1>@L["Two-factor authentication"]</h1>
-        <p class="mat-muted">@L["Enter the 6-digit code of your authenticator app. If you lost your phone, enter one of your recovery codes instead."]</p>
+        <p class="mat-muted">@L["Enter the code from your authenticator app."]</p>
     </div>
 
     <mm-form>
-        <mm-field asp-for="Input.Code" label='@L["Code"]' autocomplete="one-time-code" autofocus="autofocus"
+        <mm-field asp-for="Input.Code" label='@L["Code"]' help='@L["Lost your phone? Enter a recovery code."]' autocomplete="one-time-code" autofocus="autofocus"
                   autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="123 456" inputmode="text" />
 
         <mm-button-row>
-            <mm-button variant="primary" type="submit" icon="check">@L["Verify"]</mm-button>
+            <mm-button variant="primary" type="submit" icon="login">@L["Sign in"]</mm-button>
             <mm-button variant="secondary" href="@Model.BackUrl" icon="back">@L["Back"]</mm-button>
         </mm-button-row>
     </mm-form>

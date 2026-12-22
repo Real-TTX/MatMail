@@ -1,7 +1,7 @@
 @page "/Account/Rules/Edit"
 @model MatMail.Pages.Account.Rules.EditModel
 @{
-    ViewData["Breadcrumb"] = Model.IsEdit ? "Account / Mail rules / Edit rule" : "Account / Mail rules / New rule";
+    ViewData["Breadcrumb"] = Model.IsEdit ? "My account / Mail rules / Edit rule" : "My account / Mail rules / New rule";
     ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["New rule"].Value;
     ViewData["Width"] = "narrow";
     var blankCondition = new MatMail.Pages.Account.Rules.EditModel.ConditionInput();
@@ -18,7 +18,7 @@
         <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["The rule is on"]' />
     </mm-form-section>
 
-    <mm-form-section title='@L["When a message arrives"]' icon="mail" description='@L["The rule applies to a message when its conditions fit."]'>
+    <mm-form-section title='@L["When a message arrives"]' icon="mail">
         <mm-field asp-for="Input.Match" kind="select" asp-items="Model.Labels.MatchItems()" label='@L["The rule applies when"]' />
         <div class="mm-rule-rows" data-rule-list="condition">
             @for (int i = 0; i < Model.Input.Conditions.Count; i++)
@@ -31,7 +31,7 @@
         </div>
     </mm-form-section>
 
-    <mm-form-section title='@L["Then"]' icon="shuffle" description='@L["What happens to a message that fits. The message is dealt with before it is stored, so it arrives where it belongs."]'>
+    <mm-form-section title='@L["Then"]' icon="shuffle">
         <div class="mm-rule-rows" data-rule-list="action">
             @for (int i = 0; i < Model.Input.Actions.Count; i++)
             {
@@ -42,7 +42,7 @@
             <mm-button variant="secondary" type="button" icon="plus" data-rule-add="action">@L["Add action"]</mm-button>
         </div>
         <mm-field asp-for="Input.StopProcessing" kind="checkbox" label='@L["Do not apply the rules below this one to a message that fits"]' />
-        <p class="mat-hint">@L["“Forward a copy” sends the message on as it is, from an address of this mailbox, and keeps it here. A message that has been forwarded by five rules in a row is not forwarded again, so loops end."]</p>
+        <p class="mat-hint">@L["“Forward a copy” sends the message on and keeps it here, too."]</p>
     </mm-form-section>
 
     <mm-button-row>

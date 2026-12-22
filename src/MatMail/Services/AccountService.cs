@@ -22,7 +22,14 @@ public sealed record AccountDetails(
 /// <param name="HomeCompany">The name of the tenant the account belongs to.</param>
 public sealed record AccountView(
     long Id, string DisplayName, string? Email, bool EmailConfirmed, string? PendingEmail, string? Username, string? ContactEmail,
-    bool HasPassword, string? DirectoryName, bool IdentityEnabled, bool Connected, string HomeCompany, AccountDetails Details);
+    bool HasPassword, string? DirectoryName, bool IdentityEnabled, bool Connected, string HomeCompany, AccountDetails Details)
+{
+    /// <summary>The address is one of the person's own mailbox: mail programs sign in with it whatever the address of the account is.</summary>
+    public bool EmailIsOwnMailbox { get; init; }
+
+    /// <summary>There is a password to ask for, here or in the directory. Without one MatIdentity is the only way in.</summary>
+    public bool SignsInWithPassword => HasPassword || DirectoryName is not null;
+}
 
 /// <summary>What the appearance form edits. A value nobody knows counts as the default.</summary>
 public sealed class AppearanceInput
@@ -171,7 +178,10 @@ public sealed class AccountService(
         return new AccountView(
             user.Id, user.DisplayName, user.Email, confirmed, confirmed && user.PendingEmail == user.Email ? null : user.PendingEmail, user.Username, user.ContactEmail,
             user.HasPassword, directory, platform?.IdentityEnabled ?? false, user.ExternalSubject is not null, company,
-            new AccountDetails(user.Salutation, user.Title, user.FirstName, user.LastName, user.JobTitle, user.Department, user.Phone, user.Mobile, user.Fax));
+            new AccountDetails(user.Salutation, user.Title, user.FirstName, user.LastName, user.JobTitle, user.Department, user.Phone, user.Mobile, user.Fax))
+        {
+            EmailIsOwnMailbox = user.Email is not null && await home.IsOwnMailboxAsync(user.Email, cancel),
+        };
     }
 
     /// <summary>Saves the name and the details. <see cref="UserService.FieldOf"/> says which field an error belongs to.</summary>
@@ -359,6 +369,18 @@ public sealed class AccountService(
 
         using Home home = await GoHomeAsync(cancel);
         return await IsOpenAsync(home, await home.ReadAsync(cancel), link, cancel) ? link.Address : null;
+    }
+
+    /// <summary>The link has done what it says already: it was opened twice, or the button pressed twice. Null: it has not.</summary>
+    public async Task<string?> AddressTakenByLinkAsync(string? token, CancellationToken cancel = default)
+    {
+        if (Open(token) is not { } link || link.UserId != current.UserId)
+        {
+            return null;
+        }
+
+        AccountView me = await GetAsync(cancel);
+        return me.EmailConfirmed && me.Email == link.Address ? link.Address : null;
     }
 
     /// <summary>

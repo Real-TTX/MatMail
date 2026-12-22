@@ -1,9 +1,9 @@
 @page "/Account/Rules"
 @model MatMail.Pages.Account.Rules.IndexModel
 @{
-    ViewData["Breadcrumb"] = "Account / Mail rules";
+    ViewData["Breadcrumb"] = "My account / Mail rules";
     ViewData["Title"] = L["Mail rules"].Value;
-    ViewData["Description"] = L["Rules sort the mail that arrives in a mailbox: they move it into folders, mark it, star it, label it, delete it or forward a copy. They are applied from the top; a rule can end the list for the messages it matches."].Value;
+    ViewData["Description"] = L["Sort new mail automatically."].Value;
 }
 
 @if (Model.MailboxItems.Count == 0)

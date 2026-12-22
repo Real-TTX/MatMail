@@ -18,6 +18,15 @@ public static class RoleText
         _ => role.Name,
     };
 
+    /// <summary>What somebody becomes here when MatIdentity decides their role; null: it does not, or MatMail does not know the word.</summary>
+    public static string? OfPlatform(string? claim, IStringLocalizer l) => claim switch
+    {
+        PlatformRoles.Admin => l["Platform administrator"].Value,
+        PlatformRoles.TenantAdmin => l["Administrator"].Value,
+        PlatformRoles.User => l["Mail only"].Value,
+        _ => null,
+    };
+
     /// <param name="stored">The description in the database, for the roles somebody made.</param>
     public static string? Description(RoleLabel role, string? stored, IStringLocalizer l) => role switch
     {

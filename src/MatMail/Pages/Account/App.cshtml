@@ -1,9 +1,9 @@
 @page "/Account/App"
 @model MatMail.Pages.Account.AppModel
 @{
-    ViewData["Breadcrumb"] = "Account / App";
+    ViewData["Breadcrumb"] = "My account / App";
     ViewData["Title"] = L["App"].Value;
-    ViewData["Description"] = L["MatMail can run like an app on your phone or computer: it opens in a window of its own, it still opens without a connection (what you write is kept and sent as soon as you are back online) and it can tell you when mail arrives."].Value;
+    ViewData["Description"] = L["Install MatMail on this device."].Value;
     ViewData["Width"] = "narrow";
 }
 
@@ -34,7 +34,7 @@
                     <legend class="mat-legend">@L["Which mailboxes"]</legend>
                     <div class="mat-checks">
                         <label class="mat-check"><input type="radio" name="push-scope" id="push-scope-own" value="own" checked /><span class="mat-check__text">@L["Only my own mailbox"]</span></label>
-                        <label class="mat-check"><input type="radio" name="push-scope" id="push-scope-all" value="all" /><span class="mat-check__text">@L["Also shared and delegated mailboxes I can read"]</span></label>
+                        <label class="mat-check"><input type="radio" name="push-scope" id="push-scope-all" value="all" /><span class="mat-check__text">@L["Also mailboxes I was given access to"]</span></label>
                     </div>
                 </fieldset>
                 <mm-button variant="secondary" type="button" icon="bell" id="push-test" class="mat-self-start" hidden="hidden">@L["Send a test notification"]</mm-button>
@@ -62,7 +62,7 @@
                     {
                         <tr>
                             <td><div class="mat-table__name"><span>@device.DeviceName</span></div></td>
-                            <td class="mat-hide-sm">@(device.OwnMailboxOnly ? L["Only my own mailbox"] : L["Also shared and delegated"])</td>
+                            <td class="mat-hide-sm">@(device.OwnMailboxOnly ? L["Only my own mailbox"] : L["Also mailboxes I was given access to"])</td>
                             <td>@(device.LastSuccessDate is null ? "–" : Fmt.Ago(device.LastSuccessDate))</td>
                             <td class="mat-hide-sm">@Fmt.DateTimeText(device.CreateDate)</td>
                             <td class="mat-table__cell-actions">

@@ -54,6 +54,7 @@ public sealed class MailIdentityUsers(
         if (result.LinkTo is { } match)
         {
             // An account here has the person's address: it is linked only after its own sign-in (LinkPendingAsync), never by the address.
+            http.Items[TargetItem] = SignInPageOf(http, SignInPage.Local + "&link=1");
             return MatIdentitySignInResult.LinkRequired(AccountKey(match.Id));
         }
 
@@ -66,25 +67,35 @@ public sealed class MailIdentityUsers(
 
         if (!result.Succeeded)
         {
-            http.Items[TargetItem] = "/Account/Login?refused=" + CodeOf(result.Refusal);
+            http.Items[TargetItem] = SignInPageOf(http, "refused=" + CodeOf(result.Refusal));
             return MatIdentitySignInResult.Refused(result.Error ?? "refused");
         }
 
-        User user = result.User!;
+        http.Items[TargetItem] = await EnterAsync(http, result.User!, person.IdToken, person.SessionId, ct);
+        return MatIdentitySignInResult.Success();
+    }
+
+    /// <summary>
+    /// MatIdentity has shown that it is this user: their session is made, or, when they have a second factor, only the ticket for the page that asks for its
+    /// code. Returns where the browser has to go; null: to the page the person wanted.
+    /// </summary>
+    public async Task<string?> EnterAsync(HttpContext http, User user, string? idToken, string? sessionId, CancellationToken ct)
+    {
         var slug = http.Items[CompanyItem] as string;
-        long? companyId = (await branding.FindBySlugAsync(slug, ct))?.TenantId;
+        Brand? company = await branding.FindBySlugAsync(slug, ct);
         if ((await twoFactor.GetStatusAsync(user, ct)).Enabled)
         {
             // An empty token still marks the ticket as one that comes from MatIdentity (it has to be Lax to survive the redirect chain).
             string? returnUrl = http.Items[ReturnUrlItem] as string;
-            ticket.Issue(http, new PendingSignIn(user.Id, true, returnUrl, slug, person.IdToken ?? string.Empty, person.SessionId, DateTime.UtcNow, companyId));
-            http.Items[TargetItem] = "/Account/TwoFactor";
-            return MatIdentitySignInResult.Success();
+            ticket.Issue(http, new PendingSignIn(user.Id, true, returnUrl, slug, idToken ?? string.Empty, sessionId, DateTime.UtcNow, company?.TenantId));
+            return "/Account/TwoFactor" + (company is null ? string.Empty : "?t=" + Uri.EscapeDataString(slug!));
         }
 
-        await signIn.SignInAsync(user, true, person.IdToken, person.SessionId, companyId);
+        long startedIn = await signIn.SignInAsync(user, true, idToken, sessionId, company?.TenantId);
         await signIn.CompleteSignInAsync(user.Id, DateTime.UtcNow);
-        return MatIdentitySignInResult.Success();
+
+        // The sign-in page says that the person does not belong to the company it was for, and sends them on.
+        return company is not null && startedIn != company.TenantId ? SignInPageOf(http, null) : null;
     }
 
     /// <summary>
@@ -136,6 +147,9 @@ public sealed class MailIdentityUsers(
 
     // ---- where the browser goes ------------------------------------------------------------------------------------------------------------
 
+    /// <summary>The sign-in page the person came from: for the same company, and still on the way to the page they wanted.</summary>
+    private static string SignInPageOf(HttpContext http, string? state) => SignInPage.Address(state, http.Items[CompanyItem] as string, http.Items[ReturnUrlItem] as string);
+
     /// <summary>Where the browser goes after the sign-in at MatIdentity when MatPlatform has no word for it; null: where MatPlatform says.</summary>
     public static string? TargetOf(HttpContext http) => http.Items[TargetItem] as string;
 
@@ -149,8 +163,7 @@ public sealed class MailIdentityUsers(
         options.Events.OnTicketReceived = async context =>
         {
             HttpContext http = context.HttpContext;
-            IDictionary<string, string?>? carried = context.Properties?.Items;
-            if (carried?.TryGetValue(ConnectItem, out string? connecting) == true && long.TryParse(connecting, NumberStyles.None, CultureInfo.InvariantCulture, out long userId))
+            if (WhoConnects(context.Properties) is { } userId)
             {
                 context.HandleResponse();
                 context.Response.Redirect(KeepForConnecting(http, context.Principal ?? new ClaimsPrincipal(), userId));
@@ -158,14 +171,30 @@ public sealed class MailIdentityUsers(
             }
 
             http.Items[ReturnUrlItem] = context.ReturnUri;
-            http.Items[CompanyItem] = carried?.TryGetValue(CompanyItem, out string? slug) == true ? slug : null;
+            http.Items[CompanyItem] = CompanyOf(context.Properties);
             await signInLocally(context);
             if (TargetOf(http) is { } target)
             {
                 context.Response.Redirect(target);
             }
         };
+
+        // Turned back at MatIdentity, or it failed: the person ends where they started.
+        Func<RemoteFailureContext, Task> fail = options.Events.OnRemoteFailure;
+        options.Events.OnRemoteFailure = async context =>
+        {
+            await fail(context);
+            context.Response.Redirect(WhoConnects(context.Properties) is null
+                ? SignInPage.Address(SignInPage.Local + "&" + SignInPage.SsoError, CompanyOf(context.Properties), context.Properties?.RedirectUri)
+                : ConnectPath + "?refused=" + CodeOf(ExternalRefusal.NotUsable));
+        };
     }
+
+    private static string? CompanyOf(AuthenticationProperties? challenge) => challenge?.Items.TryGetValue(CompanyItem, out string? slug) == true ? slug : null;
+
+    /// <summary>The signed-in user whose own page has started this; null: somebody signs in.</summary>
+    private static long? WhoConnects(AuthenticationProperties? challenge)
+        => challenge?.Items.TryGetValue(ConnectItem, out string? user) == true && long.TryParse(user, NumberStyles.None, CultureInfo.InvariantCulture, out long id) ? id : null;
 
     /// <summary>
     /// The person comes from their own page and has just shown who they are at MatIdentity: kept for that page, where the user decides. Without the ID

@@ -1,68 +1,88 @@
 @page "/Account/MailPrograms"
 @model MatMail.Pages.Account.MailProgramsModel
 @{
-    ViewData["Breadcrumb"] = "Account / Mail programs";
+    ViewData["Breadcrumb"] = "My account / Mail programs";
     ViewData["Title"] = L["Mail programs"].Value;
-    ViewData["Description"] = L["Use these settings in Outlook, Thunderbird, Apple Mail or on your phone. Your mail is kept here; the passwords of the mail providers are never needed."].Value;
     ViewData["Width"] = "narrow";
-    string user = Model.AccountName;
-}
+    bool isOff = Model.Imap.Count == 0 && Model.Smtp.Count == 0;
+    ViewData["Description"] = isOff || !Model.HasMailbox ? null : L["Enter these details in your mail program."].Value;
 
-@if (Model.NeedsAppPassword)
-{
-    <mm-alert kind="info">@L["Mail programs cannot ask for a code. While two-factor authentication is on or required for your account, they sign in with an app password instead of your password."] <a href="/Account/Security">@L["Create an app password"]</a></mm-alert>
-}
-
-@if (Model.SelfSignedCertificate)
-{
-    <mm-alert kind="warn">@L["This server uses a self-signed certificate: your mail program asks once whether to trust it. An administrator can install a certificate of a trusted authority under Server settings."]</mm-alert>
-}
-
-<mm-card title='@L["Incoming mail (IMAP)"]' icon="inbox">
-    @if (!Model.ImapEnabled || (Model.ImapTlsPort == 0 && Model.ImapStartTlsPort == 0))
+    // One value to type over, with the button that copies it.
+    async Task Value(string label, string value, string? after = null)
     {
-        <p class="mat-muted">@L["The IMAP server is switched off."]</p>
+        <dt>@label</dt>
+        <dd>
+            <span class="mm-account__value"><span class="mat-mono">@value</span> @if (after is not null) { <span class="mat-muted">@after</span> }</span>
+            <mm-button variant="ghost" small="true" type="button" icon="copy" icon-only="true" data-copy="@value">@L["Copy"]</mm-button>
+        </dd>
     }
-    else
+
+    async Task Server(string title, string icon, IReadOnlyList<MatMail.Pages.Account.MailProgramsModel.Endpoint> ways)
     {
-        <dl class="mat-kv">
-            <dt>@L["Server"]</dt><dd class="mat-mono">@Model.Host</dd>
-            @if (Model.ImapTlsPort != 0)
-            {
-                <dt>@L["Port"]</dt><dd class="mat-mono">@Model.ImapTlsPort <span class="mat-muted">· SSL/TLS</span></dd>
-            }
-            @if (Model.ImapStartTlsPort != 0)
-            {
-                <dt>@(Model.ImapTlsPort != 0 ? L["Alternative"].Value : L["Port"].Value)</dt><dd class="mat-mono">@Model.ImapStartTlsPort <span class="mat-muted">· STARTTLS</span></dd>
-            }
-            <dt>@L["User name"]</dt><dd class="mat-mono">@user</dd>
-            <dt>@L["Password"]</dt><dd>@(Model.NeedsAppPassword ? L["An app password"] : L["Your MatMail password"])</dd>
-        </dl>
+        if (ways.Count == 0) { return; }
+        <mm-card title="@title" icon="@icon">
+            <dl class="mat-kv mm-account">
+                @{ await Value(L["Server"].Value, Model.Host); }
+                @{ await Value(L["Port"].Value, ways[0].Port.ToString(), ways[0].Security); }
+            </dl>
+        </mm-card>
     }
+}
+
+@if (isOff)
+{
+    <mm-alert kind="info">@L["Mail programs are switched off on this server."]</mm-alert>
+    return;
+}
+@if (!Model.HasMailbox)
+{
+    <mm-alert kind="info">@string.Format(L["You have no mailbox in {0} yet."].Value, Model.Me.HomeCompany)</mm-alert>
+    return;
+}
+
+<mm-card title='@L["Your sign-in details"]' icon="user">
+    <dl class="mat-kv mm-account">
+        @if (Model.Address == Model.AccountName)
+        {
+            await Value(L["E-mail address and username"].Value, Model.AccountName);
+        }
+        else
+        {
+            if (Model.Address is { } address) { await Value(L["E-mail address"].Value, address); }
+            await Value(L["Username"].Value, Model.AccountName);
+        }
+        <dt>@L["Password"]</dt>
+        <dd>
+            <span class="mm-account__value">@Model.Password</span>
+            @if (Model.NeedsAppPassword)
+            {
+                <mm-button variant="secondary" small="true" href="/Account/Security" icon="key">@L["Create an app password"]</mm-button>
+            }
+        </dd>
+    </dl>
 </mm-card>
 
-<mm-card title='@L["Outgoing mail (SMTP)"]' icon="send">
-    @if (!Model.SmtpEnabled || (Model.SmtpTlsPort == 0 && Model.SmtpSubmissionPort == 0))
-    {
-        <p class="mat-muted">@L["The SMTP server is switched off."]</p>
-    }
-    else
-    {
-        <dl class="mat-kv">
-            <dt>@L["Server"]</dt><dd class="mat-mono">@Model.Host</dd>
-            @if (Model.SmtpTlsPort != 0)
-            {
-                <dt>@L["Port"]</dt><dd class="mat-mono">@Model.SmtpTlsPort <span class="mat-muted">· SSL/TLS</span></dd>
-            }
-            @if (Model.SmtpSubmissionPort != 0)
-            {
-                <dt>@(Model.SmtpTlsPort != 0 ? L["Alternative"].Value : L["Port"].Value)</dt><dd class="mat-mono">@Model.SmtpSubmissionPort <span class="mat-muted">· STARTTLS</span></dd>
-            }
-            <dt>@L["Sign-in"]</dt><dd>@(Model.NeedsAppPassword ? L["Required (app password)"] : L["Required (normal password)"])</dd>
-            <dt>@L["User name"]</dt><dd class="mat-mono">@user</dd>
-            <dt>@L["Password"]</dt><dd>@(Model.NeedsAppPassword ? L["An app password"] : L["Your MatMail password"])</dd>
-        </dl>
-    }
-</mm-card>
+@{
+    await Server(L["Incoming (IMAP)"].Value, "inbox", Model.Imap);
+    await Server(L["Outgoing (SMTP)"].Value, "send", Model.Smtp);
+}
 
-<p class="mat-muted">@L["Shared mailboxes that were given to you appear below the folder “Shared”. To send as a shared address, choose it as the sender; the right to send must have been granted for the mailbox."]</p>
+@if (Model.OtherPorts.Count > 0)
+{
+    <details class="mat-collapse">
+        <summary>@L["Other ports"]<mm-icon name="chevron-down" class="mat-accordion__chev" /></summary>
+        <div class="mat-accordion__body">
+            <dl class="mat-kv mm-account">
+                @foreach (var way in Model.OtherPorts)
+                {
+                    await Value(way.Protocol, way.Port.ToString(), way.Security);
+                }
+            </dl>
+        </div>
+    </details>
+}
+
+@foreach (string note in Model.Notes)
+{
+    <p class="mat-muted mat-small">@note</p>
+}

@@ -1,0 +1,439 @@
+using System.Globalization;
+using System.Net;
+using MatMail.Data;
+using MatMail.Platform;
+using MatMail.Services;
+using MatMail.Tests.Support;
+using MatPlatform;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
+
+namespace MatMail.Tests;
+
+/// <summary>
+/// The pages around MatIdentity: connecting and disconnecting the own account, joining a company with an invitation, and what somebody reads who does not
+/// come in. The browser goes to MatIdentity with the address the page made, and comes back with what that address carried.
+/// </summary>
+[Collection(PlatformWebCollection.Name)]
+public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassFixture<IdentityPlatformFactory>
+{
+    private const string Connect = "/Account/Connect";
+    private const string Join = "/Account/Join";
+
+    // ---- connect ---------------------------------------------------------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task Connecting_needs_the_own_session_the_password_and_a_confirmed_address()
+    {
+        // without a session of one's own there is nothing to connect
+        HttpResponseMessage nobody = await SignIn.PostAsync(site.Browser(), "/Account/Login?local=1", Connect + "?handler=Start");
+        Assert.Contains("/Account/Login", nobody.Headers.Location!.OriginalString);
+
+        (User person, IdentityBrowser browser) = await SomebodyAsync("connect");
+        string profile = await browser.Client.ReadAsync("/Account");
+        Assert.Contains("Not connected", profile);
+        Assert.Contains("With your password", profile);
+
+        // MatIdentity has not confirmed the address: nothing is kept, and the profile says why
+        Uri challenge = await StartAsync(browser);
+        Assert.DoesNotContain("prompt", challenge.Query);
+        string back = await browser.ReturnFromIdentityAsync(challenge, "sub-connect", "private@connect.example", confirmed: false);
+        Assert.Equal("/Account/Connect?refused=unconfirmed", back);
+        Assert.False(browser.HasPendingLink);
+        Assert.Contains("Your e-mail address is not confirmed at MatIdentity yet.", await browser.Client.ReadAsync(back));
+
+        // another address than the one here is fine: whose it is, they have just shown there
+        Assert.Equal(Connect, await browser.ReturnFromIdentityAsync(await StartAsync(browser), "sub-connect", "private@connect.example"));
+        string page = await browser.Client.ReadAsync(Connect);
+        Assert.Contains("Connect the MatIdentity account private@connect.example?", page);
+        Assert.DoesNotContain("Your role here is then", page);
+
+        foreach (string password in new[] { string.Empty, "Wrong-Passw0rd!" })
+        {
+            HttpResponseMessage refused = await PostAsync(browser, "Connect", password);
+            Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
+            Assert.Contains("The password is wrong.", WebUtility.HtmlDecode(await refused.Content.ReadAsStringAsync()));
+            Assert.Null((await site.ReloadAsync(person)).ExternalSubject);
+        }
+
+        HttpResponseMessage connected = await PostAsync(browser, "Connect", SitePeople.Password);
+        Assert.Equal("/Account", connected.Headers.Location!.OriginalString);
+        profile = await browser.Client.ReadAsync("/Account");
+        Assert.Contains("Connected with MatIdentity.", profile);
+        Assert.Contains("Through MatIdentity or with your password", profile);
+        Assert.Equal("sub-connect", (await site.ReloadAsync(person)).ExternalSubject);
+
+        // from now on MatIdentity is a way in
+        Assert.Equal("/", await new IdentityBrowser(site).SignInThroughIdentityAsync(Person("sub-connect", "private@connect.example")));
+    }
+
+    [DbFact]
+    public async Task With_a_second_factor_connecting_needs_the_code_too()
+    {
+        (User person, IdentityBrowser browser) = await SomebodyAsync("code");
+        byte[] key = await site.EnrolAsync(person);
+        Assert.Equal(Connect, await browser.ReturnFromIdentityAsync(await StartAsync(browser), "sub-code", person.Email));
+        Assert.Contains("name=\"Proof.Code\"", await browser.Client.ReadAsync(Connect));
+
+        HttpResponseMessage refused = await PostAsync(browser, "Connect", SitePeople.Password);
+        Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
+        Assert.Null((await site.ReloadAsync(person)).ExternalSubject);
+
+        await PostAsync(browser, "Connect", SitePeople.Password, SitePeople.CodeOf(key, 1));
+        Assert.Equal("sub-code", (await site.ReloadAsync(person)).ExternalSubject);
+    }
+
+    [DbFact]
+    public async Task What_the_role_becomes_is_said_before_and_somebody_else_can_be_chosen()
+    {
+        (User person, IdentityBrowser browser) = await SomebodyAsync("role");
+        Assert.Equal(Connect, await browser.ReturnFromIdentityAsync(await StartAsync(browser), "sub-role", person.Email, role: PlatformRoles.TenantAdmin));
+        Assert.Contains("Your role here is then: Administrator.", await browser.Client.ReadAsync(Connect));
+
+        // the wrong account of MatIdentity: it has to ask who it is this time
+        HttpResponseMessage another = await PostAsync(browser, "Another");
+        Assert.Equal("login", QueryHelpers.ParseQuery(another.Headers.Location!.Query)["prompt"].ToString());
+
+        // or not at all
+        Assert.Equal("/Account", (await PostAsync(browser, "Cancel")).Headers.Location!.OriginalString);
+        Assert.False(browser.HasPendingLink);
+        Assert.Null((await site.ReloadAsync(person)).ExternalSubject);
+    }
+
+    [DbFact]
+    public async Task What_one_person_started_is_not_taken_by_another()
+    {
+        (User first, IdentityBrowser browser) = await SomebodyAsync("first");
+        User second = await site.PersonAsync(await site.CompanyAsync("Second"), "second");
+        Assert.Equal(Connect, await browser.ReturnFromIdentityAsync(await StartAsync(browser), "sub-first", first.Email));
+
+        // the same browser, another person: the page has nothing for them, and their password connects nobody
+        await SignIn.PostAsync(browser.Client, "/Account", "/Account/Logout");
+        await SitePeople.SignInAsync(browser.Client, second);
+        Assert.Equal("/Account", (await browser.Client.GetAsync(Connect)).Headers.Location!.OriginalString);
+        HttpResponseMessage taken = await SignIn.PostAsync(browser.Client, "/Account", Connect + "?handler=Connect", new() { ["Proof.Password"] = SitePeople.Password });
+        Assert.Contains(ExternalSignInService.TimeIsOver, await browser.Client.FollowAsync(taken));
+
+        Assert.Null((await site.ReloadAsync(first)).ExternalSubject);
+        Assert.Null((await site.ReloadAsync(second)).ExternalSubject);
+    }
+
+    [DbFact]
+    public async Task Ten_wrong_passwords_lock_the_account_here_too()
+    {
+        (User person, IdentityBrowser browser) = await SomebodyAsync("guess");
+        Assert.Equal(Connect, await browser.ReturnFromIdentityAsync(await StartAsync(browser), "sub-guess", person.Email));
+        for (int i = 0; i < 10; i++)
+        {
+            await PostAsync(browser, "Connect", $"Guess-{i}-Passw0rd!");
+        }
+
+        HttpResponseMessage right = await PostAsync(browser, "Connect", SitePeople.Password);
+        Assert.Contains(SignInService.LockedMessage, WebUtility.HtmlDecode(await right.Content.ReadAsStringAsync()));
+        Assert.Null((await site.ReloadAsync(person)).ExternalSubject);
+        Assert.NotNull((await site.ReloadAsync(person)).LockedUntilDate);
+    }
+
+    [DbFact]
+    public async Task A_typing_mistake_in_the_password_does_not_lose_the_pending_person()
+    {
+        (User person, IdentityBrowser browser) = await SomebodyAsync("typo");
+        Assert.Equal(Connect, await browser.ReturnFromIdentityAsync(await StartAsync(browser), "sub-typo", person.Email));
+
+        HttpResponseMessage mistake = await PostAsync(browser, "Connect", "Tset-Passw0rd!");
+        Assert.Contains("Connect the MatIdentity account", WebUtility.HtmlDecode(await mistake.Content.ReadAsStringAsync()));
+        Assert.True(browser.HasPendingLink);
+
+        await PostAsync(browser, "Connect", SitePeople.Password);
+        Assert.Equal("sub-typo", (await site.ReloadAsync(person)).ExternalSubject);
+        Assert.False(browser.HasPendingLink);
+    }
+
+    // ---- disconnect ------------------------------------------------------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task Disconnecting_asks_for_the_password_and_leaves_nobody_without_a_way_in()
+    {
+        (User person, IdentityBrowser browser) = await SomebodyAsync("part");
+        await site.ChangeAsync(person, u => u.ExternalSubject = "sub-part");
+        Assert.Contains("Disconnect from MatIdentity? You then sign in with e-mail and password.", await browser.Client.ReadAsync(Connect));
+
+        await PostAsync(browser, "Disconnect", "Wrong-Passw0rd!");
+        Assert.Equal("sub-part", (await site.ReloadAsync(person)).ExternalSubject);
+
+        HttpResponseMessage parted = await PostAsync(browser, "Disconnect", SitePeople.Password);
+        Assert.Contains("Disconnected from MatIdentity.", await browser.Client.FollowAsync(parted));
+        Assert.Null((await site.ReloadAsync(person)).ExternalSubject);
+        Assert.Contains("Not connected", await browser.Client.ReadAsync("/Account"));
+
+        // Whoever has no password would not come in any more: they read what is missing, and a form of their own making changes nothing.
+        IdentityBrowser alone = new(site);
+        User only = await WithoutPasswordAsync("only", alone);
+        string page = await alone.Client.ReadAsync(Connect);
+        Assert.Contains(AccountService.NoPasswordHere, page);
+        Assert.DoesNotContain("Proof.Password", page);
+        await SignIn.PostAsync(alone.Client, "/Account", Connect + "?handler=Disconnect", new() { ["Proof.Password"] = SitePeople.Password });
+        Assert.NotNull((await site.ReloadAsync(only)).ExternalSubject);
+    }
+
+    [DbFact]
+    public async Task Without_a_password_here_a_fresh_sign_in_shows_that_it_is_them()
+    {
+        IdentityBrowser browser = new(site);
+        User person = await WithoutPasswordAsync("fresh", browser);
+
+        // The session began without a word about when: the forms ask for a sign-in, and never for a password there is none of.
+        foreach (string address in new[] { "/Account/Email", "/Account/Security" })
+        {
+            string page = await browser.Client.ReadAsync(address);
+            Assert.Equal((address, 1), (address, page.Split(TwoFactorService.SignInAgainMessage).Length - 1));
+            Assert.Contains($"href=\"/Account/Login?again=1&returnUrl={Uri.EscapeDataString(address)}\"", page);
+            Assert.DoesNotContain("type=\"password\"", page);
+        }
+
+        Assert.Contains(AccountService.NoPasswordHere, await browser.Client.ReadAsync("/Account/Password"));
+        HttpResponseMessage refused = await SignIn.PostAsync(browser.Client, "/Account/Email", "/Account/Email", new() { ["Input.Email"] = "elsewhere@fresh.example" });
+        Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
+        Assert.Equal(person.Email, (await site.ReloadAsync(person)).Email);
+
+        // MatIdentity says when the person signed in there, in the ID token.
+        await site.WorkAsync((_, db) => db.UserSessions.Where(s => s.UserId == person.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.IdentityToken, IdentityToken(DateTimeOffset.UtcNow))));
+        Assert.DoesNotContain(TwoFactorService.SignInAgainMessage, await browser.Client.ReadAsync("/Account/Email"));
+    }
+
+    // ---- join ------------------------------------------------------------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task Nobody_joins_a_company_without_saying_yes()
+    {
+        Tenant company = await site.CompanyAsync("Joinery");
+        const string email = "nora@join.example";
+        long invitation = await site.InviteAsync(company, email);
+        int people = await CountUsersAsync();
+        var browser = new IdentityBrowser(site);
+
+        Assert.Equal(Join, await browser.SignInThroughIdentityAsync(Person("sub-nora", email)));
+        string page = await browser.Client.ReadAsync(Join);
+        Assert.Contains($"{company.Name} has invited you.", page);
+        Assert.Contains("Your role here is then: Mail only.", page);
+        Assert.Contains($"{company.Name} will manage your account.", page);
+        Assert.Contains(email, page);
+        Assert.Equal((people, InvitationState.Open), (await CountUsersAsync(), await StateAsync(invitation)));
+
+        // No: nobody is made, and the page they come to does not lead straight back.
+        Assert.Equal("/Account/Login?signedOut=1", (await SignIn.PostAsync(browser.Client, Join, Join + "?handler=Cancel")).Headers.Location!.OriginalString);
+        Assert.False(browser.HasPendingLink);
+        Assert.Equal((people, InvitationState.Open), (await CountUsersAsync(), await StateAsync(invitation)));
+        Assert.Contains("/Account/Login", (await browser.Client.GetAsync(Join)).Headers.Location!.OriginalString);
+
+        // Yes: the account belongs to this company, and they are signed in.
+        Assert.Equal(Join, await browser.SignInThroughIdentityAsync(Person("sub-nora", email)));
+        HttpResponseMessage joined = await SignIn.PostAsync(browser.Client, Join, Join + "?handler=Accept", new() { ["id"] = invitation.ToString(CultureInfo.InvariantCulture) });
+        Assert.Equal("/", joined.Headers.Location!.OriginalString);
+        Assert.False(browser.HasPendingLink);
+        User nora = await site.WorkAsync((_, db) => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Email == email));
+        Assert.Equal((company.Id, "sub-nora"), (nora.TenantId, nora.ExternalSubject));
+        Assert.Equal(InvitationState.Accepted, await StateAsync(invitation));
+        string profile = await browser.Client.ReadAsync("/Account");
+        Assert.Contains(email, profile);
+        Assert.Contains(company.Name, profile);
+        Assert.DoesNotContain("sername", profile);
+    }
+
+    [DbFact]
+    public async Task Several_invitations_are_a_choice_and_the_role_named_is_the_role_given()
+    {
+        (Tenant north, Tenant south) = (await site.CompanyAsync("North"), await site.CompanyAsync("South"));
+        const string email = "nils@join.example";
+        (long first, long second) = (await site.InviteAsync(north, email), await site.InviteAsync(south, email));
+        var browser = new IdentityBrowser(site);
+
+        // MatIdentity decides the role, whatever the invitation says.
+        Assert.Equal(Join, await browser.SignInThroughIdentityAsync(Person("sub-nils", email, PlatformRoles.TenantAdmin)));
+        string page = await browser.Client.ReadAsync(Join);
+        Assert.Contains("You have 2 invitations.", page);
+        Assert.Contains(north.Name, page);
+        Assert.Contains(south.Name, page);
+        Assert.Contains("Your role here is then: Administrator.", page);
+        Assert.DoesNotContain("Mail only", page);
+
+        // The one of somebody else is no choice.
+        long foreign = await site.InviteAsync(north, "somebody@join.example");
+        HttpResponseMessage refused = await SignIn.PostAsync(browser.Client, Join, Join + "?handler=Accept", new() { ["id"] = foreign.ToString(CultureInfo.InvariantCulture) });
+        Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
+        Assert.Equal(InvitationState.Open, await StateAsync(foreign));
+
+        await SignIn.PostAsync(browser.Client, Join, Join + "?handler=Accept", new() { ["id"] = second.ToString(CultureInfo.InvariantCulture) });
+        User nils = await site.WorkAsync((_, db) => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Email == email));
+        Assert.Equal(south.Id, nils.TenantId);
+        Assert.Contains(TenantService.AdministratorRoleName, await RolesAsync(nils));
+        Assert.Equal((InvitationState.Open, InvitationState.Accepted), (await StateAsync(first), await StateAsync(second)));
+    }
+
+    [DbFact]
+    public async Task An_invitation_as_an_administrator_does_not_beat_the_role_of_MatIdentity()
+    {
+        Tenant company = await site.CompanyAsync("Modest");
+        const string email = "mona@join.example";
+        long invitation = await site.InviteAsync(company, email, TenantService.AdministratorRoleName);
+        var browser = new IdentityBrowser(site);
+        Assert.Equal(Join, await browser.SignInThroughIdentityAsync(Person("sub-mona", email, PlatformRoles.User)));
+        string page = await browser.Client.ReadAsync(Join);
+        Assert.Contains("Your role here is then: Mail only.", page);
+        Assert.DoesNotContain("Administrator", page);
+
+        await SignIn.PostAsync(browser.Client, Join, Join + "?handler=Accept", new() { ["id"] = invitation.ToString(CultureInfo.InvariantCulture) });
+        User mona = await site.WorkAsync((_, db) => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Email == email));
+        Assert.Equal([TenantService.UserRoleName], await RolesAsync(mona));
+    }
+
+    [DbFact]
+    public async Task An_invitation_that_was_taken_back_is_said_and_nobody_is_made()
+    {
+        Tenant company = await site.CompanyAsync("Late");
+        const string email = "late@join.example";
+        long invitation = await site.InviteAsync(company, email);
+        var browser = new IdentityBrowser(site);
+        Assert.Equal(Join, await browser.SignInThroughIdentityAsync(Person("sub-late", email)));
+        await browser.Client.GetStringAsync(Join);
+        string token = IdentityBrowser.Token(await browser.Client.GetStringAsync(Join));
+        await site.WorkAsync((_, db) => db.TenantInvitations.IgnoreQueryFilters().Where(i => i.Id == invitation).ExecuteUpdateAsync(set => set.SetProperty(i => i.State, InvitationState.Revoked)));
+
+        HttpResponseMessage answer = await browser.Client.PostAsync(Join + "?handler=Accept", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token, ["id"] = invitation.ToString(CultureInfo.InvariantCulture),
+        }));
+
+        Assert.Equal("/Account/Login?refused=nocompany", answer.Headers.Location!.OriginalString);
+        Assert.False(await site.WorkAsync((_, db) => db.Users.IgnoreQueryFilters().AnyAsync(u => u.Email == email)));
+        Assert.False(browser.HasPendingLink);
+    }
+
+    // ---- turned away -----------------------------------------------------------------------------------------------------------------------
+
+    [DbTheory]
+    [InlineData("noaddress", "MatIdentity has no e-mail address of yours. Enter one there.")]
+    [InlineData("unconfirmed", "Your e-mail address is not confirmed at MatIdentity yet. Confirm it there.")]
+    [InlineData("nocompany", "You do not belong to a company here yet. Ask an administrator for an invitation.")]
+    [InlineData("disabled", "Your account is not active here. Ask your administrator.")]
+    [InlineData("several", "Several accounts belong to your address. An administrator has to sort this out.")]
+    [InlineData("taken", "Your account is connected with another person of MatIdentity. An administrator can disconnect it.")]
+    [InlineData("exists", "There is an account with your e-mail address here. Sign in with the password and connect it in your profile.")]
+    [InlineData("nopassword", "You have no password here yet. An administrator can give you one.")]
+    [InlineData("notusable", "The sign-in through MatIdentity did not work.")]
+    public async Task Somebody_turned_away_reads_why_and_is_not_sent_round_in_circles(string code, string sentence)
+    {
+        // The page stands still and says it, and "Use another account" has MatIdentity ask: it would send the same person again.
+        string page = await site.Browser().ReadAsync("/Account/Login?refused=" + code);
+        Assert.Contains(sentence, page);
+        Assert.Contains("href=\"/Account/Login?again=1\"", page);
+        Assert.Contains("Use another account", page);
+        Assert.Contains("Sign in with a password", page);
+        Assert.Equal(code == "exists", page.Contains("If this is not your account, ask the administrator of this server."));
+
+        HttpResponseMessage again = await site.Browser().GetAsync("/Account/Login?again=1");
+        Assert.Equal("login", QueryHelpers.ParseQuery(again.Headers.Location!.Query)["prompt"].ToString());
+    }
+
+    [DbFact]
+    public async Task An_address_somebody_made_up_shows_no_sentence()
+    {
+        HttpResponseMessage answer = await site.Browser().GetAsync("/Account/Login?refused=none");
+        Assert.StartsWith(IdentityPlatformFactory.Authority, answer.Headers.Location!.OriginalString);
+        Assert.StartsWith(IdentityPlatformFactory.Authority, (await site.Browser().GetAsync("/Account/Login?refused=somebody")).Headers.Location!.OriginalString);
+    }
+
+    [DbFact]
+    public async Task The_company_and_the_page_somebody_wanted_survive_the_way_through_MatIdentity()
+    {
+        Tenant company = await site.CompanyAsync("Harbour");
+        string start = $"/Account/Login?t={company.Slug}&returnUrl=%2FMail";
+        var browser = new IdentityBrowser(site);
+
+        // turned away: still the page of the company
+        string back = await browser.ReturnFromIdentityAsync((await browser.Client.GetAsync(start)).Headers.Location!, "sub-harbour", "nobody@harbour.example");
+        Assert.Equal($"/Account/Login?refused=nocompany&t={company.Slug}&returnUrl=%2FMail", back);
+        string page = await browser.Client.ReadAsync(back);
+        Assert.Contains(company.Name, page);
+        Assert.Contains($"href=\"/Account/Login?again=1&t={company.Slug}&returnUrl=%2FMail\"", page);
+
+        // somebody of another company: they are in, at home, and read that it is none of theirs
+        User stranger = await site.PersonAsync(await site.CompanyAsync("Elsewhere"), "stranger");
+        await site.ChangeAsync(stranger, u => u.ExternalSubject = "sub-stranger");
+        back = await browser.ReturnFromIdentityAsync((await browser.Client.GetAsync($"/Account/Login?t={company.Slug}&returnUrl=%2FAccount")).Headers.Location!, "sub-stranger", stranger.Email);
+        Assert.Contains($"You do not belong to {company.Name}.", await browser.Client.ReadAsync(back));
+
+        // somebody of the company: straight to the page, in this company
+        User member = await site.PersonAsync(company, "member");
+        await site.ChangeAsync(member, u => u.ExternalSubject = "sub-member");
+        var other = new IdentityBrowser(site);
+        back = await other.ReturnFromIdentityAsync((await other.Client.GetAsync($"/Account/Login?t={company.Slug}&returnUrl=%2FAccount")).Headers.Location!, "sub-member", member.Email);
+        Assert.Equal("/Account", back);
+    }
+
+    [DbFact]
+    public async Task Signing_in_again_asks_there_also_somebody_who_is_signed_in()
+    {
+        (_, IdentityBrowser browser) = await SomebodyAsync("again");
+        HttpResponseMessage plain = await browser.Client.GetAsync("/Account/Login?returnUrl=%2FAccount");
+        Assert.Equal("/Account", plain.Headers.Location!.OriginalString);
+
+        HttpResponseMessage again = await browser.Client.GetAsync("/Account/Login?again=1&returnUrl=%2FAccount%2FEmail");
+        Assert.StartsWith(IdentityPlatformFactory.Authority, again.Headers.Location!.OriginalString);
+        Assert.Equal("login", QueryHelpers.ParseQuery(again.Headers.Location.Query)["prompt"].ToString());
+
+        // They stay signed in when MatIdentity turns them away.
+        Assert.Contains("The sign-in through MatIdentity did not work.", await browser.Client.ReadAsync("/Account/Login?refused=notusable"));
+        Assert.Equal(HttpStatusCode.OK, (await browser.Client.GetAsync("/Account")).StatusCode);
+    }
+
+    // ---- what the tests stand on -----------------------------------------------------------------------------------------------------------
+
+    /// <summary>Somebody with an address and a password, signed in with it.</summary>
+    private async Task<(User Person, IdentityBrowser Browser)> SomebodyAsync(string name)
+    {
+        User person = await site.PersonAsync(await site.CompanyAsync(name), name);
+        var browser = new IdentityBrowser(site);
+        Assert.Equal(HttpStatusCode.Redirect, (await SitePeople.SignInAsync(browser.Client, person)).StatusCode);
+        return (person, browser);
+    }
+
+    /// <summary>Somebody whom MatIdentity signs in and who has no password here.</summary>
+    private async Task<User> WithoutPasswordAsync(string name, IdentityBrowser browser)
+    {
+        User person = await site.PersonAsync(await site.CompanyAsync(name), name);
+        await site.ChangeAsync(person, u => (u.ExternalSubject, u.PasswordHash) = ("sub-" + name, string.Empty));
+        Assert.Equal("/", await browser.SignInThroughIdentityAsync(Person("sub-" + name, person.Email!)));
+        return await site.ReloadAsync(person);
+    }
+
+    /// <summary>"Connect" in the profile: the address of MatIdentity the browser is sent to.</summary>
+    private static async Task<Uri> StartAsync(IdentityBrowser browser)
+    {
+        HttpResponseMessage answer = await SignIn.PostAsync(browser.Client, "/Account", Connect + "?handler=Start");
+        Assert.Equal(HttpStatusCode.Redirect, answer.StatusCode);
+        Assert.StartsWith(IdentityPlatformFactory.Authority, answer.Headers.Location!.OriginalString);
+        return answer.Headers.Location;
+    }
+
+    private static Task<HttpResponseMessage> PostAsync(IdentityBrowser browser, string handler, string password = "", string code = "")
+        => SignIn.PostAsync(browser.Client, Connect, $"{Connect}?handler={handler}", new() { ["Proof.Password"] = password, ["Proof.Code"] = code });
+
+    private static MatIdentityPerson Person(string subject, string email, string? role = null)
+        => new(subject, email, subject, null, role, null, new System.Security.Claims.ClaimsPrincipal()) { SessionId = subject + ".sid", EmailVerified = true };
+
+    /// <summary>An ID token as MatIdentity sends it; its signature was checked at the sign-in.</summary>
+    private static string IdentityToken(DateTimeOffset authenticated) => string.Join('.',
+        Microsoft.IdentityModel.Tokens.Base64UrlEncoder.Encode("""{"alg":"RS256","typ":"JWT"}"""),
+        Microsoft.IdentityModel.Tokens.Base64UrlEncoder.Encode($$"""{"sub":"x","auth_time":{{authenticated.ToUnixTimeSeconds()}}}"""),
+        "c2lnbmF0dXJl");
+
+    private Task<List<string>> RolesAsync(User person)
+        => site.WorkAsync((_, db) => db.UserRoles.IgnoreQueryFilters().Where(r => r.UserId == person.Id).Select(r => r.Role!.Name).ToListAsync());
+
+    private Task<int> CountUsersAsync() => site.WorkAsync((_, db) => db.Users.IgnoreQueryFilters().CountAsync());
+
+    private Task<InvitationState> StateAsync(long invitation)
+        => site.WorkAsync((_, db) => db.TenantInvitations.IgnoreQueryFilters().Where(i => i.Id == invitation).Select(i => i.State).SingleAsync());
+}

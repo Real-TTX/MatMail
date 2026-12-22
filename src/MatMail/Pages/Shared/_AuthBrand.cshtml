@@ -4,6 +4,8 @@
 @{
     Brand brand = ViewData["Brand"] as Brand ?? Brand.None;
     string productName = brand.Name ?? "MatMail";
+    // A company with a logo or a name of its own for the application: whose page it is stands below it, unless it says so already.
+    string? company = brand.TenantName is { Length: > 0 } name && name != productName ? name : null;
 }
 <div class="mat-auth__brand">
     @if (brand.LogoUrl is { } logoUrl)
@@ -16,3 +18,7 @@
         <p class="mm-auth-name">@productName</p>
     }
 </div>
+@if (company is not null)
+{
+    <p class="mm-auth-company">@company</p>
+}

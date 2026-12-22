@@ -28,7 +28,14 @@ public sealed record SecondStepOutcome(SecondFactorResult Result, User? User);
 /// <param name="Session">The session they ask from: a fresh one of MatIdentity stands in for the password of somebody who has none here.</param>
 public sealed record Reauthentication(string? Password, string? Code, Guid? Session, string? RemoteIp);
 
+/// <summary>What a page has to ask for before <see cref="TwoFactorService.ConfirmIdentityAsync"/> can say yes.</summary>
+/// <param name="Password">Theirs, here or in the directory.</param>
+/// <param name="Code">They have a second factor.</param>
+/// <param name="SignInAgain">They have no password here, and their sign-in through MatIdentity is too old to stand in for one.</param>
+public sealed record IdentityQuestion(bool Password, bool Code, bool SignInAgain);
+
 /// <summary>What the security page shows about the signed-in user.</summary>
+/// <param name="PendingSecret">The secret of a set-up that was started a moment ago and waits for its first code.</param>
 public sealed record TwoFactorOverview(TwoFactorStatus Status, DateTime? EnabledSince, int RecoveryCodesLeft, string? PendingSecret);
 
 /// <summary>
@@ -46,6 +53,12 @@ public sealed class TwoFactorService
     public const string SignInAgainMessage = "Sign in again first.";
 
     private static readonly TimeSpan FreshSignIn = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// How long a set-up may wait for its first code. The page shows its secret to whoever has the open browser, and only the start asks who that is:
+    /// after this it counts as never started, and the next one asks again and has another secret.
+    /// </summary>
+    public static readonly TimeSpan SetupLifetime = TimeSpan.FromMinutes(15);
 
     private const string RecoveryAlphabet = "abcdefghjkmnpqrstuvwxyz23456789";
     private const int RecoveryCodeLength = 10;
@@ -152,7 +165,7 @@ public sealed class TwoFactorService
         TwoFactorStatus status = await _policy.GetStatusAsync(user, cancel);
         UserTotp? row = await _db.UserTotps.AsNoTracking().FirstOrDefaultAsync(t => t.UserId == userId, cancel);
         int codesLeft = await _db.UserRecoveryCodes.CountAsync(c => c.UserId == userId && c.UsedDate == null, cancel);
-        string? pending = row is { ConfirmedDate: null } ? _secrets.Unprotect(row.Secret) : null;
+        string? pending = row is { ConfirmedDate: null } && IsRunning(row) ? _secrets.Unprotect(row.Secret) : null;
         return new TwoFactorOverview(status, row?.ConfirmedDate, codesLeft, pending);
     }
 
@@ -181,6 +194,7 @@ public sealed class TwoFactorService
 
         row.Secret = _secrets.Protect(secret);
         row.LastUsedStep = 0;
+        row.CreateDate = Now.UtcDateTime;   // a set-up of its own, also in the row of one that nobody finished
         await _db.SaveChangesAsync(cancel);
         return (null, secret);
     }
@@ -202,6 +216,8 @@ public sealed class TwoFactorService
         return error is not null ? (error, null) : await BeginEnrolmentAsync(userId, cancel);
     }
 
+    private bool IsRunning(UserTotp row) => row.CreateDate > Now.UtcDateTime - SetupLifetime;
+
     /// <summary>Drops a set-up that was started but not confirmed.</summary>
     public Task CancelEnrolmentAsync(long userId, CancellationToken cancel = default)
         => _db.UserTotps.Where(t => t.UserId == userId && t.ConfirmedDate == null).ExecuteDeleteAsync(cancel);
@@ -219,7 +235,7 @@ public sealed class TwoFactorService
             return ("Start the set-up first.", Array.Empty<string>());
         }
 
-        byte[]? secret = DecodeSecret(row);
+        byte[]? secret = IsRunning(row) ? DecodeSecret(row) : null;
         if (secret is null)
         {
             return ("The set-up has to be started again.", Array.Empty<string>());
@@ -393,6 +409,18 @@ public sealed class TwoFactorService
         return await ConfirmIdentityAsync(user, proof, secondFactor, cancel);
     }
 
+    /// <summary>What <see cref="ConfirmIdentityAsync"/> is going to ask of the person, for the page that has to show it.</summary>
+    /// <param name="session">The session they ask from.</param>
+    public async Task<IdentityQuestion> AskIdentityAsync(long userId, Guid? session, CancellationToken cancel = default)
+    {
+        User? user = await FindUserAsync(userId, cancel);
+        bool password = user is not null && HasPassword(user);
+        bool code = await _db.UserTotps.AnyAsync(t => t.UserId == userId && t.ConfirmedDate != null, cancel);
+        return new IdentityQuestion(password, code, !password && !await CameFromIdentityJustNowAsync(userId, session, cancel));
+    }
+
+    private static bool HasPassword(User user) => user.HasPassword || user.DirectoryId is not null;
+
     private async Task<string?> ConfirmIdentityAsync(User user, Reauthentication proof, bool secondFactor, CancellationToken cancel)
     {
         string? error = await ConfirmPasswordAsync(user, proof, cancel);
@@ -410,7 +438,7 @@ public sealed class TwoFactorService
     }
 
     private async Task<string?> ConfirmPasswordAsync(User user, Reauthentication proof, CancellationToken cancel)
-        => user.HasPassword || user.DirectoryId is not null
+        => HasPassword(user)
             ? await _signIn.ConfirmPasswordAsync(user, proof.Password, proof.RemoteIp)
             : await CameFromIdentityJustNowAsync(user.Id, proof.Session, cancel) ? null : SignInAgainMessage;
 

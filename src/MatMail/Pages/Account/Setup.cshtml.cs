@@ -1,10 +1,7 @@
 using MatMail.Backup;
-using MatMail.Data;
 using MatMail.Services;
-using MatMail.Versioning;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Account;
@@ -14,14 +11,13 @@ namespace MatMail.Pages.Account;
 public class SetupModel(
     SetupService setup,
     SignInService signIn,
-    MatMailDbContext db,
     RestorePreparation preparation,
     BackupService backups,
     ServerName serverName,
     IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty]
-    public InputModel Input { get; set; } = new() { TenantName = "Home" };
+    public InputModel Input { get; set; } = new();
 
     /// <summary>The id of a backup that was uploaded to restore it instead of setting up.</summary>
     [BindProperty(SupportsGet = true)]
@@ -143,13 +139,7 @@ public class SetupModel(
         {
             using BackupArchive archive = BackupArchive.Open(path, passphrase);
             UploadInfo = archive.Describe();
-            UploadProblem = VersionGuard.WhyNotRestorable(
-                archive.Manifest.Database.SchemaVersion,
-                archive.Manifest.Database.DataVersion,
-                archive.Manifest.Format,
-                BackupFormat.Version,
-                db.Database.GetMigrations(),
-                DataMigrations.Latest);
+            UploadProblem = preparation.WhyNotRestorable(archive);
         }
         catch (Exception ex) when (ex is BackupPassphraseException or BackupCorruptException)
         {
@@ -200,7 +190,13 @@ public class SetupModel(
             return Page();
         }
 
-        User user = await db.Users.IgnoreQueryFilters().FirstAsync(u => u.Id == userId);
+        // The administrator signs in like everybody will from now on: with what was just typed.
+        SignInOutcome signedIn = await signIn.ValidateCredentialsAsync(Input.Email, Input.Password, HttpContext.ClientAddress());
+        if (signedIn.User is not { } user)
+        {
+            return Redirect(SignInPage.Address());
+        }
+
         await signIn.SignInAsync(user);
         await serverName.LearnFromAsync(Request, user.Id);
         return Redirect("/Admin");   // the next steps stand there; an empty mail client helps nobody

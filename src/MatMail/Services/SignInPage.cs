@@ -1,0 +1,52 @@
+namespace MatMail.Services;
+
+/// <summary>
+/// The addresses of the sign-in page and its sentences. Whatever happens on the way in – a wrong turn at MatIdentity, another account, the code – two things stay
+/// in the address: the tenant whose page it is, and the page the person wanted to open.
+/// </summary>
+public static class SignInPage
+{
+    public const string Path = "/Account/Login";
+
+    /// <summary>The form for the password, also when MatIdentity signs people in.</summary>
+    public const string Local = "local=1";
+
+    /// <summary>Sign in at MatIdentity, which has to ask who it is; also for somebody who is signed in.</summary>
+    public const string Again = "again=1";
+
+    /// <summary>The page stays where it is instead of going on to MatIdentity.</summary>
+    public const string SignedOut = "signedOut=1";
+
+    public const string SsoError = "ssoError=1";
+
+    /// <summary>What a failed sign-in at MatIdentity says, whatever the reason was: the person cannot do anything about it.</summary>
+    public const string DidNotWork = "The sign-in through MatIdentity did not work.";
+
+    /// <param name="state">What the page is to do, one of the words above or several with an ampersand.</param>
+    /// <param name="company">The short name of the tenant (/t/name).</param>
+    public static string Address(string? state = null, string? company = null, string? returnUrl = null)
+    {
+        string[] parts =
+        [
+            state ?? string.Empty,
+            string.IsNullOrWhiteSpace(company) ? string.Empty : "t=" + Uri.EscapeDataString(company),
+            string.IsNullOrWhiteSpace(returnUrl) || returnUrl == "/" ? string.Empty : "returnUrl=" + Uri.EscapeDataString(returnUrl),
+        ];
+        string query = string.Join('&', parts.Where(p => p.Length > 0));
+        return query.Length == 0 ? Path : Path + "?" + query;
+    }
+
+    /// <summary>Why somebody whom MatIdentity knows does not come in, and what to do about it: the key of the sentence.</summary>
+    public static string SentenceOf(ExternalRefusal refusal) => refusal switch
+    {
+        ExternalRefusal.NoAddress => "MatIdentity has no e-mail address of yours. Enter one there.",
+        ExternalRefusal.Unconfirmed => "Your e-mail address is not confirmed at MatIdentity yet. Confirm it there.",
+        ExternalRefusal.NoCompany => "You do not belong to a company here yet. Ask an administrator for an invitation.",
+        ExternalRefusal.Disabled => SignInService.NotActiveMessage,
+        ExternalRefusal.Several => "Several accounts belong to your address. An administrator has to sort this out.",
+        ExternalRefusal.Taken => "Your account is connected with another person of MatIdentity. An administrator can disconnect it.",
+        ExternalRefusal.Exists => "There is an account with your e-mail address here. Sign in with the password and connect it in your profile.",
+        ExternalRefusal.NoPassword => AccountService.NoPasswordHere,
+        _ => DidNotWork,
+    };
+}

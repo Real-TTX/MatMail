@@ -1,0 +1,37 @@
+@page "/Account/Email"
+@model MatMail.Pages.Account.EmailModel
+@{
+    string title = Model.Me.Email is null ? L["Enter e-mail"].Value : L["Change e-mail"].Value;
+    ViewData["Breadcrumb"] = Model.Me.Email is null ? "My account / Enter e-mail" : "My account / Change e-mail";
+    ViewData["Title"] = title;
+    ViewData["Width"] = "narrow";
+    ViewData["ActiveHref"] = "/Account";
+}
+
+@if (Model.Waiting is { } waiting)
+{
+    <mm-alert kind="info" icon="mail">@string.Format(L["Open the link we sent to {0}."].Value, waiting)</mm-alert>
+}
+
+<mm-form>
+    <mm-form-section>
+        <mm-field asp-for="Input.Email" kind="email" label='@L["E-mail"]' required="true" autocomplete="email"
+                  help='@(Model.OldAddressIsUsed ? L["Mail programs that use the old address need the new one."].Value : null)' />
+        <partial name="_ConfirmIdentity" for="Proof" />
+    </mm-form-section>
+
+    <mm-button-row>
+        @if (!Model.Proof.Question.SignInAgain)
+        {
+            <mm-button variant="primary" type="submit" icon="@(Model.Waiting is null ? "save" : "send")">@(Model.Waiting is null ? L["Save"] : L["Send again"])</mm-button>
+        }
+        @if (Model.Waiting is null)
+        {
+            <mm-button variant="secondary" href="/Account" icon="back">@L["Back"]</mm-button>
+        }
+        else
+        {
+            <mm-button variant="secondary" type="submit" handler="Cancel" icon="x">@L["Cancel"]</mm-button>
+        }
+    </mm-button-row>
+</mm-form>

@@ -364,7 +364,7 @@ public sealed class LocalSignInTests(PlatformFactory site) : IClassFixture<Platf
         Assert.Contains(SignInService.NotActiveMessage, await AnswerAsync(PlatformFactory.AdminPassword));
         string wrong = await AnswerAsync("Another-Passw0rd!");
         Assert.DoesNotContain(SignInService.NotActiveMessage, wrong);
-        Assert.Contains("The login name or the password is wrong.", wrong);
+        Assert.Contains("The e-mail or the password is wrong.", wrong);
     }
 }
 

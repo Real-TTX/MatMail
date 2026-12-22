@@ -1,0 +1,32 @@
+@page "/Account/ConfirmEmail"
+@model MatMail.Pages.Account.ConfirmEmailModel
+@{
+    ViewData["Breadcrumb"] = "My account / Confirm your e-mail address";
+    ViewData["Title"] = L["Confirm your e-mail address"].Value;
+    ViewData["Width"] = "narrow";
+    ViewData["ActiveHref"] = "/Account";
+}
+
+@if (Model.Address is { } address)
+{
+    <mm-form>
+        <mm-form-section>
+            <p><strong>@string.Format(L["Sign in with {0} from now on?"].Value, address)</strong></p>
+            @if (Model.OldAddressIsUsed)
+            {
+                <p class="mat-muted">@L["Mail programs that use the old address need the new one."]</p>
+            }
+        </mm-form-section>
+        <mm-button-row>
+            <mm-button variant="primary" type="submit" icon="check">@L["Confirm"]</mm-button>
+            <mm-button variant="secondary" type="submit" handler="Cancel" icon="x">@L["Cancel"]</mm-button>
+        </mm-button-row>
+    </mm-form>
+}
+else
+{
+    <mm-alert kind="warn">@L[AccountService.LinkInvalid]</mm-alert>
+    <mm-button-row>
+        <mm-button variant="secondary" href="/Account" icon="back">@L["Profile"]</mm-button>
+    </mm-button-row>
+}

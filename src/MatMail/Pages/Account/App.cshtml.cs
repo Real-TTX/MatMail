@@ -7,7 +7,7 @@ using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Account;
 
-/// <summary>MatMail as an app on a phone or a computer: installing it, and the notifications for new mail on the devices of the user.</summary>
+/// <summary>MatMail as an app on a phone or a computer: installing it, and the notifications for new mail on the devices of the person.</summary>
 public class AppModel(PushService push, CurrentUser currentUser, IStringLocalizer<SharedResource> l) : PageModel
 {
     public bool PushEnabled => push.Enabled;

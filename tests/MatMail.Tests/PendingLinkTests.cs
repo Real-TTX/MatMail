@@ -260,7 +260,8 @@ public sealed class PendingLinkTests(IdentityPlatformFactory site) : IClassFixtu
 
         var carried = new Dictionary<string, string?> { [MailIdentityUsers.CompanyItem] = "other" };
         Assert.Equal("/Mail", (await AnswerAsync(Principal("sub-guest", "guest@pending.example", confirmed: true), carried)).Response.Headers.Location);
-        Assert.Equal("/Mail", (await AnswerAsync(Principal("sub-stranger", "stranger@pending.example", confirmed: true), carried)).Response.Headers.Location);
+        // The sign-in page tells the stranger that the company is none of theirs, and sends them on.
+        Assert.Equal("/Account/Login?t=other&returnUrl=%2FMail", (await AnswerAsync(Principal("sub-stranger", "stranger@pending.example", confirmed: true), carried)).Response.Headers.Location);
 
         Assert.Equal(other.Id, await TenantOfSessionAsync(guest.Id));
         Assert.Equal(stranger.TenantId, await TenantOfSessionAsync(stranger.Id));

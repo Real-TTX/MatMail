@@ -1,0 +1,33 @@
+@page "/Account/Join"
+@model MatMail.Pages.Account.JoinModel
+@{
+    Layout = "_LayoutAuth";
+    bool single = Model.Offers.Count == 1;
+    string title = single ? string.Format(L["{0} has invited you."].Value, Model.Offers[0].TenantName) : string.Format(L["You have {0} invitations."].Value, Model.Offers.Count);
+    ViewData["Title"] = title;
+}
+
+<div class="mat-auth__card">
+    <partial name="_AuthBrand" />
+    <h1>@title</h1>
+
+    <div class="mm-join">
+        @foreach (var offer in Model.Offers)
+        {
+            <form method="post" asp-page-handler="Accept" class="mm-join__offer">
+                <input type="hidden" name="id" value="@offer.Id" />
+                <div>
+                    @if (!single) { <h2 class="mat-fs-md">@offer.TenantName</h2> }
+                    <p>@string.Format(L["Your role here is then: {0}."].Value, Model.RoleOf(offer))</p>
+                    <p>@string.Format(L["{0} will manage your account."].Value, offer.TenantName)</p>
+                </div>
+                <mm-button variant="primary" type="submit" icon="check">@L["Accept"]</mm-button>
+            </form>
+        }
+    </div>
+
+    <form method="post" asp-page-handler="Cancel" class="mm-join__foot">
+        <span class="mat-muted">@Model.Email</span>
+        <mm-button variant="secondary" type="submit" icon="x">@L["Cancel"]</mm-button>
+    </form>
+</div>

@@ -1,0 +1,52 @@
+@page "/Account/Connect"
+@model MatMail.Pages.Account.ConnectModel
+@{
+    ViewData["Breadcrumb"] = "My account / MatIdentity";
+    ViewData["Title"] = "MatIdentity";
+    ViewData["Width"] = "narrow";
+    ViewData["ActiveHref"] = "/Account";
+}
+
+@if (Model.Pending is { } person)
+{
+    <mm-form>
+        <mm-form-section>
+            <div>
+                <p class="mm-question">@string.Format(L["Connect the MatIdentity account {0}?"].Value, person.Email)</p>
+                @if (Model.RoleThen is { } role)
+                {
+                    <p>@string.Format(L["Your role here is then: {0}."].Value, role)</p>
+                }
+            </div>
+            <partial name="_ConfirmIdentity" for="Proof" />
+        </mm-form-section>
+        <mm-button-row>
+            @if (!Model.Proof.Question.SignInAgain)
+            {
+                <mm-button variant="primary" type="submit" handler="Connect" icon="link">@L["Connect"]</mm-button>
+            }
+            <mm-button variant="secondary" type="submit" handler="Cancel" icon="x">@L["Cancel"]</mm-button>
+            <mm-button variant="ghost" type="submit" handler="Another" icon="user">@L["Use another account"]</mm-button>
+        </mm-button-row>
+    </mm-form>
+}
+else if (!Model.Me.SignsInWithPassword)
+{
+    <mm-alert kind="info">@L[AccountService.NoPasswordHere]</mm-alert>
+    <mm-button-row>
+        <mm-button variant="secondary" href="/Account" icon="back">@L["Back"]</mm-button>
+    </mm-button-row>
+}
+else
+{
+    <mm-form>
+        <mm-form-section>
+            <p class="mm-question">@L["Disconnect from MatIdentity? You then sign in with e-mail and password."]</p>
+            <partial name="_ConfirmIdentity" for="Proof" />
+        </mm-form-section>
+        <mm-button-row>
+            <mm-button variant="danger" type="submit" handler="Disconnect" icon="x-circle">@L["Disconnect"]</mm-button>
+            <mm-button variant="secondary" href="/Account" icon="back">@L["Back"]</mm-button>
+        </mm-button-row>
+    </mm-form>
+}

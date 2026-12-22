@@ -1,7 +1,6 @@
 @model MatMail.Pages.IPersonFields
 @* Salutation, title and contact numbers of a person; used with <partial name="_PersonFields" for="Input" />. *@
-<mm-form-section title='@L["Person"]' icon="user"
-                 description='@L["Used for the placeholders of signatures, e.g. {{Salutation}} {{Title}} {{LastName}}. First and last name are taken from the name when left empty."]'>
+<mm-form-section title='@L["For the signature"]' icon="edit">
     <div class="mat-form__grid">
         <mm-field asp-for="Salutation" label='@L["Salutation"]' list="salutation-suggestions" autocomplete="off" />
         <mm-field asp-for="Title" label='@L["Title"]' placeholder="Dr." autocomplete="off" />

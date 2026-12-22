@@ -16,8 +16,12 @@ public class TwoFactorModel(TwoFactorService twoFactor, TwoFactorTicket ticket, 
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
-    /// <summary>Where "Back" leads: the sign-in page the person came from.</summary>
-    public string BackUrl { get; private set; } = "/Account/Login";
+    /// <summary>The short name of the tenant whose sign-in page it was: it stays when the ticket is gone.</summary>
+    [BindProperty(SupportsGet = true, Name = "t")]
+    public string? TenantName { get; set; }
+
+    /// <summary>Where "Back" leads: the sign-in page the person came from. It does not go straight on to MatIdentity, which would send them here again.</summary>
+    public string BackUrl { get; private set; } = SignInPage.Path;
 
     public class InputModel
     {
@@ -26,15 +30,11 @@ public class TwoFactorModel(TwoFactorService twoFactor, TwoFactorTicket ticket, 
 
     public async Task<IActionResult> OnGetAsync()
     {
-        if (User.Identity?.IsAuthenticated == true)
-        {
-            return LocalRedirect("/");
-        }
-
+        // Somebody who is signed in may be here, too: they are signing in again.
         PendingSignIn? pending = ticket.Read(HttpContext);
         if (pending is null)
         {
-            return StartOver();
+            return User.Identity?.IsAuthenticated == true ? LocalRedirect("/") : StartOver();
         }
 
         await ApplyBrandAsync(pending);
@@ -73,7 +73,7 @@ public class TwoFactorModel(TwoFactorService twoFactor, TwoFactorTicket ticket, 
 
         // Password and code are right: now a pending link of MatIdentity to exactly this account is made (never before the code).
         MatIdentityPendingLink? link = await identityUsers.LinkPendingAsync(HttpContext, outcome.User, HttpContext.RequestAborted);
-        await signIn.SignInAsync(
+        long startedIn = await signIn.SignInAsync(
             outcome.User,
             pending.Remember,
             link is null ? pending.IdentityToken : link.IdToken,
@@ -89,23 +89,22 @@ public class TwoFactorModel(TwoFactorService twoFactor, TwoFactorTicket ticket, 
                 NoticeKind.Warn);
         }
 
-        return LocalRedirect(!string.IsNullOrEmpty(pending.ReturnUrl) && Url.IsLocalUrl(pending.ReturnUrl) ? pending.ReturnUrl : "/");
+        // The sign-in page says that the person does not belong to the company it was for, and sends them on.
+        Brand? company = await branding.FindBySlugAsync(pending.TenantSlug, HttpContext.RequestAborted);
+        string next = !string.IsNullOrEmpty(pending.ReturnUrl) && Url.IsLocalUrl(pending.ReturnUrl) ? pending.ReturnUrl : "/";
+        return company is not null && startedIn != company.TenantId ? Redirect(SignInPage.Address(null, pending.TenantSlug, next)) : LocalRedirect(next);
     }
 
     /// <summary>No ticket (or an old one): the password has to be entered again.</summary>
     private IActionResult StartOver()
     {
         this.Notify(l["The sign-in took too long. Please start again."].Value, NoticeKind.Warn);
-        return RedirectToPage("/Account/Login");
+        return Redirect(SignInPage.Address(null, TenantName));
     }
 
     private async Task ApplyBrandAsync(PendingSignIn pending)
     {
-        Brand? brand = await branding.FindBySlugAsync(pending.TenantSlug, HttpContext.RequestAborted);
-        if (brand is not null)
-        {
-            ViewData["Brand"] = brand;
-            BackUrl = "/Account/Login?t=" + Uri.EscapeDataString(pending.TenantSlug!);
-        }
+        ViewData["Brand"] = await branding.FindBySlugAsync(pending.TenantSlug, HttpContext.RequestAborted);
+        BackUrl = SignInPage.Address(pending.IdentityToken is null ? null : SignInPage.SignedOut, pending.TenantSlug, pending.ReturnUrl);
     }
 }

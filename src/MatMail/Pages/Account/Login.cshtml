@@ -3,34 +3,29 @@
 @{
     Layout = "_LayoutAuth";
     ViewData["Title"] = L["Sign in"].Value;
+    bool found = Model.PendingLink is not null;
+    bool passwordFirst = Model.Refusal == ExternalRefusal.Exists;
 }
 
 <div class="mat-auth__card">
     <partial name="_AuthBrand" />
-    <div class="mat-stack mat-stack--sm">
-        <h1>@L["Sign in"]</h1>
-        @if (Model.ShowLocalForm)
-        {
-            <p class="mat-muted">@L["Use your login name or e-mail address and your password."]</p>
-        }
-        else
-        {
-            <p class="mat-muted">@L["This server signs you in through MatIdentity."]</p>
-        }
-    </div>
+    <h1>@L["Sign in"]</h1>
 
-    @if (Model.PendingLink is not null)
+    @if (found)
     {
-        <mm-alert kind="info" id="login-link">@L["An account with your e-mail address exists here. Sign in once with its login name and password to connect it with MatIdentity; after that MatIdentity signs you in to it."]</mm-alert>
+        <mm-alert kind="info" id="login-link">@L["There is an account for your address. Sign in once with the password to connect it."]</mm-alert>
     }
     else if (Model.LinkExpired)
     {
-        <mm-alert kind="warn" id="login-link-expired">@L["The time to connect your account with MatIdentity is over. Sign in with MatIdentity again."]</mm-alert>
+        <mm-alert kind="warn" id="login-link-expired">@L[ExternalSignInService.TimeIsOver]</mm-alert>
     }
 
-    @if (Model.SsoError)
+    @if (Model.Trouble is { } trouble)
     {
-        <mm-alert kind="warn" id="login-sso-error">@L["The sign-in through MatIdentity did not work. You can sign in here with your login name and password, or try MatIdentity again."]</mm-alert>
+        <mm-alert kind="warn" id="login-sso-error">
+            @L[trouble]
+            @if (passwordFirst) { <span class="mat-d-block">@L["If this is not your account, ask the administrator of this server."]</span> }
+        </mm-alert>
     }
 
     @if (Model.ShowLocalForm)
@@ -38,12 +33,12 @@
         <mm-form id="login-form">
             <input type="hidden" asp-for="ReturnUrl" />
             <mm-field asp-for="Input.LoginName" label='@L["E-mail"]' help='@(Model.UsernamesInUse ? L["Or your username."].Value : null)'
-                      autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" autofocus="autofocus" />
-            <mm-field asp-for="Input.Password" kind="password" label='@L["Password"]' autocomplete="current-password" reveal="true" />
+                      autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" autofocus="@(found ? null : "autofocus")" />
+            <mm-field asp-for="Input.Password" kind="password" label='@L["Password"]' autocomplete="current-password" reveal="true" autofocus="@(found ? "autofocus" : null)" />
             <mm-field asp-for="Input.Remember" kind="checkbox" label='@L["Stay signed in"]' />
 
             <mm-button-row>
-                @if (Model.PendingLink is not null)
+                @if (found)
                 {
                     <mm-button variant="primary" type="submit" icon="link">@L["Sign in and connect"]</mm-button>
                     <mm-button variant="secondary" type="submit" handler="CancelLink" icon="x" id="login-link-cancel">@L["Cancel"]</mm-button>
@@ -51,19 +46,27 @@
                 else
                 {
                     <mm-button variant="primary" type="submit" icon="login">@L["Sign in"]</mm-button>
+                    @if (Model.IdentityEnabled)
+                    {
+                        <mm-button variant="secondary" href="@Model.IdentitySignInUrl" icon="key">@L["Sign in with MatIdentity"]</mm-button>
+                    }
                 }
             </mm-button-row>
         </mm-form>
+        <p class="mat-muted mat-small mm-auth-hint">@L["Forgot your password? Ask your administrator."]</p>
     }
-
-    @if (Model.IdentityEnabled && Model.PendingLink is null)
+    else
     {
-        <mm-button-row>
-            <mm-button variant="@(Model.ShowLocalForm ? "secondary" : "primary")" href="@Model.IdentitySignInUrl" icon="key">@L["Sign in with MatIdentity"]</mm-button>
-            @if (!Model.ShowLocalForm)
+        <div class="mm-auth-choice">
+            @if (Model.Refusal == ExternalRefusal.None)
             {
-                <mm-button variant="secondary" href="@Model.LocalSignInUrl" icon="user">@L["Sign in with a password"]</mm-button>
+                <mm-button variant="primary" href="@Model.IdentitySignInUrl" icon="key">@L["Sign in with MatIdentity"]</mm-button>
             }
-        </mm-button-row>
+            else
+            {
+                <mm-button variant="@(passwordFirst ? "secondary" : "primary")" href="@Model.AnotherAccountUrl" icon="user">@L["Use another account"]</mm-button>
+            }
+            <mm-button variant="@(passwordFirst ? "primary" : "secondary")" href="@Model.LocalSignInUrl" icon="key">@L["Sign in with a password"]</mm-button>
+        </div>
     }
 </div>

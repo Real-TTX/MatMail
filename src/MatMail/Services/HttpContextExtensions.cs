@@ -1,3 +1,5 @@
+using System.Security.Claims;
+
 namespace MatMail.Services;
 
 public static class HttpContextExtensions
@@ -15,4 +17,7 @@ public static class HttpContextExtensions
 
         return (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
     }
+
+    /// <summary>The session of whoever is signed in, or null.</summary>
+    public static Guid? SessionToken(this ClaimsPrincipal user) => Guid.TryParse(user.FindFirstValue(AppClaims.SessionToken), out Guid token) ? token : null;
 }

@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using MatMail.Data;
 using MatMail.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -18,45 +17,37 @@ public class SecurityModel(
     CurrentUser currentUser,
     IStringLocalizer<SharedResource> l) : PageModel
 {
-    /// <summary>The password that is asked for before a set-up starts.</summary>
+    /// <summary>Asked before a set-up starts.</summary>
     [BindProperty]
-    public PasswordInput Start { get; set; } = new();
+    public IdentityInput Start { get; set; } = new();
 
     /// <summary>The first code of the authenticator app, to finish the set-up.</summary>
     [BindProperty]
     public CodeInput Enrol { get; set; } = new();
 
-    /// <summary>Password and code for turning two-factor authentication off.</summary>
+    /// <summary>Asked before two-factor authentication is turned off.</summary>
     [BindProperty]
-    public ReauthInput Disable { get; set; } = new();
+    public IdentityInput Disable { get; set; } = new();
 
-    /// <summary>Password and code for new recovery codes.</summary>
+    /// <summary>Asked before there are new recovery codes.</summary>
     [BindProperty]
-    public ReauthInput Renew { get; set; } = new();
+    public IdentityInput Renew { get; set; } = new();
 
     [BindProperty]
     public AppPasswordInput NewAppPassword { get; set; } = new();
 
-    public class PasswordInput
-    {
-        public string Password { get; set; } = string.Empty;
-    }
+    /// <summary>Asked before there is a new app password: the password only, no code.</summary>
+    [BindProperty]
+    public IdentityInput AppPasswordProof { get; set; } = new();
 
     public class CodeInput
     {
         public string Code { get; set; } = string.Empty;
     }
 
-    public class ReauthInput
-    {
-        public string Password { get; set; } = string.Empty;
-        public string Code { get; set; } = string.Empty;
-    }
-
     public class AppPasswordInput
     {
         public string Name { get; set; } = string.Empty;
-        public string Password { get; set; } = string.Empty;
     }
 
     public TwoFactorOverview Overview { get; private set; } = new(TwoFactorStatus.Off, null, 0, null);
@@ -77,6 +68,12 @@ public class SecurityModel(
     /// <summary>App passwords make no sense before the second factor exists if the rules demand it: they would be a way around it.</summary>
     public bool CanCreateAppPasswords => !Status.SetupRequired;
 
+    /// <summary>There is no password to ask for, and the sign-in is too long ago: first that, then everything that needs a proof.</summary>
+    public bool MustSignInAgain => Start.Question.SignInAgain;
+
+    /// <summary>A part of the page that is folded away stands open when something in it was refused.</summary>
+    public bool IsOpen(string form) => ModelState.Any(entry => entry.Key.StartsWith(form + ".", StringComparison.Ordinal) && entry.Value!.Errors.Count > 0);
+
     public async Task OnGetAsync()
     {
         await LoadAsync();
@@ -89,15 +86,8 @@ public class SecurityModel(
 
     public async Task<IActionResult> OnPostStartAsync()
     {
-        (string? error, _) = await twoFactor.StartEnrolmentAsync(UserId, Start.Password, HttpContext.ClientAddress(), CurrentSession());
-        if (error is not null)
-        {
-            await LoadAsync();
-            AddError("Start.Password", error);
-            return Page();
-        }
-
-        return RedirectToPage();
+        (string? error, _) = await twoFactor.StartEnrolmentAsync(UserId, Start.Password, HttpContext.ClientAddress(), User.SessionToken());
+        return error is null ? RedirectToPage() : await RefusedAsync(Start, nameof(Start), error);
     }
 
     public async Task<IActionResult> OnPostCancelAsync()
@@ -108,7 +98,7 @@ public class SecurityModel(
 
     public async Task<IActionResult> OnPostConfirmAsync()
     {
-        (string? error, IReadOnlyList<string> codes) = await twoFactor.ConfirmEnrolmentAsync(UserId, Enrol.Code, CurrentSession(), HttpContext.ClientAddress());
+        (string? error, IReadOnlyList<string> codes) = await twoFactor.ConfirmEnrolmentAsync(UserId, Enrol.Code, User.SessionToken(), HttpContext.ClientAddress());
         if (error is not null)
         {
             await LoadAsync();
@@ -125,14 +115,13 @@ public class SecurityModel(
 
     public async Task<IActionResult> OnPostRenewAsync()
     {
-        (string? error, IReadOnlyList<string> codes) = await twoFactor.RegenerateRecoveryCodesAsync(UserId, Renew.Password, Renew.Code, HttpContext.ClientAddress(), CurrentSession());
-        await LoadAsync();
+        (string? error, IReadOnlyList<string> codes) = await twoFactor.RegenerateRecoveryCodesAsync(UserId, Renew.Password, Renew.Code, HttpContext.ClientAddress(), User.SessionToken());
         if (error is not null)
         {
-            AddReauthError(Renew, "Renew", error);
-            return Page();
+            return await RefusedAsync(Renew, nameof(Renew), error);
         }
 
+        await LoadAsync();
         NewRecoveryCodes = codes;
         this.NotifyNow(l["The new recovery codes are valid; the old ones are not."].Value);
         return NoStore();
@@ -140,12 +129,10 @@ public class SecurityModel(
 
     public async Task<IActionResult> OnPostDisableAsync()
     {
-        string? error = await twoFactor.DisableAsync(UserId, Disable.Password, Disable.Code, HttpContext.ClientAddress(), CurrentSession());
+        string? error = await twoFactor.DisableAsync(UserId, Disable.Password, Disable.Code, HttpContext.ClientAddress(), User.SessionToken());
         if (error is not null)
         {
-            await LoadAsync();
-            AddReauthError(Disable, "Disable", error);
-            return Page();
+            return await RefusedAsync(Disable, nameof(Disable), error);
         }
 
         this.Notify(l["Two-factor authentication is off."].Value);
@@ -154,14 +141,13 @@ public class SecurityModel(
 
     public async Task<IActionResult> OnPostCreateAppPasswordAsync()
     {
-        (string? error, string? password) = await twoFactor.CreateAppPasswordAsync(UserId, NewAppPassword.Name, NewAppPassword.Password, HttpContext.ClientAddress(), CurrentSession());
-        await LoadAsync();
+        (string? error, string? password) = await twoFactor.CreateAppPasswordAsync(UserId, NewAppPassword.Name, AppPasswordProof.Password, HttpContext.ClientAddress(), User.SessionToken());
         if (error is not null)
         {
-            AddError(IsPasswordError(error) ? "NewAppPassword.Password" : "NewAppPassword.Name", error);
-            return Page();
+            return await RefusedAsync(AppPasswordProof, nameof(AppPasswordProof), error, "NewAppPassword.Name");
         }
 
+        await LoadAsync();
         CreatedAppPassword = password;
         CreatedAppPasswordName = NewAppPassword.Name.Trim();
         NewAppPassword = new AppPasswordInput();
@@ -178,13 +164,23 @@ public class SecurityModel(
 
     private long UserId => currentUser.UserId ?? 0;
 
-    private static bool IsPasswordError(string error) => error is SignInService.WrongPasswordMessage or SignInService.LockedMessage or TwoFactorService.SignInAgainMessage;
-
-    /// <summary>The error goes under the field it is about (password or code); a code that was refused is not kept in the field.</summary>
-    private void AddReauthError(ReauthInput input, string form, string error)
+    /// <summary>The page again. The error goes under the field it is about; what is not about the proof (a name that is missing, a set-up that is over) to <paramref name="otherField"/>.</summary>
+    private async Task<IActionResult> RefusedAsync(IdentityInput proof, string form, string error, string? otherField = null)
     {
-        input.Code = string.Empty;
-        AddError(form + (IsPasswordError(error) ? ".Password" : ".Code"), error);
+        await LoadAsync();
+        if (!proof.TakeError(ModelState, form, error, l[error]))
+        {
+            if (otherField is null)
+            {
+                this.NotifyNow(l[error].Value, NoticeKind.Danger);   // nothing in the form is wrong: it was sent for something that is over
+            }
+            else
+            {
+                AddError(otherField, error);
+            }
+        }
+
+        return Page();
     }
 
     private void AddError(string field, string error)
@@ -192,8 +188,6 @@ public class SecurityModel(
         ModelState.Remove(field);
         ModelState.AddModelError(field, l[error]);
     }
-
-    private Guid? CurrentSession() => Guid.TryParse(User.FindFirstValue(AppClaims.SessionToken), out Guid token) ? token : null;
 
     /// <summary>The page shows a secret: the browser must not keep a copy.</summary>
     private IActionResult NoStore()
@@ -206,6 +200,9 @@ public class SecurityModel(
     {
         Overview = await twoFactor.GetOverviewAsync(UserId);
         AppPasswords = await twoFactor.ListAppPasswordsAsync(UserId);
+        IdentityQuestion question = await twoFactor.AskIdentityAsync(UserId, User.SessionToken());
+        Start.Question = AppPasswordProof.Question = question with { Code = false };
+        Renew.Question = Disable.Question = question;
         if (Overview.PendingSecret is not null)
         {
             // The account name and the issuer are what the authenticator app shows next to the code.

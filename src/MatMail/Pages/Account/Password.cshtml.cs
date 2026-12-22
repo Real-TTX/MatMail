@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using MatMail.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -11,8 +10,8 @@ public class PasswordModel(AccountService account, IStringLocalizer<SharedResour
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
-    /// <summary>The directory (Active Directory, LDAP) that signs this user in: then the password is changed there, not here.</summary>
-    public string? DirectoryName { get; private set; }
+    /// <summary>Why the password cannot be changed here: it is the one of a directory, or there is none. Null: it can.</summary>
+    public string? NotHere { get; private set; }
 
     public class InputModel
     {
@@ -26,7 +25,7 @@ public class PasswordModel(AccountService account, IStringLocalizer<SharedResour
     public async Task<IActionResult> OnPostAsync()
     {
         await LoadAsync();
-        if (DirectoryName is not null)
+        if (NotHere is not null)
         {
             return Page();
         }
@@ -46,8 +45,7 @@ public class PasswordModel(AccountService account, IStringLocalizer<SharedResour
             return Page();
         }
 
-        Guid? session = Guid.TryParse(User.FindFirstValue(AppClaims.SessionToken), out Guid token) ? token : null;
-        string? error = await account.ChangePasswordAsync(Input.Current, Input.New, session, HttpContext.ClientAddress());
+        string? error = await account.ChangePasswordAsync(Input.Current, Input.New, User.SessionToken(), HttpContext.ClientAddress());
         if (error is not null)
         {
             ModelState.AddModelError("Input.Current", l[error == SignInService.WrongPasswordMessage ? "The current password is wrong." : error]);
@@ -58,5 +56,11 @@ public class PasswordModel(AccountService account, IStringLocalizer<SharedResour
         return Redirect("/Account/Password");
     }
 
-    private async Task LoadAsync() => DirectoryName = (await account.GetAsync()).DirectoryName;
+    private async Task LoadAsync()
+    {
+        AccountView me = await account.GetAsync();
+        NotHere = me.DirectoryName is { } directory ? string.Format(l["Change your password in the directory {0}."].Value, directory)
+            : me.HasPassword ? null
+            : l[AccountService.NoPasswordHere].Value;
+    }
 }

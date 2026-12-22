@@ -435,18 +435,23 @@ public sealed class RestorePreparation
         return (path, true);
     }
 
-    private async Task CheckCompatibleAsync(BackupArchive archive)
+    /// <summary>Why this version cannot restore the backup (it is from a newer one); null: it can.</summary>
+    public string? WhyNotRestorable(BackupArchive archive)
     {
         using IServiceScope scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
-        string? why = VersionGuard.WhyNotRestorable(
+        return VersionGuard.WhyNotRestorable(
             archive.Manifest.Database.SchemaVersion,
             archive.Manifest.Database.DataVersion,
             archive.Manifest.Format,
             BackupFormat.Version,
             db.Database.GetMigrations(),
             DataMigrations.Latest);
-        if (why is not null)
+    }
+
+    private async Task CheckCompatibleAsync(BackupArchive archive)
+    {
+        if (WhyNotRestorable(archive) is { } why)
         {
             throw new BackupIncompatibleException(why);
         }

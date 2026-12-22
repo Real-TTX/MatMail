@@ -5,13 +5,29 @@ using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Account;
 
+/// <summary>
+/// The own profile. It says first who one is here – the address, the way in, the company –, then come the details that stand in a signature.
+/// </summary>
 public class IndexModel(AccountService account, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
-    public string AccountName { get; private set; } = string.Empty;
-    public string TenantName { get; private set; } = string.Empty;
+    public AccountView Me { get; private set; } = default!;
+
+    /// <summary>The link that confirms the address of the account is on its way.</summary>
+    public bool LinkIsOut => Me.PendingEmail is not null && Me.PendingEmail == Me.Email;
+
+    /// <summary>The contact address is from the time before people signed in with their e-mail. Whoever has one may change it or take it away.</summary>
+    public bool ShowContactAddress => !string.IsNullOrEmpty(Me.ContactEmail);
+
+    public string WayIn => Me switch
+    {
+        { DirectoryName: { } directory } => string.Format(l["Through the directory {0}"].Value, directory),
+        { IdentityEnabled: true, Connected: true, HasPassword: true } => l["Through MatIdentity or with your password"].Value,
+        { IdentityEnabled: true, Connected: true } => l["Through MatIdentity"].Value,
+        _ => l["With your password"].Value,
+    };
 
     public class InputModel : IPersonFields
     {
@@ -30,12 +46,12 @@ public class IndexModel(AccountService account, IStringLocalizer<SharedResource>
 
     public async Task OnGetAsync()
     {
-        AccountView view = await LoadAsync();
-        AccountDetails details = view.Details;
+        Me = await account.GetAsync();
+        AccountDetails details = Me.Details;
         Input = new InputModel
         {
-            DisplayName = view.DisplayName,
-            ContactEmail = view.ContactEmail,
+            DisplayName = Me.DisplayName,
+            ContactEmail = Me.ContactEmail,
             JobTitle = details.JobTitle,
             Phone = details.Phone,
             Salutation = details.Salutation,
@@ -56,7 +72,7 @@ public class IndexModel(AccountService account, IStringLocalizer<SharedResource>
         if (error is not null)
         {
             ModelState.AddModelError($"Input.{UserService.FieldOf(error)}", l[error]);
-            await LoadAsync();
+            Me = await account.GetAsync();
             return Page();
         }
 
@@ -64,11 +80,15 @@ public class IndexModel(AccountService account, IStringLocalizer<SharedResource>
         return RedirectToPage();
     }
 
-    private async Task<AccountView> LoadAsync()
+    /// <summary>The link that confirms the address of the account. It goes to that address, so nothing else has to be shown.</summary>
+    public async Task<IActionResult> OnPostSendLinkAsync()
     {
-        AccountView view = await account.GetAsync();
-        AccountName = view.Email ?? view.Username ?? string.Empty;
-        TenantName = view.HomeCompany;
-        return view;
+        Me = await account.GetAsync();
+        if (Me.Email is not null && await account.RequestEmailAsync(Me.Email, new Reauthentication(null, null, null, null)) is { Error: { } error })
+        {
+            this.Notify(l[error].Value, NoticeKind.Danger);
+        }
+
+        return RedirectToPage();
     }
 }

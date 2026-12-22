@@ -135,6 +135,35 @@ public class TwoFactorTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task A_set_up_nobody_finished_is_over_after_a_quarter_of_an_hour()
+    {
+        using IServiceScope scope = _host.Scope();
+        var service = scope.ServiceProvider.GetRequiredService<TwoFactorService>();
+        string old = (await service.BeginEnrolmentAsync(_seed.Alice.Id)).Secret!;
+        Assert.True(Base32.TryDecode(old, out byte[] oldKey));
+
+        // shortly before, it still runs
+        _clock.Advance(TwoFactorService.SetupLifetime - TimeSpan.FromSeconds(10));
+        Assert.Equal(old, (await service.GetOverviewAsync(_seed.Alice.Id)).PendingSecret);
+
+        // then the page no longer shows the key, and a code of it counts for nothing: whoever finds the browser open has to show who they are first
+        _clock.Advance(TimeSpan.FromSeconds(20));
+        Assert.Null((await service.GetOverviewAsync(_seed.Alice.Id)).PendingSecret);
+        (string? error, IReadOnlyList<string> codes) = await service.ConfirmEnrolmentAsync(_seed.Alice.Id, Totp.Compute(oldKey, _clock.Step), null, "127.0.0.1");
+        Assert.NotNull(error);
+        Assert.Empty(codes);
+        Assert.False((await service.GetStatusAsync(_seed.Alice.Id)).Enabled);
+
+        // a new start has a new key and its own quarter of an hour
+        string secret = (await service.BeginEnrolmentAsync(_seed.Alice.Id)).Secret!;
+        Assert.NotEqual(old, secret);
+        Assert.Equal(secret, (await service.GetOverviewAsync(_seed.Alice.Id)).PendingSecret);
+        Assert.True(Base32.TryDecode(secret, out byte[] key));
+        Assert.Null((await service.ConfirmEnrolmentAsync(_seed.Alice.Id, Totp.Compute(key, _clock.Step), null, "127.0.0.1")).Error);
+        Assert.True((await service.GetStatusAsync(_seed.Alice.Id)).Enabled);
+    }
+
+    [DbFact]
     public async Task Turning_it_on_ends_the_other_sessions_but_not_the_current_one()
     {
         Guid current = Guid.NewGuid();

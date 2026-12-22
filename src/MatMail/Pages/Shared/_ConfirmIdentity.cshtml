@@ -1,0 +1,31 @@
+@model MatMail.Pages.IdentityInput
+@inject MatPlatform.MatPlatformSettings Platform
+@* "Is it really you?" before something that would hand the account to whoever sits at an open browser: <partial name="_ConfirmIdentity" for="Proof" /> in a form.
+   Somebody without a password here shows it by a fresh sign-in through MatIdentity; as long as that is missing there is nothing to type, only the way there. *@
+@if (Model.Question.SignInAgain)
+{
+    <mm-alert kind="info">
+        <div class="mm-next">
+            @if (Platform.IdentityEnabled)
+            {
+                <span>@L[TwoFactorService.SignInAgainMessage]</span>
+                <mm-button variant="secondary" small="true" icon="login" href="@SignInPage.Address(SignInPage.Again, null, Context.Request.Path)">@L["Sign in again"]</mm-button>
+            }
+            else
+            {
+                <span>@L[AccountService.NoPasswordHere]</span>
+            }
+        </div>
+    </mm-alert>
+}
+else
+{
+    @if (Model.Question.Password)
+    {
+        <mm-field asp-for="Password" kind="password" label='@L["Password"]' autocomplete="current-password" required="true" reveal="true" />
+    }
+    @if (Model.Question.Code)
+    {
+        <mm-field asp-for="Code" label='@L["Code"]' help='@L["From your authenticator app, or a recovery code."]' autocomplete="one-time-code" autocapitalize="none" spellcheck="false" required="true" />
+    }
+}

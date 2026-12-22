@@ -6,9 +6,12 @@ public sealed record AddressDto(string Name, string Address);
 
 public sealed record FolderDto(long Id, string Name, string Path, string Kind, int Depth, int Unread, int Total, long? ParentId);
 
-/// <summary>A mailbox of the user with its folders (in tree order) and what it occupies: <c>UsedBytes</c> is stored here, <c>RemoteBytes</c> stays at the provider (live access).</summary>
+/// <summary>
+/// A mailbox of the user with its folders (in tree order) and what it occupies: <c>UsedBytes</c> is stored here, <c>RemoteBytes</c> stays at the provider
+/// (live access). <c>Address</c> is the one it is known by; null: it has none ("Unassigned").
+/// </summary>
 public sealed record MailboxDto(
-    long Id, string Name, string Type, bool IsOwn, string Access, bool CanEdit, bool CanSend, bool CanManage, List<FolderDto> Folders, long UsedBytes, long RemoteBytes, long MessageCount, long? QuotaBytes);
+    long Id, string Name, string Type, bool IsOwn, string Access, bool CanEdit, bool CanSend, bool CanManage, List<FolderDto> Folders, long UsedBytes, long RemoteBytes, long MessageCount, long? QuotaBytes, string? Address);
 
 /// <summary>What the info dialog of a mailbox shows: who it is for, its addresses, what it takes up (against its limit, if it has one) and where.</summary>
 public sealed record MailboxInfoDto(
@@ -22,11 +25,26 @@ public sealed record IdentityDto(string Address, string Label, long MailboxId, b
 
 public sealed record SignatureDto(long Id, string Name, string Html, bool IsDefault, string Scope, long? MailboxId);
 
-public sealed record UserDto(long Id, string Name, string Login, bool IsAdmin);
+/// <summary>Who is signed in, and what the client needs to know about their companies (the outbox keeps messages of all of them).</summary>
+/// <param name="ManagesMailboxes">They may create mailboxes here and say who may use them.</param>
+public sealed record UserDto(
+    long Id, string Name, string Login, bool IsAdmin, long? HomeCompanyId, string? HomeCompanyName, IReadOnlyList<long> CompanyIds, bool ManagesMailboxes);
+
+/// <summary>A company by its number and name.</summary>
+public sealed record CompanyNameDto(long Id, string Name);
+
+/// <summary>The company the answer is about.</summary>
+/// <param name="Home">It is the one the account of the person belongs to.</param>
+public sealed record CompanyDto(long Id, string Name, bool Home);
+
+/// <summary>The answer to a request for another company than the open one: which one is open, and which one was wanted.</summary>
+public sealed record CompanyChangedDto(string Error, CompanyNameDto Company, long? Wanted);
 
 public sealed record SettingsDto(int PageSize, int MaxUploadMb, string Hostname);
 
-public sealed record BootstrapDto(UserDto User, List<MailboxDto> Mailboxes, List<IdentityDto> Identities, List<SignatureDto> Signatures, SettingsDto Settings);
+/// <param name="OwnMailboxElsewhere">Only for somebody without a mailbox of their own here: another of their companies where they have one.</param>
+public sealed record BootstrapDto(
+    UserDto User, List<MailboxDto> Mailboxes, List<IdentityDto> Identities, List<SignatureDto> Signatures, SettingsDto Settings, CompanyDto Company, CompanyNameDto? OwnMailboxElsewhere);
 
 public sealed record MessageListItemDto(
     long Id, long FolderId, long Uid, string Subject, string FromName, string FromAddress, string ToSummary, string Snippet, DateTime Date,

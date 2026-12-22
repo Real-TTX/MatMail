@@ -217,7 +217,7 @@ public class PushDatabaseTests : IAsyncLifetime
         JsonElement payload = Payload(plan);
         Assert.Equal("Anna Berger", payload.GetProperty("title").GetString());
         Assert.Equal("Offer for hosting", payload.GetProperty("body").GetString());
-        Assert.Equal($"/Mail#mailbox={_seed.AliceMailbox.Id}&folder={_aliceInbox}&m={message.Id}", payload.GetProperty("url").GetString());
+        Assert.Equal($"/Mail?company={_seed.Tenant.Id}#mailbox={_seed.AliceMailbox.Id}&folder={_aliceInbox}&m={message.Id}", payload.GetProperty("url").GetString());
         Assert.Equal("mail-" + message.Id, payload.GetProperty("tag").GetString());
         Assert.Equal("m" + _seed.AliceMailbox.Id, plan.Topic);
     }
@@ -268,20 +268,67 @@ public class PushDatabaseTests : IAsyncLifetime
     }
 
     [DbFact]
-    public async Task Nobody_is_told_who_writes_while_they_could_not_sign_in()
+    public async Task The_notification_opens_its_company_and_names_it_only_for_people_with_several()
     {
         await SubscribeAsync(_seed.Alice, "https://push.example.test/alice");
-        MailMessage message = await ArriveAsync(_aliceInbox, "Anna <anna@partner.test>", "Offer");
-        Assert.Single(await PlanAsync(message));
+        MailMessage message = await ArriveAsync(_aliceInbox, "Anna Berger <anna@partner.test>", "Offer for hosting");
+        async Task<(string? Body, string? Url)> TellAsync(params MailMessage[] messages)
+        {
+            JsonElement payload = Payload(Assert.Single(await PlanAsync(messages)));
+            return (payload.GetProperty("body").GetString(), payload.GetProperty("url").GetString());
+        }
 
-        await _host.WriteAsync(db => db.Tenants.ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, false)));
-        Assert.Empty(await PlanAsync(message));
-        await _host.WriteAsync(db => db.Tenants.ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, true)));
+        string address = $"/Mail?company={_seed.Tenant.Id}#mailbox={_seed.AliceMailbox.Id}&folder={_aliceInbox}&m={message.Id}";
+        Assert.Equal(("Offer for hosting", address), await TellAsync(message));
 
-        await _host.WriteAsync(db => db.Users.Where(u => u.Id == _seed.Alice.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.DirectoryDisabledDate, DateTime.UtcNow)));
-        Assert.Empty(await PlanAsync(message));
-        await _host.WriteAsync(db => db.Users.Where(u => u.Id == _seed.Alice.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.DirectoryDisabledDate, (DateTime?)null)));
-        Assert.Single(await PlanAsync(message));
+        // a second company that is switched off cannot be opened: there is still only one
+        long second;
+        string home;
+        using (IServiceScope scope = _host.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+            home = await db.Tenants.Where(t => t.Id == _seed.Tenant.Id).Select(t => t.Name).SingleAsync();
+            Tenant other = (await scope.ServiceProvider.GetRequiredService<TenantService>().CreateAsync("Other company", null)).Tenant!;
+            second = other.Id;
+            db.TenantMemberships.Add(new TenantMembership { TenantId = second, UserId = _seed.Alice.Id });
+            await db.SaveChangesAsync();
+            await db.Tenants.Where(t => t.Id == second).ExecuteUpdateAsync(t => t.SetProperty(x => x.IsActive, false));
+        }
+
+        Assert.Equal(("Offer for hosting", address), await TellAsync(message));
+
+        using (IServiceScope scope = _host.Scope())
+        {
+            await scope.ServiceProvider.GetRequiredService<MatMailDbContext>().Tenants.Where(t => t.Id == second).ExecuteUpdateAsync(t => t.SetProperty(x => x.IsActive, true));
+        }
+
+        Assert.Equal((home + " · Offer for hosting", address), await TellAsync(message));
+        MailMessage next = await ArriveAsync(_aliceInbox, "Two <two@x.test>", "Second");
+        Assert.Equal((home + " · Two: Second", $"/Mail?company={_seed.Tenant.Id}#mailbox={_seed.AliceMailbox.Id}&folder={_aliceInbox}"), await TellAsync(message, next));
+    }
+
+    [DbFact]
+    public async Task Somebody_who_may_not_sign_in_gets_no_notification()
+    {
+        await SubscribeAsync(_seed.Alice, "https://push.example.test/alice");
+        MailMessage message = await ArriveAsync(_aliceInbox, "a@x.test", "new");
+        async Task<int> ToldAfterAsync(Func<MatMailDbContext, Task> change)
+        {
+            using IServiceScope scope = _host.Scope();
+            await change(scope.ServiceProvider.GetRequiredService<MatMailDbContext>());
+            return (await PlanAsync(message)).Count;
+        }
+
+        Task DirectoryAsync(MatMailDbContext db, DateTime? disabled)
+            => db.Users.IgnoreQueryFilters().Where(u => u.Id == _seed.Alice.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.DirectoryDisabledDate, disabled));
+        Task CompanyAsync(MatMailDbContext db, bool active)
+            => db.Tenants.Where(t => t.Id == _seed.Tenant.Id).ExecuteUpdateAsync(t => t.SetProperty(x => x.IsActive, active));
+
+        Assert.Equal(1, await ToldAfterAsync(_ => Task.CompletedTask));
+        Assert.Equal(0, await ToldAfterAsync(db => DirectoryAsync(db, DateTime.UtcNow)));   // gone from the directory
+        Assert.Equal(1, await ToldAfterAsync(db => DirectoryAsync(db, null)));
+        Assert.Equal(0, await ToldAfterAsync(db => CompanyAsync(db, false)));               // the company they are at home in is switched off
+        Assert.Equal(1, await ToldAfterAsync(db => CompanyAsync(db, true)));
     }
 
     [DbFact]
@@ -296,7 +343,7 @@ public class PushDatabaseTests : IAsyncLifetime
         JsonElement payload = Payload(plan);
         Assert.Equal("3 new messages", payload.GetProperty("title").GetString());
         Assert.Equal("Three: Third", payload.GetProperty("body").GetString());   // the newest one
-        Assert.Equal($"/Mail#mailbox={_seed.AliceMailbox.Id}&folder={_aliceInbox}", payload.GetProperty("url").GetString());
+        Assert.Equal($"/Mail?company={_seed.Tenant.Id}#mailbox={_seed.AliceMailbox.Id}&folder={_aliceInbox}", payload.GetProperty("url").GetString());
 
         using (IServiceScope scope = _host.Scope())
         {

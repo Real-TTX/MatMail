@@ -425,6 +425,13 @@ public sealed class MailboxService
         => _db.MailboxAliases.AsNoTracking().Where(a => a.MailboxId == mailboxId)
             .OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Address).Select(a => a.Address).ToListAsync(cancel);
 
+    /// <summary>The address each of these mailboxes is known by: the primary one, never a catch-all. A mailbox without one is not in the answer.</summary>
+    public async Task<Dictionary<long, string>> GetMainAddressesAsync(IReadOnlyCollection<long> mailboxIds, CancellationToken cancel = default)
+        => (await _db.MailboxAliases.AsNoTracking().Where(a => mailboxIds.Contains(a.MailboxId) && !a.Address.StartsWith(MailAddresses.CatchAllPrefix))
+                .OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Address)
+                .Select(a => new { a.MailboxId, a.Address }).ToListAsync(cancel))
+            .GroupBy(a => a.MailboxId).ToDictionary(g => g.Key, g => g.First().Address);
+
     /// <summary>The display name of the person who owns a personal mailbox (of any tenant), or null.</summary>
     public Task<string?> GetOwnerNameAsync(long ownerUserId, CancellationToken cancel = default)
         => _db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Id == ownerUserId).Select(u => u.DisplayName).FirstOrDefaultAsync(cancel);

@@ -20,11 +20,14 @@ namespace MatMail.Api;
 /// </summary>
 public static class MailApi
 {
+    /// <summary>The header with the number of the company the page of the client shows.</summary>
+    public const string CompanyHeader = "X-MatMail-Company";
+
     private static readonly string[] SafeInlineTypes = { "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "application/pdf", "text/plain" };
 
     public static void MapMailApi(this IEndpointRouteBuilder app)
     {
-        RouteGroupBuilder api = app.MapGroup("/api/mail").RequireAuthorization(Permissions.MailUse).AddEndpointFilter(RequireAntiforgery);
+        RouteGroupBuilder api = app.MapGroup("/api/mail").RequireAuthorization(Permissions.MailUse).AddEndpointFilter(RequireAntiforgery).AddEndpointFilter(RequireOpenCompany);
 
         api.MapGet("/bootstrap", Bootstrap);
         api.MapGet("/counts", Counts);
@@ -150,12 +153,32 @@ public static class MailApi
         return await next(context);
     }
 
+    /// <summary>
+    /// A session has one company open for all its windows. A page that still shows another one must neither read nor write in this one: what it sends
+    /// carries the number of its company (the event stream in the address, it can send no headers). Without a number everything is about the open company.
+    /// </summary>
+    private static async ValueTask<object?> RequireOpenCompany(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        HttpContext http = context.HttpContext;
+        string? wanted = http.Request.Headers[CompanyHeader].FirstOrDefault() ?? http.Request.Query["company"].FirstOrDefault();
+        var current = http.RequestServices.GetRequiredService<CurrentUser>();
+        if (string.IsNullOrEmpty(wanted) || current.TenantId is not long open || (long.TryParse(wanted, out long number) && number == open))
+        {
+            return await next(context);
+        }
+
+        var l = http.RequestServices.GetRequiredService<IStringLocalizer<SharedResource>>();
+        string name = current.TenantName ?? string.Empty;
+        return Results.Json(
+            new CompanyChangedDto(l["You are in {0} now.", name].Value, new CompanyNameDto(open, name), number > 0 ? number : null), statusCode: StatusCodes.Status409Conflict);
+    }
+
     // ---------------------------------------------------------------------------------------------------------------
     // Start-up data
     // ---------------------------------------------------------------------------------------------------------------
 
     private static async Task<IResult> Bootstrap(
-        MailAccessService access, MailStore store, FolderService folders, MailboxUsageService usage, SignatureService signatures, CurrentUser current, AppConfig config, UserService users, IStringLocalizer<SharedResource> l, BrandingService branding, CancellationToken cancel)
+        MailAccessService access, MailStore store, FolderService folders, MailboxUsageService usage, MailboxService boxService, SignatureService signatures, CurrentUser current, AppConfig config, UserService users, IStringLocalizer<SharedResource> l, BrandingService branding, CancellationToken cancel)
     {
         MailUser? user = access.GetCurrentUser();
         if (user is null)
@@ -165,6 +188,7 @@ public static class MailApi
 
         IReadOnlyList<AccessibleMailbox> boxes = await access.GetMailboxesAsync(user, cancel);
         Dictionary<long, MailboxUsage> usageByMailbox = await usage.GetAsync(boxes.Select(b => b.Mailbox.Id), cancel);
+        Dictionary<long, string> addresses = await boxService.GetMainAddressesAsync(boxes.Select(b => b.Mailbox.Id).ToArray(), cancel);
         var mailboxes = new List<MailboxDto>();
         foreach (AccessibleMailbox box in boxes)
         {
@@ -184,7 +208,8 @@ public static class MailApi
                 used.LocalBytes,
                 used.RemoteBytes,
                 used.Messages,
-                box.Mailbox.QuotaBytes));
+                box.Mailbox.QuotaBytes,
+                box.Mailbox.Type == MailboxType.Unassigned ? null : addresses.GetValueOrDefault(box.Mailbox.Id)));
         }
 
         IReadOnlyList<SendIdentity> identities = await access.GetSendIdentitiesAsync(user, cancel);
@@ -208,12 +233,17 @@ public static class MailApi
             }
         }
 
+        CompanyChoice? elsewhere = boxes.Any(b => b.IsOwn) ? null : current.Companies.FirstOrDefault(c => c.Id != user.TenantId && c.Address is not null);
         return Results.Ok(new BootstrapDto(
-            new UserDto(user.UserId, user.DisplayName, user.AccountName, current.CanAdminister),
+            new UserDto(
+                user.UserId, user.DisplayName, user.AccountName, current.CanAdminister, current.HomeTenantId, current.HomeTenantName,
+                current.Companies.Select(c => c.Id).ToList(), current.Can(Permissions.MailboxesManage)),
             mailboxes,
             identityDtos,
             signatureDtos,
-            new SettingsDto(50, config.Server.MaxUploadMb, config.Server.Hostname)));
+            new SettingsDto(50, config.Server.MaxUploadMb, config.Server.Hostname),
+            new CompanyDto(user.TenantId, tenantName, user.TenantId == current.HomeTenantId),
+            elsewhere is null ? null : new CompanyNameDto(elsewhere.Id, elsewhere.Name)));
     }
 
     /// <summary>The info dialog of a mailbox: for anybody who may read it (the addresses are the ones they could send as or already see).</summary>

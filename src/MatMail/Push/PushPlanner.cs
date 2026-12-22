@@ -16,7 +16,8 @@ public sealed record PlannedPush(PushSubscription Subscription, byte[] Message, 
 
 /// <summary>
 /// Decides who gets a notification for what arrived: the owner of a mailbox, and – for devices that asked for it – everyone who may
-/// read it; only unread mail in an inbox. Several messages that arrive together become one notification per device.
+/// read it; only unread mail in an inbox. Several messages that arrive together become one notification per device. The address it opens names the
+/// company of the mailbox (the browser may have another one open by then), the text only for people who work in several.
 /// </summary>
 public sealed class PushPlanner(MatMailDbContext db, IStringLocalizerFactory localizers, AppConfig config)
 {
@@ -29,7 +30,7 @@ public sealed class PushPlanner(MatMailDbContext db, IStringLocalizerFactory loc
     /// </summary>
     public static readonly TimeSpan MaxAge = TimeSpan.FromHours(3);
 
-    private sealed record Arrival(long Id, long MailboxId, long FolderId, string FromName, string FromAddress, string Subject, DateTime ReceivedDate);
+    private sealed record Arrival(long Id, long TenantId, long MailboxId, long FolderId, string FromName, string FromAddress, string Subject, DateTime ReceivedDate);
 
     public async Task<IReadOnlyList<PlannedPush>> PlanAsync(IReadOnlyCollection<MailEvent> events, CancellationToken cancel)
     {
@@ -42,7 +43,7 @@ public sealed class PushPlanner(MatMailDbContext db, IStringLocalizerFactory loc
         DateTime oldest = DateTime.UtcNow - MaxAge;
         List<Arrival> arrivals = (await db.MailMessages.AsNoTracking().IgnoreQueryFilters()
             .Where(m => ids.Contains(m.Id) && !m.IsRead && !m.IsDraft && !m.IsDeleted && m.ReceivedDate >= oldest && m.Folder!.Kind == FolderKind.Inbox)
-            .Select(m => new Arrival(m.Id, m.MailboxId, m.FolderId, m.FromName, m.FromAddress, m.Subject, m.ReceivedDate))
+            .Select(m => new Arrival(m.Id, m.TenantId, m.MailboxId, m.FolderId, m.FromName, m.FromAddress, m.Subject, m.ReceivedDate))
             .ToListAsync(cancel)).OrderBy(a => a.ReceivedDate).ThenBy(a => a.Id).ToList();
         if (arrivals.Count == 0)
         {
@@ -60,14 +61,22 @@ public sealed class PushPlanner(MatMailDbContext db, IStringLocalizerFactory loc
 
         long[] userIds = owners.Values.Where(o => o is not null).Select(o => o!.Value).Concat(readers.SelectMany(g => g)).Distinct().ToArray();
 
-        // Whoever could not sign in (SignInService.CanSignInAsync) is not told who writes either.
-        List<PushSubscription> subscriptions = await db.PushSubscriptions.AsNoTracking()
-            .Where(s => userIds.Contains(s.UserId) && db.Users.IgnoreQueryFilters().Any(u => u.Id == s.UserId && u.IsActive && u.DirectoryDisabledDate == null
-                && (u.IsSystemAdmin || db.Tenants.Any(t => t.Id == u.TenantId && t.IsActive))))
-            .ToListAsync(cancel);
-        Dictionary<long, string?> cultures = await db.Users.AsNoTracking().IgnoreQueryFilters()
-            .Where(u => subscriptions.Select(s => s.UserId).Distinct().Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, u => u.Culture, cancel);
+        // Only people who could sign in now (SignInService.CanSignInAsync): a device outlives the account it was registered with.
+        var people = await db.Users.AsNoTracking().IgnoreQueryFilters()
+            .Where(u => userIds.Contains(u.Id) && u.IsActive && u.DirectoryDisabledDate == null && db.PushSubscriptions.Any(s => s.UserId == u.Id))
+            .Where(u => u.IsSystemAdmin || db.Tenants.Any(t => t.Id == u.TenantId && t.IsActive))
+            .Select(u => new
+            {
+                u.Id,
+                u.Culture,
+                HasSeveral = db.TenantMemberships.IgnoreQueryFilters().Any(m => m.UserId == u.Id && m.TenantId != u.TenantId && db.Tenants.Any(t => t.Id == m.TenantId && t.IsActive)),
+            })
+            .ToDictionaryAsync(u => u.Id, cancel);
+        long[] told = people.Keys.ToArray();
+        List<PushSubscription> subscriptions = await db.PushSubscriptions.AsNoTracking().Where(s => told.Contains(s.UserId)).ToListAsync(cancel);
+
+        long[] tenantIds = arrivals.Select(a => a.TenantId).Distinct().ToArray();
+        Dictionary<long, string> companies = await db.Tenants.AsNoTracking().Where(t => tenantIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, cancel);
 
         var plans = new List<PlannedPush>();
         foreach (PushSubscription subscription in subscriptions)
@@ -81,14 +90,15 @@ public sealed class PushPlanner(MatMailDbContext db, IStringLocalizerFactory loc
                 continue;
             }
 
-            cultures.TryGetValue(subscription.UserId, out string? culture);
-            plans.Add(Compose(subscription, mine, culture));
+            var person = people[subscription.UserId];
+            plans.Add(Compose(subscription, mine, person.HasSeveral ? companies.GetValueOrDefault(mine[^1].TenantId) : null, person.Culture));
         }
 
         return plans;
     }
 
-    private PlannedPush Compose(PushSubscription subscription, List<Arrival> arrivals, string? culture)
+    /// <param name="company">The name of the company for the text; null: the person works in one only.</param>
+    private PlannedPush Compose(PushSubscription subscription, List<Arrival> arrivals, string? company, string? culture)
     {
         CultureInfo ui = Culture(culture);
         IStringLocalizer l = localizers.Create(typeof(SharedResource));
@@ -103,10 +113,9 @@ public sealed class PushPlanner(MatMailDbContext db, IStringLocalizerFactory loc
 
             // One message: from whom, about what. Several: how many, and the newest one below.
             string title = several ? string.Format(ui, l["{0} new messages"].Value, arrivals.Count) : who;
-            string body = several ? Cut(who + ": " + subject, MaxBody) : Cut(subject, MaxBody);
-            string url = several
-                ? $"/Mail#mailbox={latest.MailboxId}&folder={latest.FolderId}"
-                : $"/Mail#mailbox={latest.MailboxId}&folder={latest.FolderId}&m={latest.Id}";
+            string text = several ? who + ": " + subject : subject;
+            string body = Cut(company is null ? text : company + " · " + text, MaxBody);
+            string url = $"/Mail?company={latest.TenantId}#mailbox={latest.MailboxId}&folder={latest.FolderId}" + (several ? string.Empty : $"&m={latest.Id}");
 
             byte[] message = JsonSerializer.SerializeToUtf8Bytes(new { title, body, url, tag = several ? "mail-" + latest.MailboxId : "mail-" + latest.Id });
             return new PlannedPush(subscription, message, "m" + latest.MailboxId);

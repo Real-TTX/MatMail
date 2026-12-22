@@ -258,6 +258,7 @@ public sealed class PlatformAreaTests(PlatformFactory site) : IClassFixture<Plat
         HttpResponseMessage switched = await SignIn.PostAsync(admin, "/Platform", "/Account/SwitchTenant", new Dictionary<string, string> { ["tenantId"] = second.ToString(), ["returnUrl"] = "/Admin" });
         Assert.Equal(HttpStatusCode.Redirect, switched.StatusCode);
         Assert.Contains(bar, await admin.GetStringAsync("/Admin"));
+        Assert.Contains(bar, await admin.GetStringAsync("/Mail"));
 
         // a change in that tenant (here a form with nothing filled in: what counts is that it was sent) is written into its log
         await SignIn.PostAsync(admin, "/Admin/Domains/Edit", "/Admin/Domains/Edit", new Dictionary<string, string> { ["Input.Name"] = "" });
@@ -315,8 +316,8 @@ public sealed class PlatformAreaTests(PlatformFactory site) : IClassFixture<Plat
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Equal("/Admin/Accounts/Edit", response.Headers.Location!.OriginalString);
         string form = await admin.GetStringAsync("/Admin/Accounts/Edit");
-        Assert.Contains("Second tenant", form);        // the bar names the tenant the form belongs to
-        Assert.Contains("Back to my tenant", form);    // and leads home: the switcher holds only the own tenants
+        Assert.Contains("Second tenant", form);            // the bar names the company the form belongs to
+        Assert.Contains("Back to all companies", form);    // and leads back to the list
 
         // a tenant that does not exist is refused, the session stays where it is
         HttpResponseMessage refused = await SignIn.PostAsync(admin, "/Platform/New?What=user", "/Platform/New?What=user", new Dictionary<string, string> { ["TenantId"] = "999999" });

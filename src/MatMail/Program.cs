@@ -75,6 +75,7 @@ builder.Services.AddSingleton(certificates);
 builder.Services.AddMatMailServices(config);
 builder.Services.AddSingleton<Toolkit>();   // the icon sprites of the pages (wwwroot/matui)
 builder.Services.AddScoped<ShellMenus>();   // the menus of the shell
+builder.Services.AddScoped<ShellCompanies>();   // the companies in it
 builder.Services.AddMailSync();
 builder.Services.AddImapServer();
 builder.Services.AddSmtpServer();

@@ -1,0 +1,31 @@
+@inject CurrentUser CurrentUser
+@inject ShellCompanies Companies
+@inject Toolkit Toolkit
+@*
+    Where the person works: the company under the logo, on every page. With something to choose (several companies, an open invitation, the whole platform)
+    it is the button that opens _CompanyMenu, else a plain line. Without scripts no popup opens: both lead to the page with the companies.
+*@
+<div class="mat-nav__switch">
+    @if (CurrentUser.HasCompanySwitch)
+    {
+        <button type="button" class="mat-switcher" id="company-switch" data-menu-toggle="company-menu" data-menu-place="bottom" aria-haspopup="menu" aria-expanded="false" title="@Companies.Name">
+            <span class="mat-switcher__icon">@Toolkit.Icon(Companies.IsPlatform ? "layers" : "building")@Companies.Invitations?.Html()</span>
+            <span class="mat-switcher__text">
+                <span class="mat-switcher__name">@Companies.Name</span>
+                @if (Companies.Line is { } line)
+                {
+                    <small class="mm-ellipsis">@line</small>
+                }
+            </span>
+            @Toolkit.Icon("chevron-down", "mat-switcher__chev")
+        </button>
+        <noscript><a class="mat-nav__item" href="/Account/Companies">@Toolkit.Icon("building")<span>@L["Companies and mailboxes"]</span></a></noscript>
+    }
+    else if (!string.IsNullOrEmpty(Companies.Name))
+    {
+        <a class="mat-switcher mm-company" href="/Account/Companies" title="@Companies.Name">
+            <span class="mat-switcher__icon">@Toolkit.Icon("building")</span>
+            <span class="mat-switcher__text"><span class="mat-switcher__name">@Companies.Name</span></span>
+        </a>
+    }
+</div>

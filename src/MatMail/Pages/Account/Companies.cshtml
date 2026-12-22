@@ -1,0 +1,164 @@
+@page "/Account/Companies"
+@model MatMail.Pages.Account.CompaniesModel
+@{
+    ViewData["Breadcrumb"] = "My account / Companies and mailboxes";
+    ViewData["Title"] = L["Companies and mailboxes"].Value;
+    ViewData["Width"] = "narrow";
+}
+
+@if (Model.Joined is { } joined)
+{
+    <mm-alert kind="ok">
+        <div class="mm-next">
+            <strong>@string.Format(L["You belong to {0} now."].Value, joined.Name)</strong>
+            <form method="post" action="/Account/SwitchTenant">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="tenantId" value="@joined.Id" />
+                <input type="hidden" name="returnUrl" value="/Mail" />
+                <mm-button variant="primary" small="true">@L["Open"]</mm-button>
+            </form>
+        </div>
+    </mm-alert>
+}
+
+@foreach (var offer in Model.Invitations)
+{
+    <mm-alert kind="info" icon="mail">
+        <div class="mm-next">
+            <div>
+                <strong>@string.Format(L["{0} has invited you."].Value, offer.TenantName)</strong>
+                <small class="mm-menu-line">@string.Format(L["By {0} · Role: {1} · valid until {2}"].Value, offer.InvitedBy, Model.Names(offer.Roles), Fmt.DateText(offer.ExpiresDate))</small>
+            </div>
+            <form method="post">
+                <input type="hidden" name="id" value="@offer.Id" />
+                <mm-button variant="primary" small="true" handler="Accept">@L["Accept"]</mm-button>
+                <mm-button variant="secondary" small="true" handler="Decline">@L["Decline"]</mm-button>
+            </form>
+        </div>
+    </mm-alert>
+}
+
+@if (Model.UnconfirmedEmail is { } email)
+{
+    <mm-alert kind="info">
+        <div class="mm-next">
+            <span>@(Model.LinkIsOut ? string.Format(L["Open the link we sent to {0}."].Value, email) : L["Confirm your e-mail address to see invitations for it."])</span>
+            <form method="post">
+                <mm-button variant="secondary" small="true" handler="SendLink">@(Model.LinkIsOut ? L["Send again"] : L["Send link"])</mm-button>
+            </form>
+        </div>
+    </mm-alert>
+}
+
+@foreach (var card in Model.Companies)
+{
+    <section class="mat-card mm-company-card">
+        <div class="mat-card__head">
+            <mm-icon name="building" />
+            <div class="mm-company-card__name">
+                <h2 class="mat-card__title">@card.Name</h2>
+                @if (Model.RoleOf(card) is { } role)
+                {
+                    <p class="mat-card__sub">@role</p>
+                }
+            </div>
+            @if (card.IsGuest) { <mm-badge kind="muted">@L["Guest"]</mm-badge> }
+            @if (card.IsOpen) { <mm-badge kind="info">@L["Current"]</mm-badge> }
+        </div>
+
+        @if (card.Company.Mailboxes.Count == 0)
+        {
+            <div class="mat-card__body mat-muted">@L["You have no mailbox here yet."]</div>
+        }
+        else
+        {
+            <mm-table item-count="card.Company.Mailboxes.Count" caption="@card.Name">
+                <thead>
+                    <tr>
+                        <th>@L["Mailbox"]</th>
+                        <th>@L["Access"]</th>
+                        <th>@L["Why"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var box in card.Company.Mailboxes)
+                    {
+                        <tr>
+                            <td class="mat-table__primary">
+                                <div class="mat-table__name">
+                                    <div>
+                                        @if (card.IsOpen)
+                                        {
+                                            <a href="/Mail#mailbox=@box.MailboxId">@Model.NameOf(box)</a>
+                                        }
+                                        else
+                                        {
+                                            <form method="post" action="/Account/SwitchTenant" class="mm-open-form">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="tenantId" value="@card.Id" />
+                                                <input type="hidden" name="returnUrl" value="/Mail#mailbox=@box.MailboxId" />
+                                                <button type="submit" class="mm-linkbutton">@Model.NameOf(box)</button>
+                                            </form>
+                                        }
+                                        @foreach (string address in box.Addresses)
+                                        {
+                                            <small>@address</small>
+                                        }
+                                    </div>
+                                </div>
+                            </td>
+                            <td>@L[MailboxAccessService.LevelText(box.Access)]</td>
+                            <td>@Model.WhyOf(box)</td>
+                        </tr>
+                    }
+                </tbody>
+            </mm-table>
+        }
+
+        @if (Model.HasActions(card))
+        {
+            <div class="mat-card__foot">
+                <div class="mat-row">
+                    @if (Model.CanOpenMail(card))
+                    {
+                        <mm-button variant="primary" small="true" href="/Mail" icon="mail">@L["Open mail"]</mm-button>
+                    }
+                    @if (!card.IsOpen)
+                    {
+                        <form method="post" action="/Account/SwitchTenant">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="tenantId" value="@card.Id" />
+                            <input type="hidden" name="returnUrl" value="/Mail" />
+                            <mm-button variant="secondary" small="true">@L["Open"]</mm-button>
+                        </form>
+                    }
+                    @if (card.IsForeign)
+                    {
+                        <form method="post" asp-page-handler="AddMe">
+                            <mm-button variant="secondary" small="true" icon="user-plus">@L["Add me"]</mm-button>
+                        </form>
+                    }
+                    @if (card.IsGuest)
+                    {
+                        <form method="post" asp-page-handler="Leave" class="mat-ms-auto">
+                            <input type="hidden" name="tenantId" value="@card.Id" />
+                            <mm-button variant="ghost" small="true" icon="logout" data-confirm-danger="true" confirm-ok='@L["Leave"]'
+                                       confirm='@(string.Format(L["Leave {0}? You lose access to its mailboxes."].Value, card.Name) + " " + L["Forwarding rules are switched off."])'>@L["Leave"]</mm-button>
+                        </form>
+                    }
+                </div>
+            </div>
+        }
+    </section>
+}
+
+@if (Model.Companies.Count(c => !c.IsForeign) > 1)
+{
+    <p class="mat-muted mat-small">@string.Format(L["Mail programs open your mailboxes in {0} only."].Value, Model.HomeName)</p>
+}
+@if (Model.IsPlatformAdministrator)
+{
+    <div class="mat-actions">
+        <mm-button variant="secondary" href="/Platform/Tenants" icon="layers">@L["All companies"]</mm-button>
+    </div>
+}

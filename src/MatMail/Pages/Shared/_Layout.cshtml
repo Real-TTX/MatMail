@@ -3,14 +3,14 @@
 @inject BrandingService Branding
 @inject Toolkit Toolkit
 @inject ShellMenus Menus
-@using Microsoft.AspNetCore.Html
+@inject ShellCompanies Companies
 @{
     // A page fills these in: Title (else the last crumb), Breadcrumb ("Section / Page", every segment is translated; BreadcrumbLiteral: they are names),
-    // Description (one line under the title), ActiveHref (the menu item it belongs to when its address is not one of the menu), Width ("narrow" or
-    // "wide"), NoHeading (it draws its own head) and Area ("mail": the web client, which fills the whole area).
+    // Parent (the address of the page above it, when its own address does not say it), Description (one line under the title), ActiveHref (the menu
+    // item it belongs to when its address is not one of the menu), Width ("narrow" or "wide"), NoHeading (it draws its own head) and Area ("mail": the
+    // web client, which fills the whole area).
     var theme = Themes.Resolve();
     Brand brand = await Branding.GetAsync(CurrentUser.TenantId);
-    string productName = brand.Name ?? "MatMail";
     string path = Context.Request.Path.Value ?? "/";
     var isMail = ViewData["Area"] as string == "mail";
 
@@ -28,7 +28,10 @@
     var pathParts = path.Split('/', StringSplitOptions.RemoveEmptyEntries).ToList();
     var crumbsLinkable = pathParts.Count == crumbs.Count && crumbs.Count > 1;
 
-    var pageTitle = ViewData["Title"] as string is { Length: > 0 } given && !string.IsNullOrWhiteSpace(given) ? given : (crumbs.Count > 0 ? crumbs[^1] : productName);
+    // The way back where the menu is a drawer: the page above this one. Without an address there is none.
+    var parentHref = crumbs.Count < 2 ? null : ViewData["Parent"] as string ?? (crumbsLinkable ? "/" + string.Join("/", pathParts.SkipLast(1)) : null);
+
+    var pageTitle = ViewData["Title"] as string is { Length: > 0 } given && !string.IsNullOrWhiteSpace(given) ? given : (crumbs.Count > 0 ? crumbs[^1] : Ui.App.Name);
     var showHeading = ViewData["NoHeading"] is not true && !isMail;
     var pageDescription = ViewData["Description"] as string;
     var width = ViewData["Width"] as string;
@@ -38,9 +41,9 @@
     var active = ViewData["ActiveHref"] as string ?? ShellMenus.ActiveHref(menus, path);
     var hasSwitcher = menus.Count > 1;
 
-    var head = new HeadModel(pageTitle == productName ? productName : pageTitle + " · " + productName, productName, brandColor, isMail);
+    // The name of the brand is the name of the installed app; the title says the page and, with several companies, the company.
+    var head = new HeadModel(Companies.TitleOf(pageTitle), brand.Name ?? Ui.App.Name, brandColor, isMail);
     var displayName = CurrentUser.DisplayName ?? CurrentUser.AccountName ?? "?";
-    var switchableTenants = CurrentUser.Companies;
     var culture = global::System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
 
     // An entry of the popup of the switcher. A menu with a start page is a link: the page that loads draws its own menu (a button would only swap the items).
@@ -51,13 +54,6 @@
             @if (menu.NeedsAttention) { <span class="mat-nav__badge mat-nav__badge--dot mat-nav__badge--warn"><span class="mat-sr-only">@L["needs attention"]</span></span> }
             @Toolkit.Icon("check", "mat-menu__check")
         </a>
-    }
-
-    IHtmlContent Badge(NavBadge badge, bool sum = false)
-    {
-        var text = badge.IsDot ? string.Empty : badge.Text;
-        var label = string.IsNullOrEmpty(badge.Label) ? string.Empty : (badge.IsDot ? badge.Label : " " + badge.Label);
-        return new HtmlString($"<span class=\"{badge.Classes(sum)}\">{Ui.Encode(text)}" + (label.Length == 0 ? string.Empty : $"<span class=\"mat-sr-only\">{Ui.Encode(label)}</span>") + "</span>");
     }
 }
 <!DOCTYPE html>
@@ -73,19 +69,21 @@
     <div class="mat-app" data-area="@(isMail ? "mail" : "page")">
         <aside class="mat-nav" id="mat-nav">
             <div class="mat-nav__brand">
-                <a href="/" aria-label="@productName">
+                <a href="/">
                     @if (brand.LogoUrl is { } logoUrl)
                     {
-                        <img class="mm-brand-logo" src="@logoUrl" alt="@productName" />
+                        <img class="mm-brand-logo" src="@logoUrl" alt="@CurrentUser.TenantName" />
                     }
                     else
                     {
                         <span class="mat-logo" aria-hidden="true"><img src="~/icons/mark.svg" alt="" /></span>
-                        <span class="mat-nav__name">@productName</span>
+                        <span class="mat-nav__name">@Ui.App.Name</span>
                     }
                 </a>
                 <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-nav__close" data-nav-close aria-label="@L["Close"]">@Toolkit.Icon("x")</button>
             </div>
+
+            <partial name="_CompanySwitch" />
 
             @* A menu with a start page has a panel only while it is the current one: choosing it in the switcher loads its page *@
             @foreach (var menu in menus.Where(m => m == current || !m.HasStartPage))
@@ -116,8 +114,8 @@
                                         <li class="mat-nav__branch @(hasActive ? "is-open is-current" : "")">
                                             <button type="button" class="mat-nav__item mat-nav__parent" aria-expanded="@(hasActive ? "true" : "false")" aria-controls="@subId" data-nav-branch="@item.Key">
                                                 @if (item.Icon is not null) { @Toolkit.Icon(item.Icon) }<span>@item.Title</span>
-                                                @if (item.Badge is not null) { @Badge(item.Badge) }
-                                                else if (sum is not null) { @Badge(sum, sum: true) }
+                                                @if (item.Badge is not null) { @item.Badge.Html() }
+                                                else if (sum is not null) { @sum.Html(sum: true) }
                                                 @Toolkit.Icon("chevron-down", "mat-nav__chev")
                                             </button>
                                             <div class="mat-nav__sub" id="@subId">
@@ -128,7 +126,7 @@
                                                         <li>
                                                             <a class="mat-nav__item mat-nav__item--sub @(childActive ? "is-active" : "")" href="@child.Href" aria-current="@(childActive ? "page" : null)">
                                                                 <span>@child.Title</span>
-                                                                @if (child.Badge is not null) { @Badge(child.Badge) }
+                                                                @child.Badge?.Html()
                                                             </a>
                                                         </li>
                                                     }
@@ -142,7 +140,7 @@
                                         <li>
                                             <a class="mat-nav__item @(isActive ? "is-active" : "")" href="@item.Href" aria-current="@(isActive ? "page" : null)">
                                                 @if (item.Icon is not null) { @Toolkit.Icon(item.Icon) }<span>@item.Title</span>
-                                                @if (item.Badge is not null) { @Badge(item.Badge) }
+                                                @item.Badge?.Html()
                                             </a>
                                         </li>
                                     }
@@ -159,7 +157,7 @@
                     <div class="mat-nav__switch mat-nav__switch--foot">
                         <button type="button" class="mat-switcher" data-menu-toggle="nav-switch-menu" data-menu-place="top" aria-haspopup="menu" aria-expanded="false">
                             <span class="mat-switcher__icon">@Toolkit.Icon(current.Icon)</span>
-                            <span class="mat-switcher__text"><small>@L["Menu"]</small><span class="mat-switcher__name">@current.Title</span></span>
+                            <span class="mat-switcher__text"><small>@L["Area"]</small><span class="mat-switcher__name">@current.Title</span></span>
                             @Toolkit.Icon("chevron-up", "mat-switcher__chev")
                             <span class="mat-switcher__dot" hidden="@(!menus.Any(m => m != current && m.NeedsAttention))"></span>
                         </button>
@@ -170,7 +168,7 @@
                         <span class="mat-avatar" aria-hidden="true">@Ui.Initials(displayName)</span>
                         <span class="mat-user__text">
                             <span class="mat-user__name">@displayName</span>
-                            <span class="mat-user__role">@(CurrentUser.TenantName ?? "")</span>
+                            <span class="mat-user__role">@Companies.Role</span>
                         </span>
                         @Toolkit.Icon("chevron-up", "mat-user__chev")
                     </button>
@@ -187,39 +185,43 @@
         <div class="mat-main">
             <header class="mat-topbar">
                 <button type="button" class="mat-burger" data-nav-toggle aria-label="@L["Toggle navigation"]" aria-controls="mat-nav" aria-expanded="false">@Toolkit.Icon("menu")</button>
-                <nav class="mat-crumbs" aria-label="@L["Breadcrumb"]">
-                    <ol>
-                        @if (crumbs.Count == 0)
-                        {
-                            <li aria-current="page">@productName</li>
-                        }
-                        else
-                        {
-                            for (var i = 0; i < crumbs.Count; i++)
+                @if (crumbs.Count > 0)
+                {
+                    <nav class="mat-crumbs" aria-label="@L["Breadcrumb"]">
+                        <ol>
+                            @for (var i = 0; i < crumbs.Count; i++)
                             {
-                                if (crumbsLinkable && i < crumbs.Count - 1)
+                                if (i == crumbs.Count - 1)
+                                {
+                                    <li aria-current="page">@crumbs[i]</li>
+                                }
+                                else if (crumbsLinkable)
                                 {
                                     <li><a href="/@string.Join("/", pathParts.Take(i + 1))">@crumbs[i]</a></li>
                                 }
-                                else if (i == crumbs.Count - 1)
+                                else if (i == crumbs.Count - 2 && parentHref is not null)
                                 {
-                                    <li aria-current="page">@crumbs[i]</li>
+                                    <li><a href="@parentHref">@crumbs[i]</a></li>
                                 }
                                 else
                                 {
                                     <li>@crumbs[i]</li>
                                 }
                             }
-                        }
-                    </ol>
-                </nav>
-                @if (current.Id == ShellMenus.PlatformId)
-                {
-                    <span class="mm-scope"><mm-badge kind="info" icon="server">@L["Platform: all tenants"]</mm-badge></span>
+                        </ol>
+                    </nav>
                 }
-                else if (current.Id == ShellMenus.AdminId && !string.IsNullOrEmpty(CurrentUser.TenantName))
+                @if (parentHref is not null)
                 {
-                    <span class="mm-scope"><mm-badge kind="muted" icon="building">@L["Tenant"]: @CurrentUser.TenantName</mm-badge></span>
+                    @* Beside a drawer there is no room for the breadcrumb: the page above this one is the way back, the title stands below. *@
+                    <a class="mat-btn mat-btn--ghost mm-back" href="@parentHref">@Toolkit.Icon("back")<span class="mat-truncate">@crumbs[^2]</span></a>
+                }
+                @if (CurrentUser.HasCompanySwitch)
+                {
+                    @* While the menu is a drawer, the company stands in the bar; it opens the same popup as the button under the logo. *@
+                    <button type="button" class="mat-btn mat-btn--ghost mm-topbar-company @(Companies.ShowsBar ? "mm-topbar-company--in-bar" : "")" data-menu-toggle="company-menu" data-menu-place="bottom" aria-haspopup="menu" aria-expanded="false" aria-label="@Companies.Label" title="@Companies.Name">
+                        @Toolkit.Icon(Companies.IsPlatform ? "layers" : "building")<span class="mat-truncate">@Companies.Name</span>@Companies.Invitations?.Html()@Toolkit.Icon("chevron-down", "mat-switcher__chev")
+                    </button>
                 }
                 @if (IsSectionDefined("HeaderCenter"))
                 {
@@ -228,27 +230,13 @@
                 }
             </header>
 
+            @if (Companies.ShowsBar)
+            {
+                <partial name="_CompanyBar" />
+            }
+
             <main class="mat-page @(width == "narrow" ? "mat-page--narrow" : width == "wide" ? "mat-page--wide" : "") @(isMail ? "mm-flush" : "")" id="main">
                 <partial name="_Notice" />
-                @if (!isMail && PlatformAdminAuditMiddleware.IsInForeignTenant(CurrentUser, out _))
-                {
-                    @* A platform administrator in a tenant that is not their own works there with every permission: always in sight, and the way back. *@
-                    <mm-alert kind="warn">
-                        <span>@string.Format(L["You are working in the tenant {0} as a platform administrator. What you change here is recorded in its activity log."].Value, CurrentUser.TenantName)</span>
-                        <form method="post" action="/Account/SwitchTenant" class="mm-open-form">
-                            @Html.AntiForgeryToken()
-                            <input type="hidden" name="tenantId" value="@CurrentUser.HomeTenantId" />
-                            <input type="hidden" name="returnUrl" value="/Platform" />
-                            <button type="submit" class="mm-linkbutton">@L["Back to the platform"]</button>
-                        </form>
-                        <form method="post" action="/Account/SwitchTenant" class="mm-open-form">
-                            @Html.AntiForgeryToken()
-                            <input type="hidden" name="tenantId" value="@CurrentUser.HomeTenantId" />
-                            <input type="hidden" name="returnUrl" value="/Admin" />
-                            <button type="submit" class="mm-linkbutton">@L["Back to my tenant"]</button>
-                        </form>
-                    </mm-alert>
-                }
                 @if (showHeading)
                 {
                     <div class="mat-page__head">
@@ -270,15 +258,16 @@
     <div class="mat-menu" id="user-menu" role="menu" aria-label="@displayName" hidden>
         <div class="mat-menu__head">
             <span class="mat-avatar" aria-hidden="true">@Ui.Initials(displayName)</span>
-            <div><strong>@displayName</strong><small>@CurrentUser.AccountName@(string.IsNullOrEmpty(CurrentUser.TenantName) ? "" : " · " + CurrentUser.TenantName)</small></div>
+            <div><strong>@displayName</strong><small>@(CurrentUser.Email ?? CurrentUser.AccountName)</small></div>
         </div>
-        <a class="mat-menu__item" role="menuitem" href="/Account">@Toolkit.Icon("user")<span>@L["My account"]</span></a>
+        <a class="mat-menu__item" role="menuitem" href="/Account">@Toolkit.Icon("user")<span>@L["Profile"]</span></a>
+        <a class="mat-menu__item" role="menuitem" href="/Account/Companies">@Toolkit.Icon("building")<span>@L["Companies and mailboxes"]</span>@Companies.Invitations?.Html()</a>
         <a class="mat-menu__item" role="menuitem" href="/Account/Appearance">@Toolkit.Icon("sliders")<span>@L["Appearance and language"]</span></a>
-        <a class="mat-menu__item" role="menuitem" href="/Account/MailPrograms">@Toolkit.Icon("server")<span>@L["IMAP / SMTP settings"]</span></a>
-        @if (CurrentUser.Can(Permissions.MailUse))
+        <a class="mat-menu__item" role="menuitem" href="/Account/MailPrograms">@Toolkit.Icon("mail")<span>@L["Mail programs"]</span></a>
+        @if (CurrentUser.HasMailbox && CurrentUser.Can(Permissions.MailUse))
         {
             <a class="mat-menu__item" role="menuitem" href="/Account/Rules">@Toolkit.Icon("filter")<span>@L["Mail rules"]</span></a>
-            @* Fetches every connected account that feeds the mailboxes of this user (matmail.js). *@
+            @* Fetches every external account that feeds the mailboxes of this user (matmail.js). *@
             <button type="button" class="mat-menu__item" role="menuitem" data-sync-now
                     data-t-busy='@L["Synchronising…"]' data-t-none='@L["No connected account delivers into your mailboxes."]'
                     data-t-done='@L["Synchronised: {0} new message(s)."]' data-t-nonew='@L["Synchronised: no new messages."]'
@@ -288,7 +277,7 @@
             </button>
         }
         <div class="mat-menu__sep" role="separator"></div>
-        <form method="post" action="/Account/Logout" class="mm-menu-form">
+        <form method="post" action="/Account/Logout" class="mat-menu__form">
             @Html.AntiForgeryToken()
             <button type="submit" class="mat-menu__item mat-menu__item--danger" role="menuitem">@Toolkit.Icon("logout")<span>@L["Sign out"]</span></button>
         </form>
@@ -296,37 +285,17 @@
 
     @if (hasSwitcher)
     {
-        <div class="mat-menu" id="nav-switch-menu" role="menu" aria-label="@L["Menus"]" data-nav-scope="mat-nav" hidden>
-            @foreach (var menu in menus.Where(m => !m.Last))
-            {
-                MenuEntry(menu);
-            }
-            @if (switchableTenants.Count > 1)
-            {
-                @* The tenants of the person (home and memberships, never others: a tenant opened through the platform is left by its warning bar),
-                   a closed parent between the menus and the administration (SHELL-15), a form button each. Shown only with more than one. *@
-                <button type="button" class="mat-menu__item mat-menu__parent" role="menuitem" aria-expanded="false" aria-controls="nav-switch-choices-tenants" data-nav-group>
-                    @Toolkit.Icon("building")<span>@L["Tenants"]</span>@Toolkit.Icon("chevron-down", "mat-menu__chev")
-                </button>
-                <div class="mat-menu__sub" id="nav-switch-choices-tenants" role="group" aria-label="@L["Tenants"]" hidden>
-                    @foreach (var tenant in switchableTenants)
-                    {
-                        <form method="post" action="/Account/SwitchTenant" class="mat-menu__form">
-                            @Html.AntiForgeryToken()
-                            <input type="hidden" name="tenantId" value="@tenant.Id" />
-                            <input type="hidden" name="returnUrl" value="@(isMail || !CurrentUser.IsSystemAdmin ? "/Mail" : "/Admin")" />
-                            <button type="submit" class="mat-menu__item mat-menu__item--sub" role="menuitemradio" aria-checked="@(tenant.Id == CurrentUser.TenantId ? "true" : "false")">
-                                <span>@tenant.Name</span>@Toolkit.Icon("check", "mat-menu__check")
-                            </button>
-                        </form>
-                    }
-                </div>
-            }
-            @foreach (var menu in menus.Where(m => m.Last))
+        <div class="mat-menu" id="nav-switch-menu" role="menu" aria-label="@L["Area"]" data-nav-scope="mat-nav" hidden>
+            @foreach (var menu in menus)
             {
                 MenuEntry(menu);
             }
         </div>
+    }
+
+    @if (CurrentUser.HasCompanySwitch)
+    {
+        <partial name="_CompanyMenu" />
     }
 
     <script src="~/matui/matui.js" asp-append-version="true"></script>

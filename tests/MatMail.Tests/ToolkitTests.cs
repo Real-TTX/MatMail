@@ -72,6 +72,7 @@ public partial class ToolkitTests
         foreach (string file in Files("Pages", "*.cshtml"))
         {
             Collect(file, MarkupIcon());
+            Collect(file, CodeIcon());   // the shell draws its icons in code: @Toolkit.Icon("building")
         }
 
         foreach (string file in Files("Controls", "*.cs").Concat(Files("Services", "*.cs")))
@@ -255,11 +256,14 @@ public partial class ToolkitTests
     }
 
     /// <summary>A system administrator holds every permission, so this is every menu the shell can show.</summary>
-    private static IReadOnlyList<NavSet> ShellMenusOfASystemAdministrator()
+    private static IReadOnlyList<NavSet> ShellMenusOfASystemAdministrator() => MenusOf(new System.Security.Claims.Claim(AppClaims.SystemAdmin, "1"));
+
+    private static IReadOnlyList<NavSet> MenusOf(params System.Security.Claims.Claim[] claims)
     {
-        var principal = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity([new System.Security.Claims.Claim(AppClaims.SystemAdmin, "1")], "test"));
+        var principal = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(claims, "test"));
         var accessor = new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext { User = principal } };
-        return new ShellMenus(new CurrentUser(accessor), new EchoLocalizer()).ForUser();
+        var user = new CurrentUser(accessor);
+        return new ShellMenus(user, new ShellCompanies(user, accessor, new EchoLocalizer()), new EchoLocalizer()).ForUser();
     }
 
     private sealed class EchoLocalizer : Microsoft.Extensions.Localization.IStringLocalizer<SharedResource>
@@ -277,8 +281,7 @@ public partial class ToolkitTests
         Toolkit toolkit = LoadToolkit();
         IReadOnlyList<NavSet> menus = ShellMenusOfASystemAdministrator();
 
-        Assert.Equal(["mail", "account", "admin", "platform"], menus.Select(m => m.Id));   // the administration of a tenant and the platform come last: below the tenants in the popup of the switcher
-        Assert.Equal(["admin", "platform"], menus.Where(m => m.Last).Select(m => m.Id));
+        Assert.Equal(["mail", "account", "admin", "platform"], menus.Select(m => m.Id));   // from the everyday to the whole installation
         foreach (NavSet menu in menus)
         {
             Assert.True(toolkit.HasIcon(menu.Icon), $"menu {menu.Id}: icon {menu.Icon}");
@@ -321,10 +324,7 @@ public partial class ToolkitTests
         }
 
         // somebody who administers a tenant has the administration and nothing of the platform
-        var principal = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
-            [new System.Security.Claims.Claim(AppClaims.Permission, Permissions.UsersManage), new System.Security.Claims.Claim(AppClaims.Permission, Permissions.MailUse)], "test"));
-        var accessor = new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext { User = principal } };
-        IReadOnlyList<NavSet> ofATenantAdministrator = new ShellMenus(new CurrentUser(accessor), new EchoLocalizer()).ForUser();
+        IReadOnlyList<NavSet> ofATenantAdministrator = MenusOf(new(AppClaims.Permission, Permissions.UsersManage), new(AppClaims.Permission, Permissions.MailUse));
         Assert.Equal(["mail", "account", "admin"], ofATenantAdministrator.Select(m => m.Id));
 
         // the folder of the platform is closed to everybody else, and everything of the platform lives in it (nothing of it under /Admin)

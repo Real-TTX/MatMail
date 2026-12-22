@@ -1,0 +1,36 @@
+@inject CurrentUser CurrentUser
+@inject ShellCompanies Companies
+@inject Toolkit Toolkit
+@*
+    The popup of the company, once at the end of the page: the button under the logo and the one in the top bar open the same. Changing the company changes
+    what the whole app shows, so every entry is the button of a form (SHELL-15); below them what is not a change: the own companies and mailboxes, and the platform.
+*@
+<div class="mat-menu mm-company-menu" id="company-menu" role="menu" aria-label="@L["Company"]" hidden>
+    @foreach (var company in Companies.Choices())
+    {
+        <form class="mat-menu__form" method="post" action="/Account/SwitchTenant">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="tenantId" value="@company.Id" />
+            <input type="hidden" name="returnUrl" value="@Companies.ReturnUrl" />
+            <button type="submit" class="mat-menu__item" role="menuitemradio" aria-checked="@(company.IsOpen ? "true" : "false")">
+                @Toolkit.Icon("building")
+                <span>@company.Name@if (company.Line is not null) {<small class="mm-menu-line">@company.Line</small>}</span>
+                @Toolkit.Icon("check", "mat-menu__check")
+            </button>
+        </form>
+    }
+    <div class="mat-menu__sep" role="separator"></div>
+    <a class="mat-menu__item" role="menuitem" href="/Account/Companies">
+        @Toolkit.Icon("mail")
+        <span>@L["Companies and mailboxes"]@if (Companies.Invitations is not null) {<small class="mm-menu-line">@L["Open invitations"]</small>}</span>
+        @Companies.Invitations?.Html()
+    </a>
+    @if (CurrentUser.IsSystemAdmin)
+    {
+        <a class="mat-menu__item" role="menuitem" href="/Platform/Tenants" aria-current="@(Companies.IsPlatform ? "page" : null)">
+            @Toolkit.Icon("layers")
+            <span>@L["All companies"]</span>
+            @Toolkit.Icon("check", "mat-menu__check")
+        </a>
+    }
+</div>

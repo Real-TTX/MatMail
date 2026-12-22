@@ -472,6 +472,37 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
     }
 
     [DbFact]
+    public async Task A_mailbox_changes_its_owner_after_a_question_and_the_other_changes_are_kept()
+    {
+        Company company = await CompanyAsync();
+        User kim = await PersonAsync(company.Id, $"kim@{company.Domain}", "Kim", mailbox: true), ben = await PersonAsync(company.Id, "ben.orders@mail.test", "Ben");
+        long box = await ReadAsync(db => db.Mailboxes.IgnoreQueryFilters().Where(m => m.OwnerUserId == kim.Id).Select(m => m.Id).SingleAsync());
+        Task<string> NowAsync() => ReadAsync(async db => string.Join(" ", await db.Mailboxes.IgnoreQueryFilters().Where(m => m.Id == box).Select(m => m.Name + ":" + m.OwnerUserId).ToListAsync()));
+
+        PageForm form = (await FormAsync(company.Browser, $"/Admin/Mailboxes/Edit?id={box}")).With("Input.Name", "Orders").With("Input.OwnerUserId", ben.Id);
+
+        // Kim signs in with its address: nobody is asked for a yes to something that cannot be, and Kim is one click away
+        string refused = await PageAsync(await form.SendAsync(company.Browser));
+        Assert.Equal($"Kim signs in with {kim.Email}. Enter another e-mail there first.", ErrorAt(refused, "OwnerUserId"));
+        Assert.DoesNotContain("gets this mailbox", refused);
+        Assert.Contains($"/Admin/Users/Edit?id={kim.Id}\"", refused);
+        PageForm person = (await FormAsync(company.Browser, $"/Admin/Users/Edit?id={kim.Id}")).With("Input.Email", "kim.orders@mail.test");
+        Assert.Equal("/Admin/Users", Target(await person.SendAsync(company.Browser)));   // no question: the address goes on signing in as the one of the mailbox
+
+        string question = await PageAsync(await form.SendAsync(company.Browser));
+        Assert.Contains("Ben gets this mailbox with all messages.", question);
+        Assert.Equal($"Kim:{kim.Id}", await NowAsync());
+
+        // a yes to Ben is no yes to somebody else
+        Assert.Contains("Ada gets this mailbox", await PageAsync(await new PageForm(question).With("Input.OwnerUserId", company.Ada.Id).SendAsync(company.Browser)));
+        Assert.Equal($"Kim:{kim.Id}", await NowAsync());
+
+        Assert.Equal("/Admin/Mailboxes", Target(await new PageForm(question).SendAsync(company.Browser)));
+        Assert.Equal($"Orders:{ben.Id}", await NowAsync());
+        Assert.Contains("Kim has no mailbox.", await company.Browser.GetStringAsync($"/Admin/Users/Edit?id={kim.Id}&tab=mailboxes"));
+    }
+
+    [DbFact]
     public async Task An_address_somebody_signs_in_with_names_them_only_when_they_are_ours()
     {
         (Company company, Company other) = (await CompanyAsync(), await CompanyAsync());

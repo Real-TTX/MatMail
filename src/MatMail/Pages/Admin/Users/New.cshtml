@@ -44,6 +44,10 @@
         <input type="hidden" name="Input.TakeMailboxId" value="@waiting.Id" />
         <mm-form-section title='@L["Mailbox"]' icon="inbox">
             <p>@string.Format(L["There is a mailbox with this address (messages: {0}). {1} gets it."].Value, waiting.Messages.ToString("N0"), Model.Input.DisplayName)</p>
+            <dl class="mat-kv mm-facts">
+                <dt>@L["Address"]</dt>
+                <dd>@(string.IsNullOrWhiteSpace(Model.Input.PrimaryAddress) ? Model.Input.Email : Model.Input.PrimaryAddress)</dd>
+            </dl>
             @if (waiting.People.Count > 0)
             {
                 <p>@string.Format(L["These people keep their access: {0}"].Value, string.Join(", ", waiting.People))</p>
@@ -59,7 +63,7 @@
     else
     {
         <mm-form-section>
-            <mm-field asp-for="Input.DisplayName" label='@L["Name"]' autocomplete="off" autofocus="autofocus" />
+            <mm-field asp-for="Input.DisplayName" label='@L["Name"]' autocomplete="off" autofocus="@(ViewData.ModelState.IsValid ? "autofocus" : null)" />
             <mm-field asp-for="Input.Email" kind="email" label='@L["E-mail"]' autocomplete="off" help='@L["Somebody who has an account already gets an invitation."]' />
             @if (Model.KnownId is long known)
             {

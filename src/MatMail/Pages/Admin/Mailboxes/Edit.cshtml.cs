@@ -10,7 +10,7 @@ namespace MatMail.Pages.Admin.Mailboxes;
 
 /// <summary>Creates a mailbox with its first address, or changes the general data of one.</summary>
 public class EditModel(
-    MailboxService mailboxes, MailboxAccessService access, MailboxUsageService usageService, CurrentUser current, IStringLocalizer<SharedResource> l) : PageModel
+    MailboxService mailboxes, MailboxAccessService access, MailboxUsageService usageService, AccountNames names, CurrentUser current, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
@@ -30,6 +30,10 @@ public class EditModel(
 
     /// <summary>The name of the new owner while the page asks.</summary>
     public string? AsksFor { get; private set; }
+
+    /// <summary>Somebody of this company signs in with an address of the mailbox: they need another e-mail before anybody else can have it.</summary>
+    public PersonName? Holder { get; private set; }
+    public bool CanOpenHolder => current.Can(Permissions.UsersManage);
 
     public MailboxType Type { get; private set; } = MailboxType.Shared;
     public string? Address { get; private set; }
@@ -149,8 +153,7 @@ public class EditModel(
             : await mailboxes.CreateSharedAsync(Input.Name!, address, HttpContext.RequestAborted);
         if (id is null)
         {
-            ModelState.AddModelError(error is MailboxService.HasMailbox or MailboxService.NotInCompany ? "Input.OwnerUserId" : "Input.Address", l[error!]);
-            return Page();
+            return await RefuseAsync(error is MailboxService.HasMailbox or MailboxService.NotInCompany ? "Input.OwnerUserId" : "Input.Address", error!, address);
         }
 
         await mailboxes.SaveAsync(id.Value, General, HttpContext.RequestAborted);
@@ -176,29 +179,37 @@ public class EditModel(
 
         if (owner is long next && next != before)
         {
-            if (HandOverTo != owner)
+            // What cannot be is said before the question. Not one of the list: they got a mailbox while the form was open, or do not belong here (any more).
+            string? name = _possibleOwners.FirstOrDefault(p => p.Id == next)?.Name;
+            (string? wrong, string? address) = await mailboxes.CheckNewOwnerAsync(_mailbox!, next, HttpContext.RequestAborted);
+            if (wrong is not null || name is null)
             {
-                AsksFor = _possibleOwners.FirstOrDefault(p => p.Id == owner)?.Name;
-                if (AsksFor is null)
-                {
-                    // Not one of the list: they got a mailbox while the form was open, or they do not belong here (any more).
-                    ModelState.AddModelError("Input.OwnerUserId", l[await mailboxes.CheckOwnerAsync(next, current.TenantId ?? 0) ?? MailboxService.NotInCompany]);
-                }
+                return await RefuseAsync("Input.OwnerUserId", wrong ?? MailboxService.NotInCompany, address);
+            }
 
+            if (HandOverTo != next)
+            {
+                AsksFor = name;
                 return Page();
             }
 
-            string? refused = await mailboxes.SetOwnerAsync(Id, owner);
-            if (refused is not null)
+            if (await mailboxes.SetOwnerAsync(Id, next) is { } refused)
             {
-                ModelState.AddModelError("Input.OwnerUserId", l[refused]);
-                return Page();
+                return await RefuseAsync("Input.OwnerUserId", refused, null);
             }
         }
 
         await mailboxes.SaveAsync(Id, General, HttpContext.RequestAborted);
         this.Notify(l["The mailbox was saved."].Value);
         return RedirectToPage("Index");
+    }
+
+    /// <summary>Who signs in with an address is only told about somebody of this company.</summary>
+    private async Task<IActionResult> RefuseAsync(string field, string error, string? address)
+    {
+        Holder = error == AccountNames.AddressSignsIn && address is not null ? await names.HolderHereAsync(address, HttpContext.RequestAborted) : null;
+        ModelState.AddModelError(field, Holder is null ? l[error].Value : string.Format(l["{0} signs in with {1}. Enter another e-mail there first."].Value, Holder.Name, address));
+        return Page();
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()

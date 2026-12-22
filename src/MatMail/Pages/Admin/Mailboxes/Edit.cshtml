@@ -30,6 +30,10 @@
             @if (Model.Type == MailboxType.Personal)
             {
                 <mm-picker asp-for="Input.OwnerUserId" asp-items="Model.OwnerItems" label='@L["Owner"]' placeholder='@L["Choose a person…"]' />
+                @if (Model.Holder is { } holder && Model.CanOpenHolder)
+                {
+                    <div><mm-button variant="secondary" small="true" href="@($"/Admin/Users/Edit?id={holder.Id}")">@string.Format(L["Open {0}"].Value, holder.Name)</mm-button></div>
+                }
             }
             <mm-field asp-for="Input.Description" kind="textarea" rows="2" label='@L["Description"]' />
             <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Off: nobody can open it."]' />
@@ -66,6 +70,10 @@
             @if (Model.Domains.Count > 0)
             {
                 <mm-field asp-for="Input.Address" kind="email" label='@L["Address"]' autocomplete="off" placeholder="@($"name@{Model.Domains[0]}")" />
+                @if (Model.Holder is { } holder && Model.CanOpenHolder)
+                {
+                    <div><mm-button variant="secondary" small="true" href="@($"/Admin/Users/Edit?id={holder.Id}")">@string.Format(L["Open {0}"].Value, holder.Name)</mm-button></div>
+                }
             }
             else
             {

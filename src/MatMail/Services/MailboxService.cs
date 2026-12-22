@@ -427,6 +427,28 @@ public sealed class MailboxService
         return null;
     }
 
+    /// <summary>
+    /// Whether a personal mailbox may go to this person (null: to nobody). Returns what is wrong (a key) or null, and which address of the mailbox somebody
+    /// else signs in with, when that is it: usually the owner of today with their own. A page looks before it asks, the change looks again under the lock.
+    /// </summary>
+    public async Task<(string? Error, string? Address)> CheckNewOwnerAsync(Mailbox mailbox, long? userId, CancellationToken cancel = default)
+    {
+        if (userId is long next && await CheckOwnerAsync(next, mailbox.TenantId, cancel) is { } wrong)
+        {
+            return (wrong, null);
+        }
+
+        foreach (string address in await GetAddressesAsync(mailbox.Id, cancel))
+        {
+            if (await _names.CheckMailboxAddressAsync(address, userId, cancel) is { } taken)
+            {
+                return (taken, address);
+            }
+        }
+
+        return (null, null);
+    }
+
     /// <summary>The change of the owner inside a transaction that holds the lock; whoever commits it calls <see cref="TellAsync(OwnerChange)"/> afterwards. No change: neither.</summary>
     internal async Task<(OwnerChange? Change, string? Error)> HandOverAsync(long mailboxId, long? userId, CancellationToken cancel = default)
     {
@@ -443,12 +465,7 @@ public sealed class MailboxService
             return (null, null);
         }
 
-        string? error = userId is long next ? await CheckOwnerAsync(next, mailbox.TenantId, cancel) : null;
-        foreach (string address in error is null ? await GetAddressesAsync(mailboxId, cancel) : [])
-        {
-            error ??= await _names.CheckMailboxAddressAsync(address, userId, cancel);
-        }
-
+        (string? error, _) = await CheckNewOwnerAsync(mailbox, userId, cancel);
         if (error is not null)
         {
             return (null, error);

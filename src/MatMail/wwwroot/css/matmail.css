@@ -206,6 +206,8 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 .mm-named { flex-wrap: wrap; gap: var(--mat-space-1) var(--mat-space-3); }
 /* The state of what a field holds, close below it. */
 .mm-field-state { margin-top: calc(-1 * var(--mat-space-2)); }
+/* What to pass on to a new person takes the room beside its button: an address in two lines looks like two. */
+.mm-next > .mat-kv { flex: 1 1 18rem; }
 /* Facts above the fields of the same card. */
 .mm-facts { margin-bottom: var(--mat-space-4); }
 /* Add person: the address of the mailbox is not asked for while the e-mail is one of the company (matmail.js); nothing is left of it, no gap either. */
@@ -215,6 +217,13 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
   .mm-person-tabs > .mat-tabs { --mat-tabs-pad-x: var(--mat-space-3); }
   .mm-person-tabs > .mat-tabs .mat-icon { display: none; }
 }
+/* Who opens a mailbox: on a phone no heading of a column says what the names are. */
+.mm-who > .mat-icon { display: none; }
+@media (max-width: 600px) {
+  .mm-who > .mat-icon { display: inline-block; margin-right: var(--mat-space-2); vertical-align: text-bottom; }
+}
+/* What a search field asks for ends in "…" on a phone and not in the middle of a letter. */
+.mat-toolbar__search input:placeholder-shown { text-overflow: ellipsis; }
 /* A chosen text that is longer than its field ends in "…" and not below the button that takes the choice away. */
 .mat-picker__value:not(:has(> *)) { display: block; }
 

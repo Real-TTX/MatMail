@@ -56,7 +56,8 @@
                         </div>
                     </td>
                     <td>@(person.Roles.Count == 0 ? "–" : string.Join(", ", person.Roles.Select(r => RoleText.Name(r, L))))</td>
-                    <td>@if (person.Mailbox is null) { <mm-badge kind="muted">@L["No mailbox"]</mm-badge> } else { @person.Mailbox }</td>
+                    @* on a phone it stands right below the same address *@
+                    <td class="@(person.Mailbox is not null && person.Mailbox == person.AccountName ? "mat-hide-sm" : null)">@if (person.Mailbox is null) { <mm-badge kind="muted">@L["No mailbox"]</mm-badge> } else { @person.Mailbox }</td>
                     <td class="mat-hide-sm">@(person.IsGuest ? "–" : person.LastSignIn is null ? L["Never"].Value : Fmt.DateTimeText(person.LastSignIn))</td>
                 </tr>
             }

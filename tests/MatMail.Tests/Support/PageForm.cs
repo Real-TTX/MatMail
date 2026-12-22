@@ -32,6 +32,17 @@ internal sealed partial class PageForm
         {
             _fields.Add(new(Attribute(area.Groups[1].Value, "name")!, WebUtility.HtmlDecode(area.Groups[2].Value).TrimStart('\r', '\n')));
         }
+
+        // Every chosen option; a list that is no multiple choice sends its first one when none is marked.
+        foreach (Match list in SelectRegex().Matches(form))
+        {
+            List<string> options = OptionRegex().Matches(list.Groups[2].Value).Select(m => m.Value).ToList();
+            List<string> chosen = options.Where(o => Has(o, "selected")).ToList();
+            foreach (string option in chosen.Count > 0 || Has(list.Groups[1].Value, "multiple") ? chosen : options.Take(1))
+            {
+                _fields.Add(new(Attribute(list.Groups[1].Value, "name")!, Attribute(option, "value") ?? string.Empty));
+            }
+        }
     }
 
     public string? this[string name] => _fields.Where(f => f.Key == name).Select(f => f.Value).FirstOrDefault();
@@ -66,6 +77,12 @@ internal sealed partial class PageForm
 
     [GeneratedRegex("<input\\b[^>]*>")]
     private static partial Regex InputRegex();
+
+    [GeneratedRegex("<select\\b([^>]*\\sname=[^>]*)>(.*?)</select>", RegexOptions.Singleline)]
+    private static partial Regex SelectRegex();
+
+    [GeneratedRegex("<option\\b[^>]*>")]
+    private static partial Regex OptionRegex();
 
     [GeneratedRegex("<textarea\\b([^>]*)>(.*?)</textarea>", RegexOptions.Singleline)]
     private static partial Regex AreaRegex();

@@ -56,7 +56,7 @@
                             @if (!mailbox.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
                         </div>
                     </td>
-                    <td>@if (names.Length == 0) { <mm-badge kind="warn">@L["Nobody"]</mm-badge> } else { <a href="@people">@names</a> }</td>
+                    <td>@if (names.Length == 0) { <mm-badge kind="warn">@L["Nobody"]</mm-badge> } else { <a class="mm-who" href="@people"><mm-icon name="users" />@names</a> }</td>
                     <td class="mat-hide-sm">@(unassigned ? "–" : MailboxText.Kind(mailbox.Type, L))</td>
                     <td class="mat-num mat-hide-sm">@mailbox.Messages.ToString("N0")</td>
                     <td class="mat-num mat-hide-sm">

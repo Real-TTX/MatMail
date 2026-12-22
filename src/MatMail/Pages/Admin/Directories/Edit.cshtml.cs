@@ -28,6 +28,9 @@ public partial class EditModel(
     /// <summary>How many users sign in through this directory.</summary>
     public int LinkedUsers { get; private set; }
 
+    /// <summary>A directory that signs in a platform administrator is changed on the platform only (<see cref="DirectoryProvisioner.MayChangeAsync"/>).</summary>
+    public bool MayChange { get; private set; } = true;
+
     public bool HasStoredPassword => !string.IsNullOrEmpty(Connection?.BindPasswordProtected);
     public IReadOnlyList<SelectListItem> RoleItems { get; private set; } = Array.Empty<SelectListItem>();
 
@@ -112,6 +115,11 @@ public partial class EditModel(
             return NotFound();
         }
 
+        if (!MayChange)
+        {
+            return Refuse();
+        }
+
         await ValidateAsync();
         if (!ModelState.IsValid)
         {
@@ -140,10 +148,15 @@ public partial class EditModel(
         return RedirectToPage("Index");
     }
 
-    /// <summary>Tries the connection with what is in the form (nothing is saved).</summary>
+    /// <summary>Tries the connection with what is in the form (nothing is saved, but the stored password goes to the server in the form).</summary>
     public async Task<IActionResult> OnPostTestAsync()
     {
         await LoadAsync();
+        if (!MayChange)
+        {
+            return Refuse();
+        }
+
         await ValidateAsync(forTest: true);
         if (!ModelState.IsValid)
         {
@@ -176,6 +189,12 @@ public partial class EditModel(
 
     public async Task<IActionResult> OnPostDeleteAsync()
     {
+        await LoadAsync();
+        if (!MayChange)
+        {
+            return Refuse();
+        }
+
         int deleted = await db.DirectoryConnections.Where(d => d.Id == Id).ExecuteDeleteAsync();
         if (deleted == 0)
         {
@@ -184,6 +203,12 @@ public partial class EditModel(
 
         this.Notify(l["The directory was deleted."].Value);
         return RedirectToPage("Index");
+    }
+
+    private RedirectToPageResult Refuse()
+    {
+        this.Notify(l[UserService.OnlyPlatform].Value, NoticeKind.Danger);
+        return RedirectToPage(new { Id });
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -195,6 +220,7 @@ public partial class EditModel(
         {
             Connection = await db.DirectoryConnections.AsNoTracking().FirstOrDefaultAsync(d => d.Id == Id);
             LinkedUsers = await db.Users.CountAsync(u => u.DirectoryId == Id);
+            MayChange = Connection is null || await provisioner.MayChangeAsync(Id);   // one of another company does not exist here, and nothing is said about it
         }
     }
 

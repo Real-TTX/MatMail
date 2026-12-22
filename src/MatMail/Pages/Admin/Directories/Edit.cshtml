@@ -9,6 +9,11 @@
 <mm-form>
     <input type="hidden" asp-for="Id" />
 
+    @if (!Model.MayChange)
+    {
+        <mm-alert kind="info" icon="lock" id="directory-of-the-platform">@L["A platform administrator signs in through this directory."] @L["Only platform administrators can do this."]</mm-alert>
+    }
+
     @if (Model.IsEdit && Model.Connection is { } known)
     {
         if (known.LastSyncDate is not null)
@@ -126,16 +131,22 @@
     }
 
     <mm-button-row>
-        <mm-button variant="primary" type="submit" icon="save">@L["Save"]</mm-button>
+        @if (Model.MayChange)
+        {
+            <mm-button variant="primary" type="submit" icon="save">@L["Save"]</mm-button>
+        }
         <mm-button variant="secondary" href="/Admin/Directories" icon="back">@L["Back"]</mm-button>
-        <mm-button variant="secondary" type="submit" handler="Test" icon="plug">@L["Test connection"]</mm-button>
+        @if (Model.MayChange)
+        {
+            <mm-button variant="secondary" type="submit" handler="Test" icon="plug">@L["Test connection"]</mm-button>
+        }
         @if (Model.IsEdit)
         {
             <mm-button variant="secondary" type="submit" handler="Compare" icon="refresh">@L["Compare now"]</mm-button>
             <mm-button variant="secondary" href="/Admin/Directories/Import?id=@Model.Id" icon="user-plus">@L["Import people"]</mm-button>
         }
         <mm-button-spacer />
-        @if (Model.IsEdit)
+        @if (Model.IsEdit && Model.MayChange)
         {
             <mm-button variant="danger" type="submit" handler="Delete" icon="trash"
                        confirm='@string.Format(L["Delete this directory? The {0} users that sign in through it stay, but they cannot sign in until an administrator gives each of them a password."].Value, Model.LinkedUsers)' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using MatMail.Data;
 using MatMail.Directories;
 
@@ -20,6 +21,9 @@ public sealed class FakeDirectory : IDirectoryClientFactory
 
     public int Searches { get; private set; }
     public int Binds { get; private set; }
+
+    /// <summary>The servers that were asked anything (a search or a password), one after the other. All connections share the entries of this directory.</summary>
+    public ConcurrentQueue<string> AskedHosts { get; } = new();
 
     public static string People => "ou=people,dc=example,dc=test";
 
@@ -82,7 +86,11 @@ public sealed class FakeDirectory : IDirectoryClientFactory
         }
     }
 
-    public IDirectoryClient Create(DirectorySettings settings) => new Client(this, settings);
+    public IDirectoryClient Create(DirectorySettings settings)
+    {
+        AskedHosts.Enqueue(settings.Host);
+        return new Client(this, settings);
+    }
 
     public Task<bool> CheckPasswordAsync(DirectorySettings settings, string dn, string password, CancellationToken cancel)
     {
@@ -91,6 +99,7 @@ public sealed class FakeDirectory : IDirectoryClientFactory
             throw new DirectoryException("No connection to the directory.");
         }
 
+        AskedHosts.Enqueue(settings.Host);
         Binds++;
         return Task.FromResult(!string.IsNullOrEmpty(password) && Passwords.TryGetValue(dn, out string? expected) && expected == password);
     }

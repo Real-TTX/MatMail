@@ -147,6 +147,7 @@
   <data name="A PEM certificate needs its private key file." xml:space="preserve"><value>Ein PEM-Zertifikat braucht die Datei mit seinem privaten Schlüssel.</value></data>
   <data name="A personal mailbox needs an owner." xml:space="preserve"><value>Ein persönliches Postfach braucht einen Besitzer.</value></data>
   <data name="A personal mailbox, with the address of the directory when it is one of the domains of the tenant" xml:space="preserve"><value>Ein persönliches Postfach, mit der Adresse aus dem Verzeichnis, wenn sie zu den Domains des Mandanten gehört</value></data>
+  <data name="A platform administrator signs in through this directory." xml:space="preserve"><value>Über dieses Verzeichnis meldet sich ein Plattform-Administrator an.</value></data>
   <data name="A platform administrator still has to confirm this domain. Mail arrives already." xml:space="preserve"><value>Ein Plattform-Administrator muss diese Domäne noch bestätigen. E-Mails kommen schon an.</value></data>
   <data name="A recipient's mailbox is full and takes no new mail until something is deleted. Nothing was sent." xml:space="preserve"><value>Das Postfach eines Empfängers ist voll und nimmt keine neue Post an, bis etwas gelöscht wird. Es wurde nichts gesendet.</value></data>
   <data name="A restore replaces the current data completely. Mail that arrived after the backup was made is not in it. Before anything is replaced the current state is saved, so that a restore can be undone." xml:space="preserve"><value>Eine Wiederherstellung ersetzt die aktuellen Daten vollständig. E-Mails, die nach dem Backup eingegangen sind, sind nicht darin. Bevor etwas ersetzt wird, wird der aktuelle Stand gesichert, damit sich eine Wiederherstellung rückgängig machen lässt.</value></data>
@@ -1009,6 +1010,7 @@
   <data name="People" xml:space="preserve"><value>Personen</value></data>
   <data name="People of the directory who have no user yet can be made users now, with a mailbox and rights, before they sign in the first time." xml:space="preserve"><value>Personen des Verzeichnisses, die noch keinen Benutzer haben, können jetzt zu Benutzern gemacht werden – mit Postfach und Rechten, bevor sie sich zum ersten Mal anmelden.</value></data>
   <data name="People turn this on per device in their account (App). The push service of the browser carries the message; it needs https." xml:space="preserve"><value>Jeder schaltet das pro Gerät in seinem Konto ein (App). Der Push-Dienst des Browsers überträgt die Nachricht; das braucht https.</value></data>
+  <data name="People who are here already (same username or address) sign in through the directory from now on: their old password stops working" xml:space="preserve"><value>Wer schon hier ist (gleicher Benutzername oder gleiche Adresse), meldet sich ab jetzt über das Verzeichnis an: Das alte Passwort gilt dann nicht mehr</value></data>
   <data name="People who are local users already (same login name) sign in through the directory from now on: their old password stops working" xml:space="preserve"><value>Personen, die schon lokale Benutzer sind (gleicher Anmeldename), melden sich ab jetzt über das Verzeichnis an: Ihr altes Passwort gilt dann nicht mehr</value></data>
   <data name="People who can sign in to the web client, IMAP and SMTP of this tenant." xml:space="preserve"><value>Personen, die sich im Webclient, per IMAP und per SMTP bei diesem Mandanten anmelden können.</value></data>
   <data name="Permissions" xml:space="preserve"><value>Berechtigungen</value></data>
@@ -1357,6 +1359,7 @@
   <data name="The content is required." xml:space="preserve"><value>Der Inhalt ist erforderlich.</value></data>
   <data name="The current password is wrong." xml:space="preserve"><value>Das aktuelle Passwort ist falsch.</value></data>
   <data name="The device gets no more notifications." xml:space="preserve"><value>Das Gerät bekommt keine Benachrichtigungen mehr.</value></data>
+  <data name="The directory has no usable name for this entry." xml:space="preserve"><value>Das Verzeichnis hat für diesen Eintrag keinen brauchbaren Namen.</value></data>
   <data name="The directory was deleted." xml:space="preserve"><value>Das Verzeichnis wurde gelöscht.</value></data>
   <data name="The directory was saved, but it cannot be used yet: {0}" xml:space="preserve"><value>Das Verzeichnis wurde gespeichert, ist aber noch nicht nutzbar: {0}</value></data>
   <data name="The directory was saved. {0}" xml:space="preserve"><value>Das Verzeichnis wurde gespeichert. {0}</value></data>
@@ -1553,6 +1556,7 @@
   <data name="There is a mailbox without an owner with this address." xml:space="preserve"><value>Zu dieser Adresse gibt es ein Postfach ohne Besitzer.</value></data>
   <data name="There is a schedule of that name already." xml:space="preserve"><value>Es gibt bereits einen Zeitplan mit diesem Namen.</value></data>
   <data name="There is a target of that name already." xml:space="preserve"><value>Es gibt bereits ein Ziel mit diesem Namen.</value></data>
+  <data name="There is already a person with this address." xml:space="preserve"><value>Es gibt schon eine Person mit dieser Adresse.</value></data>
   <data name="There is no backup in this target." xml:space="preserve"><value>In diesem Ziel gibt es kein Backup.</value></data>
   <data name="There is no successful backup yet." xml:space="preserve"><value>Es gibt noch kein erfolgreiches Backup.</value></data>
   <data name="There is no target yet. A backup needs a place to go to." xml:space="preserve"><value>Es gibt noch kein Ziel. Ein Backup braucht einen Ort, an den es geht.</value></data>
@@ -1583,6 +1587,7 @@
   <data name="This name is reserved for a system folder." xml:space="preserve"><value>Dieser Name ist für einen Systemordner reserviert.</value></data>
   <data name="This page does not exist." xml:space="preserve"><value>Diese Seite gibt es nicht.</value></data>
   <data name="This person already has a mailbox of their own." xml:space="preserve"><value>Diese Person hat schon ein eigenes Postfach.</value></data>
+  <data name="This person signs in through a directory already." xml:space="preserve"><value>Diese Person meldet sich schon über ein Verzeichnis an.</value></data>
   <data name="This role is still assigned to users." xml:space="preserve"><value>Diese Rolle ist noch Benutzern zugewiesen.</value></data>
   <data name="This server signs you in through MatIdentity." xml:space="preserve"><value>Dieser Server meldet Sie über MatIdentity an.</value></data>
   <data name="This server uses a self-signed certificate: your mail program asks once whether to trust it. An administrator can install a certificate of a trusted authority under Server settings." xml:space="preserve"><value>Dieser Server verwendet ein selbstsigniertes Zertifikat: Ihr Mailprogramm fragt einmalig, ob es ihm vertrauen soll. Ein Administrator kann unter Servereinstellungen ein Zertifikat einer vertrauenswürdigen Stelle installieren.</value></data>

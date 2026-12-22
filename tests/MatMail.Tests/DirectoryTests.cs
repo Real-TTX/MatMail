@@ -1,10 +1,21 @@
+using System.Net;
+using System.Text.RegularExpressions;
 using MatMail.Data;
 using MatMail.Directories;
 using MatMail.Messaging;
+using MatMail.Pages.Admin.Directories;
 using MatMail.Services;
 using MatMail.Tests.Support;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace MatMail.Tests;
@@ -209,6 +220,18 @@ public class DirectoryProvisioningTests : IAsyncLifetime
     private Task UpdateConnectionAsync(Action<DirectoryConnection> change)
         => _host.WriteAsync(async db => change(await db.DirectoryConnections.IgnoreQueryFilters().SingleAsync(d => d.Id == _connectionId)));
 
+    /// <summary>An open session and a device that is told about new mail.</summary>
+    private Task AddSessionAsync(long userId)
+        => _host.WriteAsync(db =>
+        {
+            db.UserSessions.Add(new UserSession { Token = Guid.NewGuid(), UserId = userId, TenantId = _seed.Tenant.Id, ExpiresDate = DateTime.UtcNow.AddDays(1), LastSeenDate = DateTime.UtcNow });
+            db.PushSubscriptions.Add(new PushSubscription { UserId = userId, Endpoint = "https://push.example.test/" + Guid.NewGuid(), P256dh = "p", Auth = "a", DeviceName = "Phone" });
+            return Task.CompletedTask;
+        });
+
+    private Task<int> SessionsAndDevicesAsync(long userId)
+        => _host.ReadAsync(async db => await db.UserSessions.CountAsync(s => s.UserId == userId) + await db.PushSubscriptions.CountAsync(s => s.UserId == userId));
+
     // ---- the first sign-in makes the user ------------------------------------------------------------------------------------
 
     [DbFact]
@@ -223,7 +246,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         Assert.Equal(_seed.Tenant.Id, user.TenantId);
         Assert.Equal("Philip Fry", user.DisplayName);
         Assert.Equal("Philip", user.FirstName);
-        Assert.Equal("fry@example.test", user.ContactEmail);
+        Assert.Equal(("fry@example.test", true, null), AddressesOf(user));   // confirmed by the mailbox he gets, in a confirmed domain
         Assert.Equal("+49 1", user.Phone);
         Assert.Equal(_connectionId, user.DirectoryId);
         Assert.Equal("cn=Philip Fry," + FakeDirectory.People, user.DirectoryDn);
@@ -399,7 +422,8 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         DirectoryEntry fry = _directory.AddPerson("fry", "Philip Fry", "fry@example.test", groups: [crew]);
         Assert.True((await SignInAsync("fry", "fry")).Succeeded);
         long userId = (await UserAsync("fry"))!.Id;
-        await _host.WriteAsync(db => { db.UserSessions.Add(new UserSession { Token = Guid.NewGuid(), UserId = userId, TenantId = _seed.Tenant.Id, ExpiresDate = DateTime.UtcNow.AddDays(1), LastSeenDate = DateTime.UtcNow }); return Task.CompletedTask; });
+        await AddSessionAsync(userId);
+        await AddSessionAsync(_seed.Alice.Id);
 
         // now only the crew is let in, and he is not in it any more
         await UpdateConnectionAsync(d => d.AllowedGroupDn = crew);
@@ -410,7 +434,8 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         Assert.True(result.Ok);
         Assert.Equal(1, result.Blocked);
         Assert.NotNull((await UserAsync("fry"))!.DirectoryDisabledDate);
-        Assert.Equal(0, await _host.ReadAsync(db => db.UserSessions.CountAsync(s => s.UserId == userId)));
+        Assert.Equal(0, await SessionsAndDevicesAsync(userId));   // a lost phone does not go on showing who writes
+        Assert.Equal(2, await SessionsAndDevicesAsync(_seed.Alice.Id));
         Assert.False((await SignInAsync("fry", "fry")).Succeeded);
 
         // back in the group: the next comparison lets him in again
@@ -523,7 +548,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
     public async Task A_local_user_who_is_linked_to_the_directory_signs_in_with_its_password_and_not_with_the_old_one()
     {
         _directory.AddPerson("alice", "Alice Directory", "alice@example.test", password: "directory-secret");
-        await _host.WriteAsync(db => { db.UserSessions.Add(new UserSession { Token = Guid.NewGuid(), UserId = _seed.Alice.Id, TenantId = _seed.Tenant.Id, ExpiresDate = DateTime.UtcNow.AddDays(1), LastSeenDate = DateTime.UtcNow }); return Task.CompletedTask; });
+        await AddSessionAsync(_seed.Alice.Id);
         Assert.True((await SignInAsync("alice", "Test-Passw0rd!")).Succeeded);
 
         string? error;
@@ -540,7 +565,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         User linked = (await UserAsync("alice"))!;
         Assert.Equal(_connectionId, linked.DirectoryId);
         Assert.Equal("Alice Directory", linked.DisplayName);
-        Assert.Equal(0, await _host.ReadAsync(db => db.UserSessions.CountAsync(s => s.UserId == _seed.Alice.Id)));   // the next sign-in is one of the new kind
+        Assert.Equal(0, await SessionsAndDevicesAsync(_seed.Alice.Id));   // the next sign-in is one of the new kind
         Assert.False((await SignInAsync("alice", "Test-Passw0rd!")).Succeeded);
         Assert.True((await SignInAsync("alice", "directory-secret")).Succeeded);
         Assert.Equal(1, await _host.ReadAsync(db => db.Mailboxes.IgnoreQueryFilters().CountAsync(m => m.OwnerUserId == _seed.Alice.Id)));   // the mailbox stays
@@ -583,7 +608,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         User fry = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Username == "fry");
         string? error = await scope.ServiceProvider.GetRequiredService<DirectoryProvisioner>().LinkAsync(dir, DirectoryService.MapUser(dir, _directory.Entries.Single(e => e.First("uid") == "fry"))!, fry);
 
-        Assert.Contains("already", error);
+        Assert.Equal(DirectoryProvisioner.HasDirectory, error);
     }
 
     // ---- the pages of users ---------------------------------------------------------------------------------------------------
@@ -628,6 +653,447 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         }
 
         Assert.True((await SignInAsync("fry", "A-Very-Long-Passw0rd")).Succeeded);
+    }
+
+    // ---- whom a typed password goes to -------------------------------------------------------------------------------------------
+
+    private async Task<long> AddCompanyAsync(string name, params Domain[] domains)
+    {
+        using IServiceScope scope = _host.Scope();
+        (Tenant? tenant, string? error) = await scope.ServiceProvider.GetRequiredService<TenantService>().CreateAsync(name, null);
+        Assert.Null(error);
+        await _host.WriteAsync(db =>
+        {
+            db.Domains.AddRange(domains.Select(d => new Domain { TenantId = tenant!.Id, Name = d.Name, VerifiedDate = d.VerifiedDate }));
+            return Task.CompletedTask;
+        });
+        return tenant!.Id;
+    }
+
+    /// <summary>The servers that see a name and a password when somebody signs in with them.</summary>
+    private async Task<string[]> AskedAsync(string login, SignInPurpose purpose, long? pageOf = null)
+    {
+        _directory.AskedHosts.Clear();
+        using IServiceScope scope = _host.Scope();
+        Assert.False((await scope.ServiceProvider.GetRequiredService<SignInService>().ValidateCredentialsAsync(login, "Typed-Passw0rd!", "192.0.2.5", purpose, pageOf)).Succeeded);
+        return _directory.AskedHosts.Distinct().ToArray();
+    }
+
+    [DbTheory]
+    [InlineData(SignInPurpose.Web)]
+    [InlineData(SignInPurpose.Protocol)]
+    public async Task A_password_goes_only_to_the_directory_of_the_company_the_name_belongs_to(SignInPurpose purpose)
+    {
+        const string home = "ldap.example.test", theirs = "ldap.example.org";
+        long here = _seed.Tenant.Id;
+        foreach (string login in new[] { "somebody", "somebody@example.test", "somebody@example.org", "somebody@waiting.test", "somebody@corp.test" })
+        {
+            _directory.AddPerson(login, "Somebody " + login);   // everybody is found: what keeps a password away is that nobody asks
+        }
+
+        // One company at all: it is clear whom everybody means.
+        foreach (string login in new[] { "somebody", "somebody@example.test", "somebody@corp.test" })
+        {
+            Assert.Equal([home], await AskedAsync(login, purpose));
+        }
+
+        // Another company without a directory: an address that is nobody's says nothing any more.
+        long other = await AddCompanyAsync("Company B", new Domain { Name = "example.org", VerifiedDate = DateTime.UtcNow }, new Domain { Name = "waiting.test" });
+        Assert.Equal([home], await AskedAsync("somebody", purpose));
+        Assert.Equal([home], await AskedAsync("somebody@example.test", purpose));
+        Assert.Empty(await AskedAsync("somebody@example.org", purpose));
+        Assert.Empty(await AskedAsync("somebody@corp.test", purpose));
+
+        // Both have one: a plain name says nothing either, and a domain that is only typed in is no proof.
+        await AddConnectionAsync(d => { d.TenantId = other; d.Host = theirs; });
+        Assert.Empty(await AskedAsync("somebody", purpose));
+        Assert.Equal([home], await AskedAsync("somebody@example.test", purpose));
+        Assert.Equal([theirs], await AskedAsync("somebody@example.org", purpose));
+        Assert.Empty(await AskedAsync("somebody@waiting.test", purpose));
+        Assert.Empty(await AskedAsync("somebody@corp.test", purpose));
+
+        // On the page of a company only its directory is asked, and not for the address of another one.
+        foreach ((long company, string host, string foreign) in new[] { (here, home, "somebody@example.org"), (other, theirs, "somebody@example.test") })
+        {
+            Assert.Equal([host], await AskedAsync("somebody", purpose, company));
+            Assert.Equal([host], await AskedAsync("somebody@corp.test", purpose, company));
+            Assert.Empty(await AskedAsync(foreign, purpose, company));
+        }
+
+        // A company that is switched off lets nobody in and gets no password.
+        await _host.WriteAsync(async db => (await db.Tenants.SingleAsync(t => t.Id == other)).IsActive = false);
+        Assert.Empty(await AskedAsync("somebody@example.org", purpose));
+        Assert.Empty(await AskedAsync("somebody", purpose, other));
+        Assert.Equal([home], await AskedAsync("somebody", purpose));
+    }
+
+    [DbFact]
+    public async Task Somebody_new_belongs_to_the_company_whose_directory_took_the_password_whatever_company_is_open()
+    {
+        long other = await AddCompanyAsync("Company B");
+        await AddConnectionAsync(d => { d.TenantId = other; d.Host = "ldap.example.org"; });
+        _directory.AddPerson("fry", "Philip Fry", "fry@example.test", password: "Password-of-Fry");
+
+        // Bob is signed in at home while Fry signs in on the page of the other company.
+        using (IServiceScope scope = _host.ScopeAs(_seed.Bob))
+        {
+            var signIn = scope.ServiceProvider.GetRequiredService<SignInService>();
+            Assert.False((await signIn.ValidateCredentialsAsync("fry", "Password-of-Fry")).Succeeded);   // both companies have a directory: which one does he mean?
+            SignInOutcome fry = await signIn.ValidateCredentialsAsync("fry", "Password-of-Fry", companyId: other);
+            Assert.True(fry.Succeeded);
+            Assert.Equal((other, _connectionId), (fry.User!.TenantId, fry.User.DirectoryId!.Value));
+        }
+
+        User user = (await UserAsync("fry"))!;
+        Assert.Equal((null, "fry@example.test"), (user.Email, user.ContactEmail));   // example.test is a domain of the first company
+        Assert.True((await SignInAsync("fry", "Password-of-Fry")).Succeeded);        // he has an account now, and it says which directory knows him
+    }
+
+    // ---- the address of the directory ----------------------------------------------------------------------------------------------
+
+    private static (string? Email, bool Confirmed, string? Contact) AddressesOf(User user) => (user.Email, user.EmailConfirmedDate is not null, user.ContactEmail);
+
+    private DirectoryEntry Change(DirectoryEntry old, string uid, string name, string? mail = null, string? phone = null)
+    {
+        DirectoryEntry changed = DirectoryEntry.Of(
+            old.Dn, ("objectClass", ["inetOrgPerson"]), ("uid", [uid]), ("cn", [name]), ("mail", mail is null ? [] : [mail]), ("telephoneNumber", phone is null ? [] : [phone]),
+            ("entryUUID", [old.First("entryUUID")!]));
+        _directory.Replace(old, changed);
+        return changed;
+    }
+
+    [DbFact]
+    public async Task The_address_of_the_directory_is_the_one_of_the_account_only_while_nothing_speaks_against_it()
+    {
+        await UpdateConnectionAsync(d => d.CreateMailbox = false);
+        DirectoryEntry fry = _directory.AddPerson("fry", "Philip Fry", "Fry@Example.test");
+        _directory.AddPerson("leela", "Turanga Leela", "leela@example.org");   // no domain of the company
+        _directory.AddPerson("bender", "Bender Rodriguez", "info@example.test");   // the shared mailbox
+        foreach (string login in new[] { "fry", "leela", "bender" })
+        {
+            Assert.True((await SignInAsync(login, login)).Succeeded);
+        }
+
+        Assert.Equal(("fry@example.test", false, null), AddressesOf((await UserAsync("fry"))!));
+        Assert.Equal((null, false, "leela@example.org"), AddressesOf((await UserAsync("leela"))!));
+        Assert.Equal((null, false, "info@example.test"), AddressesOf((await UserAsync("bender"))!));
+        Assert.True((await SignInAsync("fry@example.test", "fry")).Succeeded);
+
+        // confirmed, and the directory says the same as before: it stays confirmed
+        Task ConfirmAsync() => _host.WriteAsync(async db =>
+        {
+            User user = await db.Users.SingleAsync(u => u.Username == "fry");
+            user.SetEmail(user.Email, DateTime.UtcNow);
+        });
+        await ConfirmAsync();
+        Assert.True((await SignInAsync("fry", "fry")).Succeeded);
+        await SyncAsync();
+        Assert.Equal(("fry@example.test", true, null), AddressesOf((await UserAsync("fry"))!));
+
+        // another one: nobody has confirmed that
+        fry = Change(fry, "fry", "Philip Fry", "philip@example.test");
+        Assert.True((await SignInAsync("fry", "fry")).Succeeded);
+        Assert.Equal(("philip@example.test", false, null), AddressesOf((await UserAsync("fry"))!));
+
+        // one he cannot have: he keeps his, but the company may give it to somebody else now
+        await ConfirmAsync();
+        Change(fry, "fry", "Philip Fry", "info@example.test");
+        Assert.True((await SignInAsync("fry", "fry")).Succeeded);
+        Assert.Equal(("philip@example.test", false, "info@example.test"), AddressesOf((await UserAsync("fry"))!));
+    }
+
+    [DbFact]
+    public async Task Somebody_with_an_own_mailbox_keeps_its_address()
+    {
+        DirectoryEntry fry = _directory.AddPerson("fry", "Philip Fry", "fry@example.test");
+        Assert.True((await SignInAsync("fry", "fry")).Succeeded);
+
+        Change(fry, "fry", "Philip Fry", "philip@example.test");
+        await SyncAsync();
+
+        Assert.Equal(("fry@example.test", true, "philip@example.test"), AddressesOf((await UserAsync("fry"))!));
+        Assert.Equal((await UserAsync("fry"))!.Id, (await SignInAsync("fry@example.test", "fry")).User?.Id);
+    }
+
+    [DbFact]
+    public async Task One_conflict_does_not_stop_the_comparison_and_the_sign_in_goes_on()
+    {
+        await UpdateConnectionAsync(d => d.CreateMailbox = false);
+        DirectoryEntry fry = _directory.AddPerson("fry", "Philip Fry", "fry@example.test");
+        DirectoryEntry bender = _directory.AddPerson("bender", "Bender Rodriguez");
+        DirectoryEntry leela = _directory.AddPerson("leela", "Turanga Leela");
+        foreach (string login in new[] { "fry", "bender", "leela" })
+        {
+            Assert.True((await SignInAsync(login, login)).Succeeded);
+        }
+
+        // Fry gets the login of Bob and the address of Alice, Bender a name nobody can store; Leela, who comes last, only a new login and a phone.
+        Change(fry, "bob", "Philip Fry", $"alice@{TestHost.Domain}", "+49 1");
+        Change(bender, "bender", new string('B', 300));
+        Change(leela, "tleela", "Turanga Leela", phone: "+49 3");
+
+        DirectorySyncResult result = await SyncAsync();
+
+        Assert.True(result.Ok, result.Message);
+        Assert.Equal((3, 2, 0), (result.Users, result.Updated, result.Blocked));
+        Assert.Equal([$"fry@example.test: {AccountNames.UsernameTaken}", "bender: What the directory says could not be saved."], result.Notes);
+        User philip = (await UserAsync("fry"))!;
+        Assert.Equal(("fry@example.test", false, $"alice@{TestHost.Domain}"), AddressesOf(philip));
+        Assert.Equal("+49 1", philip.Phone);
+        Assert.Equal("Bender Rodriguez", (await UserAsync("bender"))!.DisplayName);
+        Assert.Equal("+49 3", (await UserAsync("tleela"))!.Phone);
+
+        // The sign-in goes on for everybody, and the names of Alice and Bob are still theirs.
+        Assert.Equal(philip.Id, (await SignInAsync("fry", "fry")).User?.Id);
+        Assert.True((await SignInAsync("bender", "bender")).Succeeded);
+        Assert.True((await SignInAsync("tleela", "leela")).Succeeded);
+        Assert.Equal(_seed.Bob.Id, (await SignInAsync("bob", "Test-Passw0rd!")).User?.Id);
+        Assert.Equal(_seed.Alice.Id, (await SignInAsync($"alice@{TestHost.Domain}", "Test-Passw0rd!")).User?.Id);
+        Assert.False((await SignInAsync("bob", "fry")).Succeeded);
+
+        // The next comparison says it again, and what was in the way is gone some day.
+        Assert.Contains($"fry@example.test: {AccountNames.UsernameTaken}", (await SyncAsync()).Notes);
+        await _host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Id == _seed.Bob.Id)).Username = "robert");
+        Assert.DoesNotContain((await SyncAsync()).Notes, n => n.Contains(AccountNames.UsernameTaken));
+        Assert.Equal(philip.Id, (await UserAsync("bob"))!.Id);
+    }
+
+    // ---- somebody who is here already ------------------------------------------------------------------------------------------------
+
+    private static ImportModel ImportOf(IServiceScope scope, long id)
+        => Prepare(new ImportModel(
+            scope.ServiceProvider.GetRequiredService<MatMailDbContext>(), scope.ServiceProvider.GetRequiredService<DirectoryService>(),
+            scope.ServiceProvider.GetRequiredService<DirectoryProvisioner>(), scope.ServiceProvider.GetRequiredService<IStringLocalizer<SharedResource>>()) { Id = id });
+
+    /// <summary>What the import page says of everybody, by login.</summary>
+    private async Task<Dictionary<string, ImportModel.PersonState>> ImportListAsync()
+    {
+        using IServiceScope scope = _host.ScopeAs(_seed.Bob, Permissions.DirectoriesManage);
+        ImportModel page = ImportOf(scope, _connectionId);
+        Assert.IsType<PageResult>(await page.OnGetAsync());
+        return page.People.ToDictionary(p => p.Person.Login, p => p.State);
+    }
+
+    /// <summary>Imports people as an administrator of the company does, or as the platform. Returns what the page says.</summary>
+    private async Task<string> ImportAsync(bool switchExisting, bool asPlatform, params string[] logins)
+    {
+        using IServiceScope scope = asPlatform ? _host.Scope(c => c.RunAsSystemInTenant(_seed.Tenant.Id)) : _host.ScopeAs(_seed.Bob, Permissions.DirectoriesManage);
+        ImportModel page = ImportOf(scope, _connectionId);
+        page.Input = new ImportModel.ImportInput { Selected = logins, SwitchExisting = switchExisting, CreateMailbox = false };
+        Assert.IsType<RedirectToPageResult>(await page.OnPostAsync());
+        return (string)page.TempData[NoticeExtensions.TextKey]!;
+    }
+
+    [DbFact]
+    public async Task Somebody_who_is_here_already_is_not_made_twice()
+    {
+        User jana = await _host.CreateUserAsync(_seed.Tenant.Id, "jana");
+        await _host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Id == jana.Id)).SetEmail("jana@example.test", null));
+        long other = await AddCompanyAsync("Company B");
+        User elsewhere = await _host.CreateUserAsync(other, "max");
+        await _host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Id == elsewhere.Id)).SetEmail("max@corp.test", null));
+
+        _directory.AddPerson("jdoe", "Jana Doe", "jana@example.test", password: "Password-of-Jana");
+        _directory.AddPerson("alice-d", "Alice Directory", $"alice@{TestHost.Domain}");                      // the address of her mailbox
+        _directory.AddPerson("bob", "Bob Directory");
+        _directory.AddPerson("mmuster", "Max Muster", "max@corp.test", password: "Password-of-Max");   // somebody of another company typed this address
+        int before = await _host.ReadAsync(db => db.Users.CountAsync());
+
+        Assert.False((await SignInAsync("jdoe", "Password-of-Jana")).Succeeded);
+        Assert.False((await SignInAsync("alice-d", "alice-d")).Succeeded);
+        Assert.Equal(before, await _host.ReadAsync(db => db.Users.CountAsync()));
+        Assert.Equal(1, await _host.ReadAsync(db => db.ActivityLogs.CountAsync(a => a.Message.Contains("'jdoe'") && a.Message.EndsWith(DirectoryProvisioner.HereAlready))));
+        Assert.True((await SignInAsync("mmuster", "Password-of-Max")).Succeeded);
+
+        // The import says so and offers to switch the person.
+        Dictionary<string, ImportModel.PersonState> list = await ImportListAsync();
+        Assert.Equal(ImportModel.PersonState.SameAddress, list["jdoe"]);
+        Assert.Equal(ImportModel.PersonState.SameAddress, list["alice-d"]);
+        Assert.Equal(ImportModel.PersonState.Local, list["bob"]);
+        Assert.Equal(ImportModel.PersonState.Imported, list["mmuster"]);
+        string refused = await ImportAsync(switchExisting: false, asPlatform: false, "jdoe");
+        Assert.Contains($"jdoe: {DirectoryProvisioner.HereAlready}", refused);
+        Assert.Null((await _host.ReloadAsync(jana)).DirectoryId);
+
+        string switched = await ImportAsync(switchExisting: true, asPlatform: false, "jdoe");
+        Assert.StartsWith("0 users made, 1 switched", switched);
+        User linked = await _host.ReloadAsync(jana);
+        Assert.Equal((_connectionId, "jdoe", "jana@example.test"), (linked.DirectoryId!.Value, linked.Username, linked.Email));
+        Assert.Equal(jana.Id, (await SignInAsync("jdoe", "Password-of-Jana")).User?.Id);
+        Assert.Equal(jana.Id, (await SignInAsync("jana@example.test", "Password-of-Jana")).User?.Id);
+        Assert.False((await SignInAsync("jdoe", TwoFactorTestExtensions.Password)).Succeeded);
+    }
+
+    [DbFact]
+    public async Task An_imported_person_signs_in_although_somebody_elsewhere_has_a_mailbox_with_their_login()
+    {
+        // The logins of the directory are addresses of a domain that another company has only typed in.
+        long other = await AddCompanyAsync("Company B", new Domain { Name = "corp.test" });
+        User squatter = await _host.CreateUserAsync(other, "squatter");
+        using (IServiceScope scope = _host.Scope())
+        {
+            var mailboxes = scope.ServiceProvider.GetRequiredService<MailboxService>();
+            Mailbox mailbox = await mailboxes.CreateMailboxAsync("Not Jana", MailboxType.Personal, squatter.Id, other);
+            Assert.Null(await mailboxes.AddAddressAsync(mailbox, "jana@corp.test", isPrimary: true));
+        }
+
+        _directory.AddPerson("jana@corp.test", "Jana Doe", password: "Password-of-Jana");
+        Assert.StartsWith("1 users made", await ImportAsync(switchExisting: false, asPlatform: false, "jana@corp.test"));
+
+        Assert.Equal("Jana Doe", (await SignInAsync("jana@corp.test", "Password-of-Jana")).User?.DisplayName);
+    }
+
+    [DbFact]
+    public async Task An_entry_without_a_usable_name_makes_nobody()
+    {
+        using IServiceScope scope = _host.Scope();
+        DirectoryConnection dir = await scope.ServiceProvider.GetRequiredService<MatMailDbContext>().DirectoryConnections.IgnoreQueryFilters().SingleAsync();
+        var provisioner = scope.ServiceProvider.GetRequiredService<DirectoryProvisioner>();
+        DirectoryUser entry = DirectoryService.MapUser(dir, _directory.AddPerson("fry", "Philip Fry"))!;
+
+        foreach (string login in new[] { " ", new string('a', 321) })
+        {
+            Assert.Equal((null, DirectoryProvisioner.NoUsableName), await provisioner.CreateUserAsync(dir, entry with { Login = login }));
+        }
+
+        Assert.Null((await provisioner.CreateUserAsync(dir, entry)).Error);
+    }
+
+    // ---- platform administrators --------------------------------------------------------------------------------------------------------
+
+    private Task MakePlatformAdministratorAsync(User user) => _host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Id == user.Id)).IsSystemAdmin = true);
+
+    [DbFact]
+    public async Task A_directory_does_not_take_over_a_platform_administrator_by_import()
+    {
+        _directory.AddPerson("alice", "Alice Directory", password: "directory-secret");
+        await MakePlatformAdministratorAsync(_seed.Alice);
+
+        string refused = await ImportAsync(switchExisting: true, asPlatform: false, "alice");
+
+        Assert.StartsWith("0 users made, 0 switched", refused);
+        Assert.Contains(UserService.OnlyPlatform, refused);
+        User alice = await _host.ReloadAsync(_seed.Alice);
+        Assert.Equal((null, "Alice"), (alice.DirectoryId, alice.DisplayName));
+        Assert.False((await SignInAsync("alice", "directory-secret")).Succeeded);
+        Assert.True((await SignInAsync("alice", "Test-Passw0rd!")).Succeeded);
+
+        // the platform may do it
+        Assert.StartsWith("0 users made, 1 switched", await ImportAsync(switchExisting: true, asPlatform: true, "alice"));
+        Assert.True((await SignInAsync("alice", "directory-secret")).Succeeded);
+    }
+
+    private static T Prepare<T>(T page) where T : PageModel
+    {
+        var http = new DefaultHttpContext();
+        page.PageContext = new PageContext { HttpContext = http };
+        page.TempData = new TempDataDictionary(http, new NoTempData());
+        return page;
+    }
+
+    private sealed class NoTempData : ITempDataProvider
+    {
+        public IDictionary<string, object> LoadTempData(HttpContext context) => new Dictionary<string, object>();
+
+        public void SaveTempData(HttpContext context, IDictionary<string, object> values)
+        {
+        }
+    }
+
+    private EditModel EditOf(IServiceScope scope, string host)
+        => Prepare(new EditModel(
+            scope.ServiceProvider.GetRequiredService<MatMailDbContext>(), scope.ServiceProvider.GetRequiredService<DirectoryService>(),
+            scope.ServiceProvider.GetRequiredService<DirectoryProvisioner>(), scope.ServiceProvider.GetRequiredService<SecretProtector>(),
+            scope.ServiceProvider.GetRequiredService<IStringLocalizer<SharedResource>>())
+        {
+            Id = _connectionId,
+            Input = new EditModel.InputModel { Name = "Office directory", Host = host, BaseDn = FakeDirectory.People },
+        });
+
+    [DbFact]
+    public async Task Only_a_platform_administrator_changes_a_directory_that_signs_one_in()
+    {
+        const string evil = "ldap.evil.test";
+        _directory.AddPerson("alice", "Alice Directory");
+        Assert.StartsWith("0 users made, 1 switched", await ImportAsync(switchExisting: true, asPlatform: false, "alice"));
+        Task<string> HostAsync() => _host.ReadAsync(db => db.DirectoryConnections.Where(d => d.Id == _connectionId).Select(d => d.Host).SingleAsync());
+
+        // Alice is one of the company: its administrator may do everything.
+        using (IServiceScope scope = _host.ScopeAs(_seed.Bob, Permissions.DirectoriesManage))
+        {
+            EditModel page = EditOf(scope, "ldap2.example.test");
+            await page.OnPostAsync();
+            Assert.True(page.MayChange);
+            Assert.Equal("ldap2.example.test", await HostAsync());
+        }
+
+        await MakePlatformAdministratorAsync(_seed.Alice);
+        _directory.AskedHosts.Clear();
+        foreach (Func<EditModel, Task<IActionResult>> act in new Func<EditModel, Task<IActionResult>>[] { p => p.OnPostAsync(), p => p.OnPostTestAsync(), p => p.OnPostDeleteAsync() })
+        {
+            using IServiceScope scope = _host.ScopeAs(_seed.Bob, Permissions.DirectoriesManage);
+            EditModel page = EditOf(scope, evil);
+            Assert.IsType<RedirectToPageResult>(await act(page));
+            Assert.Equal(UserService.OnlyPlatform, page.TempData[NoticeExtensions.TextKey]);
+            Assert.False(page.MayChange);
+        }
+
+        Assert.Equal("ldap2.example.test", await HostAsync());
+        Assert.Empty(_directory.AskedHosts);   // the stored password of the directory did not go to the other server either
+
+        using (IServiceScope scope = _host.Scope(c => c.RunAsSystemInTenant(_seed.Tenant.Id)))
+        {
+            await EditOf(scope, "ldap3.example.test").OnPostAsync();
+            Assert.Equal("ldap3.example.test", await HostAsync());
+        }
+
+        using (IServiceScope scope = _host.Scope(c => c.RunAsSystemInTenant(_seed.Tenant.Id)))
+        {
+            await EditOf(scope, "ldap3.example.test").OnPostDeleteAsync();
+            Assert.False(await _host.ReadAsync(db => db.DirectoryConnections.AnyAsync(d => d.Id == _connectionId)));
+        }
+    }
+
+    // ---- working in another company -------------------------------------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task Somebody_of_a_directory_confirms_the_password_while_another_company_is_open()
+    {
+        DirectoryEntry entry = _directory.AddPerson("fry", "Philip Fry", "fry@example.test");
+        Assert.True((await SignInAsync("fry", "fry")).Succeeded);
+        long id = (await UserAsync("fry"))!.Id;
+        long other = await AddCompanyAsync("Company B");
+        entry = Change(entry, "fry", "Philip J. Fry", "fry@example.test", "+49 7");
+
+        using (IServiceScope scope = _host.Scope(c => c.RunAs(id, other)))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+            var signIn = scope.ServiceProvider.GetRequiredService<SignInService>();
+            User fry = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == id);
+
+            Assert.Equal(SignInService.WrongPasswordMessage, await signIn.ConfirmPasswordAsync(fry, "wrong", "192.0.2.5"));
+            Assert.Null(await signIn.ConfirmPasswordAsync(fry, "fry", "192.0.2.5"));
+
+            // written at home, and what is open here can still be saved
+            Assert.Equal(("Philip J. Fry", "+49 7"), (fry.DisplayName, fry.Phone));
+            db.Domains.Add(DomainService.New(other, "example.net", confirmed: false));
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal("+49 7", (await UserAsync("fry"))!.Phone);
+
+        // Somebody who holds the lock of the names meanwhile does not wait for themselves; the next sign-in takes it over.
+        Change(entry, "fry", "Philip Fry", "fry@example.test", "+49 8");
+        using (IServiceScope scope = _host.Scope(c => c.RunAs(id, other)))
+        {
+            User fry = await scope.ServiceProvider.GetRequiredService<MatMailDbContext>().Users.IgnoreQueryFilters().SingleAsync(u => u.Id == id);
+            await using IDbContextTransaction? own = await scope.ServiceProvider.GetRequiredService<AccountNames>().BeginAsync();
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<SignInService>().ConfirmPasswordAsync(fry, "fry", "192.0.2.5").WaitAsync(TimeSpan.FromSeconds(30)));
+        }
+
+        Assert.Equal("+49 7", (await UserAsync("fry"))!.Phone);
+        Assert.True((await SignInAsync("fry", "fry")).Succeeded);
+        Assert.Equal("+49 8", (await UserAsync("fry"))!.Phone);
     }
 
     // ---- guessing ------------------------------------------------------------------------------------------------------------------
@@ -757,6 +1223,62 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         await service.RunDueAsync(CancellationToken.None);
         Assert.Null((await UserAsync("fry"))!.DirectoryDisabledDate);
         Assert.Null((await _host.ReadAsync(db => db.DirectoryConnections.IgnoreQueryFilters().AsNoTracking().SingleAsync())).LastSyncDate);
+    }
+}
+
+/// <summary>What the pages of the directories show to the administrator of a company (the whole app in memory, a directory in memory).</summary>
+[Collection(PlatformWebCollection.Name)]
+public sealed class DirectoryPagesTests(PlatformFactory site) : IClassFixture<PlatformFactory>
+{
+    [DbFact]
+    public async Task The_pages_offer_what_the_administrator_of_the_company_may_do()
+    {
+        var directory = new FakeDirectory();
+        using WebApplicationFactory<Program> app = site.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<IDirectoryClientFactory>(directory)));
+        directory.AddPerson("jdoe", "Jana Doe", "jana@example.test");
+        directory.AddPerson("fry", "Philip Fry", "fry@example.test");
+        long id;
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAsSystem();
+            var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+            User admin = await db.Users.SingleAsync(u => u.IsSystemAdmin);
+            var dir = new DirectoryConnection { TenantId = admin.TenantId, Name = "Office directory", Host = "ldap.example.test", BaseDn = FakeDirectory.People, LoginAttribute = "uid", DisplayNameAttribute = "cn", EmailAttribute = "mail" };
+            db.DirectoryConnections.Add(dir);
+            await db.SaveChangesAsync();
+            id = dir.Id;
+
+            long role = await db.Roles.Where(r => r.TenantId == admin.TenantId && r.Name == TenantService.AdministratorRoleName).Select(r => r.Id).SingleAsync();
+            (User? chef, string? error) = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(
+                new UserInput { Username = "chef", Email = "jana@example.test", DisplayName = "Company administrator", Password = PlatformFactory.AdminPassword, RoleIds = [role], CreateMailbox = false }, admin.TenantId);
+            Assert.Null(error);
+            Assert.NotNull(chef);
+        }
+
+        HttpClient browser = app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+        HttpResponseMessage signedIn = await SignIn.PostAsync(browser, "/Account/Login", "/Account/Login", new Dictionary<string, string> { ["Input.LoginName"] = "chef", ["Input.Password"] = PlatformFactory.AdminPassword });
+        Assert.Equal(HttpStatusCode.Redirect, signedIn.StatusCode);
+
+        string import = await browser.GetStringAsync($"/Admin/Directories/Import?id={id}");
+        Assert.Single(Regex.Matches(import, "There is already a person with this address"));   // Jana, not Fry
+        Assert.Contains("same username or address", import);
+
+        string edit = await browser.GetStringAsync($"/Admin/Directories/Edit?id={id}");
+        Assert.DoesNotContain("directory-of-the-platform", edit);
+        Assert.Contains("handler=Delete", edit);
+
+        // From now on it signs in a platform administrator: comparing and importing stay, changing is over.
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAsSystem();
+            await scope.ServiceProvider.GetRequiredService<MatMailDbContext>().Users.Where(u => u.IsSystemAdmin).ExecuteUpdateAsync(set => set.SetProperty(u => u.DirectoryId, id));
+        }
+
+        edit = await browser.GetStringAsync($"/Admin/Directories/Edit?id={id}");
+        Assert.Contains("directory-of-the-platform", edit);
+        Assert.Contains("handler=Compare", edit);
+        Assert.DoesNotContain("handler=Delete", edit);
+        Assert.DoesNotContain("handler=Test", edit);
     }
 }
 

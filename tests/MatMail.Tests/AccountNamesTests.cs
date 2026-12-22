@@ -513,8 +513,15 @@ public class AccountNamesTests : IAsyncLifetime
     [Fact]
     public void Only_the_named_files_write_an_e_mail()
     {
-        // Every other file has to go through UserService: the address signs somebody in, and a date that says "confirmed" proves who they are.
-        string[] writers = [Path.Combine("Data", "Entities", "Identity.cs"), Path.Combine("Services", "AccountService.cs"), Path.Combine("Services", "UserService.cs")];
+        // Every other file has to go through UserService: the address signs somebody in, and a date that says "confirmed" proves who they are. A directory and
+        // MatIdentity write it as well, for the people they bring, and AccountService for the own account; each of them asks AccountNames.
+        string[] writers =
+        [
+            Path.Combine("Data", "Entities", "Identity.cs"),
+            Path.Combine("Directories", "DirectoryProvisioner.cs"),
+            Path.Combine("Services", "AccountService.cs"),
+            Path.Combine("Services", "UserService.cs"),
+        ];
 
         string source = Path.Combine(RepositoryRoot(), "src", "MatMail");
         string[] found = Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories)

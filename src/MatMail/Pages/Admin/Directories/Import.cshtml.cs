@@ -34,7 +34,7 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
 
     public enum PersonState
     {
-        /// <summary>There is no user of this name yet.</summary>
+        /// <summary>Nobody here has the login or the address yet.</summary>
         New,
 
         /// <summary>A user was made from this person (or they signed in already).</summary>
@@ -42,6 +42,9 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
 
         /// <summary>A user with this login name exists that has a password of its own.</summary>
         Local,
+
+        /// <summary>A user with a password of its own has the address of this person.</summary>
+        SameAddress,
 
         /// <summary>The login name belongs to a user of another directory or tenant.</summary>
         Taken,
@@ -84,7 +87,7 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
             return RedirectToPage(new { Id, Search });
         }
 
-        DirectoryConnection dir = await db.DirectoryConnections.FirstAsync(d => d.Id == Id);
+        DirectoryConnection dir = Connection!;
         long[] roles = (Input.RoleIds ?? Array.Empty<long>()).Distinct().ToArray();
         int created = 0, switched = 0, skipped = 0;
         var problems = new List<string>();
@@ -100,15 +103,14 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
                     continue;
                 }
 
-                User? known = await provisioner.FindLinkedAsync(dir, person, HttpContext.RequestAborted)
-                              ?? await db.Users.FirstOrDefaultAsync(u => u.Username == person.Login || u.Email == person.Login);
+                KnownPerson? known = (await provisioner.FindHereAsync(dir, [person], HttpContext.RequestAborted)).GetValueOrDefault(person.Dn);
                 if (known is null)
                 {
                     (User? user, string? error) = await provisioner.CreateUserAsync(dir, person, roles, Input.CreateMailbox, HttpContext.RequestAborted);
                     if (user is null)
                     {
                         skipped++;
-                        problems.Add($"{person.Login}: {error}");
+                        problems.Add($"{person.Login}: {l[error!]}");
                         continue;
                     }
 
@@ -125,15 +127,21 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
                 }
                 else if (Input.SwitchExisting)
                 {
-                    string? error = await provisioner.LinkAsync(dir, person, known, HttpContext.RequestAborted);
+                    User user = await db.Users.FirstAsync(u => u.Id == known.UserId);
+                    string? error = await provisioner.LinkAsync(dir, person, user, HttpContext.RequestAborted);
                     if (error is not null)
                     {
                         skipped++;
-                        problems.Add(error);
+                        problems.Add($"{person.Login}: {l[error]}");
                         continue;
                     }
 
                     switched++;
+                }
+                else if (known.ByAddress)
+                {
+                    skipped++;
+                    problems.Add($"{person.Login}: {l[DirectoryProvisioner.HereAlready]}");
                 }
                 else
                 {
@@ -181,24 +189,19 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
             Truncated = found.Count > Limit;
 
             DirectoryUser[] page = found.Take(Limit).ToArray();
-            string[] logins = page.Select(p => p.Login).ToArray();
-            var users = await db.Users.AsNoTracking().Where(u => logins.Contains(u.Username!) || logins.Contains(u.Email!))
-                .Select(u => new { u.Username, u.Email, u.DirectoryId, u.DirectoryUid, u.DirectoryDn }).ToListAsync();
-            var linked = await db.Users.AsNoTracking().Where(u => u.DirectoryId == Id).Select(u => new { u.DirectoryUid, u.DirectoryDn }).ToListAsync();
-
-            People = page.Select(p =>
-            {
-                bool imported = linked.Any(u => (!string.IsNullOrEmpty(p.Uid) && u.DirectoryUid == p.Uid) || LdapFilter.SameDn(u.DirectoryDn, p.Dn));
-                var user = users.FirstOrDefault(u => u.Username == p.Login || u.Email == p.Login);
-                PersonState state = imported || user?.DirectoryId == Id ? PersonState.Imported
-                    : user is null ? PersonState.New
-                    : user.DirectoryId is null ? PersonState.Local : PersonState.Taken;
-                return new PersonRow(p, state);
-            }).ToList();
+            IReadOnlyDictionary<string, KnownPerson> here = await provisioner.FindHereAsync(Connection!, page, HttpContext.RequestAborted);
+            People = page.Select(p => new PersonRow(p, StateOf(here.GetValueOrDefault(p.Dn)))).ToList();
         }
         catch (DirectoryException ex)
         {
             this.NotifyNow(ex.Message, NoticeKind.Danger);
         }
     }
+
+    private PersonState StateOf(KnownPerson? known)
+        => known is null ? PersonState.New
+            : known.DirectoryId == Id ? PersonState.Imported
+            : known.DirectoryId is not null ? PersonState.Taken
+            : known.ByAddress ? PersonState.SameAddress
+            : PersonState.Local;
 }

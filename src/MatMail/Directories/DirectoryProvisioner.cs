@@ -34,9 +34,19 @@ public sealed class DirectoryPasswordCache
 /// <summary>
 /// The users of a directory: the ones MatMail has made from its entries, how they sign in (the password is the directory's, never stored here),
 /// how they are kept in step with it. Everything that creates or changes such a user is here.
+/// <para>
+/// A person is written in a scope and a transaction of their own, at the company the directory belongs to: whoever signs in or confirms a password may
+/// work in another one, whose context refuses to write the row, and what is wrong with one person must not stop the others.
+/// </para>
 /// </summary>
 public sealed class DirectoryProvisioner
 {
+    public static readonly string NoUsableName = Texts.TextKey("The directory has no usable name for this entry.");
+    public static readonly string HereAlready = Texts.TextKey("There is already a person with this address.");
+    public static readonly string HasDirectory = Texts.TextKey("This person signs in through a directory already.");
+
+    private const int MaxLoginLength = 320;
+
     private readonly MatMailDbContext _db;
     private readonly AccountNames _names;
     private readonly DirectoryService _directories;
@@ -46,10 +56,12 @@ public sealed class DirectoryProvisioner
     private readonly DirectoryPasswordCache _cache;
     private readonly SessionCache _sessions;
     private readonly DirectoryAttemptLimiter _limiter;
+    private readonly CurrentUser _current;
+    private readonly IServiceScopeFactory _scopes;
 
     public DirectoryProvisioner(
         MatMailDbContext db, AccountNames names, DirectoryService directories, MailboxService mailboxes, PasswordHasher<User> hasher, ActivityLogger log, DirectoryPasswordCache cache,
-        SessionCache sessions, DirectoryAttemptLimiter limiter)
+        SessionCache sessions, DirectoryAttemptLimiter limiter, CurrentUser current, IServiceScopeFactory scopes)
     {
         _db = db;
         _names = names;
@@ -60,17 +72,41 @@ public sealed class DirectoryProvisioner
         _cache = cache;
         _sessions = sessions;
         _limiter = limiter;
+        _current = current;
+        _scopes = scopes;
     }
 
     /// <summary>Whether any directory could let somebody in who has no user yet (the sign-in asks only then).</summary>
     public Task<bool> AnyOpenDirectoryAsync(CancellationToken cancel = default)
         => _db.DirectoryConnections.IgnoreQueryFilters().AnyAsync(d => d.IsActive && d.CreateUsersOnSignIn, cancel);
 
+    /// <summary>
+    /// Whether the person at the page may change or delete a directory. One that signs in a platform administrator belongs to the platform: whoever
+    /// points it at a server of their own signs in as that person.
+    /// </summary>
+    public async Task<bool> MayChangeAsync(long directoryId, CancellationToken cancel = default)
+        => _current.IsSystemAdmin || !await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.DirectoryId == directoryId && u.IsSystemAdmin, cancel);
+
     /// <summary>The name the directory knows the person by.</summary>
     private static string LoginOf(User user) => user.Username ?? user.AccountName;
 
+    /// <summary>The address the directory gives an entry, as MatMail stores it; null when the mapper has no attribute for it or the entry no value.</summary>
+    private static string? AddressOf(DirectoryConnection dir, DirectoryUser entry)
+        => !string.IsNullOrWhiteSpace(dir.EmailAttribute) && AccountNames.Normalize(entry.Email) is { Length: > 0 } address ? address : null;
+
+    /// <summary>A contact address may be from before MatMail wrote it in lower case.</summary>
+    private static bool IsContactOf(User user, string address) => AccountNames.Normalize(user.ContactEmail) == address;
+
     private Task<DirectoryConnection?> ConnectionOfAsync(User user, CancellationToken cancel)
         => user.DirectoryId is long id ? _db.DirectoryConnections.IgnoreQueryFilters().FirstOrDefaultAsync(d => d.Id == id, cancel) : Task.FromResult<DirectoryConnection?>(null);
+
+    /// <summary>Does something in a scope of its own, at the company it belongs to.</summary>
+    private async Task<T> AtHomeAsync<T>(long tenantId, Func<DirectoryProvisioner, Task<T>> work)
+    {
+        await using AsyncServiceScope scope = _scopes.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAsSystemInTenant(tenantId);
+        return await work(scope.ServiceProvider.GetRequiredService<DirectoryProvisioner>());
+    }
 
     // ---------------------------------------------------------------------------------------------------------------
     // The password of a user of a directory
@@ -128,10 +164,10 @@ public sealed class DirectoryProvisioner
                 return false;
             }
 
-            if (Apply(dir, entry, user) || user.DirectoryDisabledDate is not null)
+            // Not while the caller has a transaction open: it may hold the lock of the names, and the scope that writes would wait for it forever.
+            if (!IsInStep(dir, entry, user) && _db.Database.CurrentTransaction is null)
             {
-                user.DirectoryDisabledDate = null;
-                await _db.SaveChangesAsync(cancel);
+                await KeepInStepAsync(dir, entry, user, cancel);
             }
 
             if (mayRemember)
@@ -156,11 +192,18 @@ public sealed class DirectoryProvisioner
     /// A login without a user: when a directory knows the person, lets them in and takes their password, they get a user (made from the entry,
     /// like <see cref="CreateUserAsync"/> does) and this returns it – verified already. Null when no directory takes them.
     /// </summary>
-    public async Task<User?> SignInNewAsync(string login, string password, string? remoteIp, CancellationToken cancel = default)
+    /// <param name="companyId">The company whose sign-in page it is; null: the page of the installation, IMAP or SMTP.</param>
+    public async Task<User?> SignInNewAsync(string login, string password, long? companyId, string? remoteIp, CancellationToken cancel = default)
     {
         if (string.IsNullOrEmpty(password))
         {
             return null;   // no password is no sign-in, and nothing to ask the directory (nor to count: it cannot lock anybody there)
+        }
+
+        List<DirectoryConnection> directories = await DirectoriesForAsync(login, companyId, cancel);
+        if (directories.Count == 0)
+        {
+            return null;   // nobody is asked: nothing to count
         }
 
         // Every wrong password is a failed sign-in at the directory too (see DirectoryAttemptLimiter).
@@ -170,9 +213,6 @@ public sealed class DirectoryProvisioner
                 ActivityCategory.Auth, $"Sign-in refused: too many failures for '{Shorten(login)}'; the directories are not asked for a while.", remoteIp: remoteIp);
             return null;
         }
-
-        List<DirectoryConnection> directories = await _db.DirectoryConnections.IgnoreQueryFilters()
-            .Where(d => d.IsActive && d.CreateUsersOnSignIn).OrderBy(d => d.Id).ToListAsync(cancel);
 
         bool wrongPassword = false, unreachable = false;
         foreach (DirectoryConnection dir in directories)
@@ -191,34 +231,14 @@ public sealed class DirectoryProvisioner
                     continue;
                 }
 
-                // The person may be a user already, under the login they had before (it was changed in the directory): then it is that user.
-                User? known = await FindLinkedAsync(dir, entry, cancel);
-                if (known is not null)
+                (User? user, string? error) = await ReceiveAsync(dir, entry, cancel);
+                if (user is not null)
                 {
-                    await RenameAsync(dir, entry, known, cancel);
-                    Apply(dir, entry, known);
-                    known.DirectoryDisabledDate = null;
-                    await _db.SaveChangesAsync(cancel);
                     _limiter.Forget(login);
-                    return known;
+                    return user;
                 }
 
-                (User? created, string? error) = await CreateUserAsync(dir, entry, cancel: cancel);
-                if (created is null)
-                {
-                    // two sign-ins of the same new person at once: the other one has made the user
-                    if (await FindLinkedAsync(dir, entry, cancel) is { } raced)
-                    {
-                        _limiter.Forget(login);
-                        return raced;
-                    }
-
-                    await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in of '{entry.Login}' from the directory '{dir.Name}' failed: {error}", tenantId: dir.TenantId, remoteIp: remoteIp);
-                    continue;
-                }
-
-                _limiter.Forget(login);
-                return created;
+                await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in of '{entry.Login}' from the directory '{dir.Name}' failed: {error}", tenantId: dir.TenantId, remoteIp: remoteIp);
             }
             catch (DirectoryException ex)
             {
@@ -239,35 +259,62 @@ public sealed class DirectoryProvisioner
         return null;
     }
 
-    /// <summary>The username of somebody from a directory is the login there. One that somebody else has here stays as it was: the entry is found by its name in the directory.</summary>
-    private async Task RenameAsync(DirectoryConnection dir, DirectoryUser entry, User user, CancellationToken cancel)
+    /// <summary>
+    /// The directories that may see a typed password: those of one company, and only when it is clear which one the person means. The directory of
+    /// another company would get the password of somebody who has nothing to do with it.
+    /// </summary>
+    private async Task<List<DirectoryConnection>> DirectoriesForAsync(string login, long? companyId, CancellationToken cancel)
     {
-        string login = AccountNames.Normalize(entry.Login);
-        if (login == user.Username)
+        List<DirectoryConnection> open = await _db.DirectoryConnections.IgnoreQueryFilters()
+            .Where(d => d.IsActive && d.CreateUsersOnSignIn && _db.Tenants.Any(t => t.Id == d.TenantId && t.IsActive))
+            .OrderBy(d => d.Id).ToListAsync(cancel);
+        long? company = open.Count == 0 ? null : await CompanyOfAsync(login, companyId, open, cancel);
+        return open.Where(d => d.TenantId == company).ToList();
+    }
+
+    /// <summary>
+    /// The company a typed name belongs to; null: nobody can tell. An address belongs to the company whose confirmed domain it has, even when it is typed on
+    /// the sign-in page of another one. Every other name typed on the page of a company is one of its people. Typed anywhere else it says something only while a
+    /// single company has a directory, and an address of a domain nobody has confirmed only while there is a single company at all.
+    /// </summary>
+    private async Task<long?> CompanyOfAsync(string login, long? pageOf, List<DirectoryConnection> open, CancellationToken cancel)
+    {
+        string domain = MailAddresses.DomainOf(login);
+        long? owner = domain.Length == 0
+            ? null
+            : await _db.Domains.IgnoreQueryFilters().Where(d => d.Name == domain && d.VerifiedDate != null).Select(d => (long?)d.TenantId).FirstOrDefaultAsync(cancel);
+        if (owner is not null)
         {
-            return;
+            return pageOf is null || pageOf == owner ? owner : null;
         }
 
-        await using IDbContextTransaction? own = await _names.BeginAsync(cancel);
-        if (await _names.CheckUsernameAsync(login, user.Id, dir.TenantId, cancel) is not null)
+        if (pageOf is not null)
         {
-            return;
+            return pageOf;
         }
 
-        user.Username = login;
-        await _db.SaveChangesAsync(cancel);
-        if (own is not null)
+        long[] companies = open.Select(d => d.TenantId).Distinct().ToArray();
+        bool clear = companies.Length == 1 && (!login.Contains('@') || await _db.Tenants.CountAsync(cancel) == 1);
+        return clear ? companies[0] : null;
+    }
+
+    /// <summary>The user of an entry whose password was right: the one they are already, under the login they had before, or a new one.</summary>
+    private async Task<(User? User, string? Error)> ReceiveAsync(DirectoryConnection dir, DirectoryUser entry, CancellationToken cancel)
+    {
+        if (await FindLinkedAsync(dir, entry, cancel) is { } known)
         {
-            await own.CommitAsync(cancel);
+            await KeepInStepAsync(dir, entry, known, cancel);
+            return (known, null);
         }
 
-        _sessions.InvalidateUser(user.Id);
+        string? error = await AtHomeAsync(dir.TenantId, async home => (await home.CreateUserAsync(dir, entry, cancel: cancel)).Error);
+        return (await FindLinkedAsync(dir, entry, cancel), error);   // also when the same new person signed in twice at once and the other request has made the user
     }
 
     private static string Shorten(string text) => text.Length > 100 ? text[..100] + "…" : text;
 
     /// <summary>The user that was made from this person of the directory: found by the stable id of the entry, else by its name. Null when there is none.</summary>
-    public async Task<User?> FindLinkedAsync(DirectoryConnection dir, DirectoryUser entry, CancellationToken cancel = default)
+    private async Task<User?> FindLinkedAsync(DirectoryConnection dir, DirectoryUser entry, CancellationToken cancel)
     {
         IQueryable<User> mine = _db.Users.IgnoreQueryFilters().Where(u => u.DirectoryId == dir.Id);
         if (!string.IsNullOrEmpty(entry.Uid) && await mine.FirstOrDefaultAsync(u => u.DirectoryUid == entry.Uid, cancel) is { } byUid)
@@ -278,20 +325,67 @@ public sealed class DirectoryProvisioner
         return await mine.FirstOrDefaultAsync(u => u.DirectoryDn == entry.Dn, cancel);
     }
 
+    /// <summary>
+    /// Who of these people is here already, by the name of the entry: linked with this directory, a user of the company with the login as username, or
+    /// a local one who has the address the directory gives the entry (of the account or of the own mailbox). Nobody is made a second time.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, KnownPerson>> FindHereAsync(DirectoryConnection dir, IReadOnlyCollection<DirectoryUser> people, CancellationToken cancel = default)
+    {
+        string[] names = people.SelectMany(p => new[] { AccountNames.Normalize(p.Login), AddressOf(dir, p) }).OfType<string>().Distinct().ToArray();
+        string?[] uids = people.Select(p => p.Uid).Where(uid => !string.IsNullOrEmpty(uid)).ToArray();
+        string?[] dns = people.Select(p => (string?)p.Dn).ToArray();
+
+        var users = await _db.Users.IgnoreQueryFilters().AsNoTracking()
+            .Where(u => u.TenantId == dir.TenantId
+                        && ((u.DirectoryId == dir.Id && (uids.Contains(u.DirectoryUid) || dns.Contains(u.DirectoryDn))) || names.Contains(u.Username) || names.Contains(u.Email)))
+            .OrderBy(u => u.Id)
+            .Select(u => new { u.Id, u.Username, u.Email, u.DirectoryId, u.DirectoryUid, u.DirectoryDn })
+            .ToListAsync(cancel);
+        var owners = await _db.MailboxAliases.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => names.Contains(a.Address) && a.TenantId == dir.TenantId && a.Mailbox!.Type == MailboxType.Personal
+                        && a.Mailbox.OwnerUser!.TenantId == dir.TenantId && a.Mailbox.OwnerUser.DirectoryId == null)
+            .Select(a => new { a.Address, UserId = a.Mailbox!.OwnerUserId!.Value })
+            .ToListAsync(cancel);
+
+        KnownPerson? Find(DirectoryUser person)
+        {
+            string login = AccountNames.Normalize(person.Login);
+            var user = users.FirstOrDefault(u => u.DirectoryId == dir.Id && !string.IsNullOrEmpty(person.Uid) && u.DirectoryUid == person.Uid)
+                       ?? users.FirstOrDefault(u => u.DirectoryId == dir.Id && u.DirectoryDn == person.Dn)
+                       ?? users.FirstOrDefault(u => u.Username == login);
+            if (user is not null)
+            {
+                return new KnownPerson(user.Id, user.DirectoryId, ByAddress: false);
+            }
+
+            string[] addresses = new[] { login, AddressOf(dir, person) }.OfType<string>().Where(name => name.Contains('@')).ToArray();
+            long? local = users.FirstOrDefault(u => u.DirectoryId is null && (addresses.Contains(u.Email) || addresses.Contains(u.Username)))?.Id
+                          ?? owners.FirstOrDefault(o => addresses.Contains(o.Address))?.UserId;
+            return local is long id ? new KnownPerson(id, null, ByAddress: true) : null;
+        }
+
+        var here = new Dictionary<string, KnownPerson>(StringComparer.OrdinalIgnoreCase);
+        foreach (DirectoryUser person in people)
+        {
+            if (Find(person) is { } known)
+            {
+                here[person.Dn] = known;
+            }
+        }
+
+        return here;
+    }
+
     /// <summary>Makes the user of an entry: the fields the mapper gives, the roles of the connection, a mailbox when it says so. A user of the directory has no password of their own.</summary>
     /// <param name="roleIds">Instead of the roles of the connection (the import page lets the administrator choose).</param>
     /// <param name="createMailbox">Instead of what the connection says.</param>
     public async Task<(User? User, string? Error)> CreateUserAsync(
         DirectoryConnection dir, DirectoryUser entry, long[]? roleIds = null, bool? createMailbox = null, CancellationToken cancel = default)
     {
-        string login = AccountNames.Normalize(entry.Login);
-        if (login.Length == 0 || login.Length > 320)
-        {
-            return (null, "The login name of the entry is empty or too long.");
-        }
-
         await using IDbContextTransaction? own = await _names.BeginAsync(cancel);
-        if (await _names.CheckUsernameAsync(login, null, dir.TenantId, cancel) is { } refusal)
+        string login = AccountNames.Normalize(entry.Login);
+        bool hereAlready = (await FindHereAsync(dir, [entry], cancel)).TryGetValue(entry.Dn, out KnownPerson? known) && known.ByAddress;
+        if ((hereAlready ? HereAlready : await CheckLoginAsync(dir, login, null, cancel)) is { } refusal)
         {
             return (null, refusal);   // also when the same new person signed in twice at once and the other request was faster
         }
@@ -303,12 +397,22 @@ public sealed class DirectoryProvisioner
             IsActive = true,
             DirectoryId = dir.Id,
         };
-        Apply(dir, entry, user);
+        await ApplyAsync(dir, entry, user, cancel);
         user.PasswordHash = _hasher.HashPassword(user, Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)));   // never told to anybody: the directory is asked
         _db.Users.Add(user);
-        await _db.SaveChangesAsync(cancel);
+        if (await _names.SaveAsync(cancel) is { } taken)
+        {
+            return (null, taken);
+        }
+
         await SetRolesAsync(user, roleIds ?? dir.DefaultRoleIds, cancel);
         string? withoutAddress = createMailbox ?? dir.CreateMailbox ? await CreateMailboxAsync(dir, entry, user, cancel) : null;
+        if (user.Email is { } email && await _names.IsProvenByMailboxAsync(user.Id, email, cancel))
+        {
+            user.SetEmail(email, DateTime.UtcNow);
+            await _db.SaveChangesAsync(cancel);
+        }
+
         if (own is not null)
         {
             await own.CommitAsync(cancel);
@@ -324,50 +428,53 @@ public sealed class DirectoryProvisioner
     }
 
     /// <summary>
-    /// A local user signs in through the directory from now on: the entry is the same person (the same login name). The password of the
+    /// A local user signs in through the directory from now on: the entry is the same person (the same login or address). The password of the
     /// directory counts and the old one never again, not even if the user is let go of the directory later; the open sessions end, so that
-    /// the next sign-in is one of the new kind. Returns what is wrong, or null.
+    /// the next sign-in is one of the new kind. Returns what is wrong (a key), or null.
     /// </summary>
     public async Task<string?> LinkAsync(DirectoryConnection dir, DirectoryUser entry, User user, CancellationToken cancel = default)
     {
-        if (user.DirectoryId is not null)
-        {
-            return $"“{user.AccountName}” signs in through a directory already.";
-        }
-
-        if (user.TenantId != dir.TenantId)
-        {
-            return $"“{user.AccountName}” belongs to another tenant.";
-        }
-
         await using IDbContextTransaction? own = await _names.BeginAsync(cancel);
+        await _db.Entry(user).ReloadAsync(cancel);   // the page has read them before the lock
         string login = AccountNames.Normalize(entry.Login);
-        if (login != user.Username)
+        if (await CheckLinkAsync(dir, login, user, cancel) is { } refusal)
         {
-            // Known by the address: the directory finds the person by the login, and another username may be somebody else's there.
-            if (await _names.CheckUsernameAsync(login, user.Id, dir.TenantId, cancel) is { } refusal)
-            {
-                return refusal;
-            }
-
-            user.Username = login;
+            return refusal;
         }
 
-        Apply(dir, entry, user);
+        user.Username = login;   // known by the address: the directory finds the person by the login, and another username may be somebody else's there
+        await ApplyAsync(dir, entry, user, cancel);
         user.DirectoryId = dir.Id;
         user.DirectoryDisabledDate = null;
         user.MustChangePassword = false;
         user.PasswordHash = _hasher.HashPassword(user, Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)));
-        await _db.SaveChangesAsync(cancel);
+        if (await _names.SaveAsync(cancel) is { } taken)
+        {
+            return taken;
+        }
+
+        await EndSessionsAsync(user.Id, cancel);
         if (own is not null)
         {
             await own.CommitAsync(cancel);
         }
 
-        await EndSessionsAsync(user, cancel);
+        Forget(user.Id);
         await _log.InfoAsync(ActivityCategory.Admin, $"User '{user.AccountName}' signs in through the directory '{dir.Name}' from now on.", tenantId: dir.TenantId, userId: user.Id);
         return null;
     }
+
+    private async Task<string?> CheckLinkAsync(DirectoryConnection dir, string login, User user, CancellationToken cancel)
+        => _db.Entry(user).State == EntityState.Detached ? UserService.NoSuchPerson
+            : user.DirectoryId is not null ? HasDirectory
+            : user.TenantId != dir.TenantId ? MailboxService.NotInCompany
+            : user.IsSystemAdmin && !_current.IsSystemAdmin ? UserService.OnlyPlatform   // the directory of a company would say who signs in as the platform
+            : login == user.Username ? null
+            : await CheckLoginAsync(dir, login, user.Id, cancel);
+
+    /// <summary>Whether somebody may have the login of the directory as username. Returns what is wrong (a key) or null.</summary>
+    private async Task<string?> CheckLoginAsync(DirectoryConnection dir, string login, long? userId, CancellationToken cancel)
+        => login.Length is 0 or > MaxLoginLength ? NoUsableName : await _names.CheckUsernameAsync(login, userId, dir.TenantId, cancel);
 
     private async Task SetRolesAsync(User user, long[] wanted, CancellationToken cancel)
     {
@@ -389,80 +496,209 @@ public sealed class DirectoryProvisioner
     private async Task<string?> CreateMailboxAsync(DirectoryConnection dir, DirectoryUser entry, User user, CancellationToken cancel)
     {
         Mailbox mailbox = await _mailboxes.CreateMailboxAsync(user.DisplayName, MailboxType.Personal, user.Id, dir.TenantId);
-        string? address = entry.Email?.Trim().ToLowerInvariant();
+        string? address = AddressOf(dir, entry);
         if (address is null || !MailAddresses.IsValid(address))
         {
             return null;
         }
 
-        string domain = address[(address.LastIndexOf('@') + 1)..];
-        if (!await _db.Domains.IgnoreQueryFilters().AnyAsync(d => d.TenantId == dir.TenantId && d.Name == domain, cancel))
-        {
-            return $"{domain} is not a domain of the tenant.";
-        }
+        return await IsOurDomainAsync(dir, address, cancel)
+            ? await _mailboxes.AddAddressAsync(mailbox, address, isPrimary: true)
+            : $"{MailAddresses.DomainOf(address)} is not a domain of the tenant.";
+    }
 
-        return await _mailboxes.AddAddressAsync(mailbox, address, isPrimary: true);
+    private Task<bool> IsOurDomainAsync(DirectoryConnection dir, string address, CancellationToken cancel)
+    {
+        string domain = MailAddresses.DomainOf(address);
+        return _db.Domains.IgnoreQueryFilters().AnyAsync(d => d.TenantId == dir.TenantId && d.Name == domain, cancel);
     }
 
     // ---------------------------------------------------------------------------------------------------------------
     // Keeping in step
     // ---------------------------------------------------------------------------------------------------------------
 
-    /// <summary>Takes over what the directory says: where the entry is, who it is, the fields of the mapper that have a value. Returns whether anything changed.</summary>
-    public static bool Apply(DirectoryConnection dir, DirectoryUser entry, User user)
-    {
-        bool changed = false;
+    /// <summary>A field of a user, as it is here and as the directory has it.</summary>
+    private sealed record Detail(string? Here, string? There, Action<string?> Take);
 
-        void Set<T>(T current, T value, Action<T> assign)
+    /// <summary>What keeping one person in step came to. <paramref name="Conflict"/>: what of it somebody else has here (a key), or why nothing was saved.</summary>
+    private sealed record PersonChange(bool Updated = false, bool LetInAgain = false, string? Conflict = null);
+
+    /// <summary>Where the entry is, who it is, and the fields of the mapper. What it has no attribute for, or the directory has no value for, stays as an administrator made it.</summary>
+    private static Detail[] DetailsOf(DirectoryConnection dir, DirectoryUser entry, User user)
+    {
+        static Detail Mapped(string? attribute, string? here, string? there, Action<string?> take)
+            => new(here, string.IsNullOrWhiteSpace(attribute) ? here : there ?? here, take);
+
+        return
+        [
+            new Detail(user.DirectoryDn, entry.Dn, v => user.DirectoryDn = v),
+            new Detail(user.DirectoryUid, entry.Uid, v => user.DirectoryUid = v),
+            new Detail(user.DisplayName, entry.DisplayName.Trim(), v => user.DisplayName = v!),
+            Mapped(dir.FirstNameAttribute, user.FirstName, entry.FirstName, v => user.FirstName = v),
+            Mapped(dir.LastNameAttribute, user.LastName, entry.LastName, v => user.LastName = v),
+            Mapped(dir.JobTitleAttribute, user.JobTitle, entry.JobTitle, v => user.JobTitle = v),
+            Mapped(dir.PhoneAttribute, user.Phone, entry.Phone, v => user.Phone = v),
+            Mapped(dir.MobileAttribute, user.Mobile, entry.Mobile, v => user.Mobile = v),
+            Mapped(dir.DepartmentAttribute, user.Department, entry.Department, v => user.Department = v),
+        ];
+    }
+
+    /// <summary>
+    /// Whether the user says already what the directory says: an ordinary sign-in then writes nothing and waits for nobody. An address that could not
+    /// become the one of the account is tried again by the comparison.
+    /// </summary>
+    private static bool IsInStep(DirectoryConnection dir, DirectoryUser entry, User user)
+        => user.DirectoryDisabledDate is null
+           && user.Username == AccountNames.Normalize(entry.Login)
+           && (AddressOf(dir, entry) is not { } address || address == user.Email || IsContactOf(user, address))
+           && DetailsOf(dir, entry, user).All(d => d.Here == d.There);
+
+    /// <summary>
+    /// Takes over what the directory says, for one person at a time (see the class). What cannot be saved is written down and is no reason to refuse a
+    /// sign-in or to end a comparison. The user of the caller, when the context tracks it, says afterwards what is stored.
+    /// </summary>
+    private async Task<PersonChange> KeepInStepAsync(DirectoryConnection dir, DirectoryUser entry, User user, CancellationToken cancel)
+    {
+        PersonChange change;
+        try
         {
-            if (!EqualityComparer<T>.Default.Equals(current, value))
+            change = await AtHomeAsync(user.TenantId, home => home.TakeOverAsync(dir, entry, user.Id, cancel));
+        }
+        catch (DbUpdateException ex)
+        {
+            await _log.WarnAsync(
+                ActivityCategory.Admin, $"What the directory '{dir.Name}' says of '{user.AccountName}' could not be saved.", ex.InnerException?.Message ?? ex.Message, user.TenantId, user.Id);
+            return new PersonChange(Conflict: "What the directory says could not be saved.");
+        }
+
+        if (_db.Entry(user).State == EntityState.Unchanged)
+        {
+            await _db.Entry(user).ReloadAsync(cancel);
+        }
+
+        return change;
+    }
+
+    private async Task<PersonChange> TakeOverAsync(DirectoryConnection dir, DirectoryUser entry, long userId, CancellationToken cancel)
+    {
+        await using IDbContextTransaction? own = await _names.BeginAsync(cancel);
+        User? user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId && u.DirectoryId == dir.Id, cancel);
+        if (user is null)
+        {
+            return new PersonChange();   // deleted meanwhile, or let go of the directory
+        }
+
+        bool letInAgain = user.DirectoryDisabledDate is not null;
+        user.DirectoryDisabledDate = null;
+        (bool updated, string? conflict) = await ApplyAsync(dir, entry, user, cancel);
+        if (!updated && !letInAgain)
+        {
+            return new PersonChange(Conflict: conflict);
+        }
+
+        if (await _names.SaveAsync(cancel) is { } taken)
+        {
+            return new PersonChange(Conflict: taken);
+        }
+
+        if (own is not null)
+        {
+            await own.CommitAsync(cancel);
+        }
+
+        _sessions.InvalidateUser(userId);
+        return new PersonChange(updated, letInAgain, conflict);
+    }
+
+    /// <summary>
+    /// Writes what the directory says into the user, under the lock of the names. A login or an address that somebody else has here stays theirs: the user
+    /// keeps the username they had (the entry is found by its name in the directory), the address becomes the contact address. Returns whether anything
+    /// changed, and that conflict.
+    /// </summary>
+    private async Task<(bool Changed, string? Conflict)> ApplyAsync(DirectoryConnection dir, DirectoryUser entry, User user, CancellationToken cancel)
+    {
+        Detail[] different = DetailsOf(dir, entry, user).Where(d => d.Here != d.There).ToArray();
+        foreach (Detail detail in different)
+        {
+            detail.Take(detail.There);
+        }
+
+        string login = AccountNames.Normalize(entry.Login);
+        bool renamed = login != user.Username;
+        string? loginConflict = renamed ? await CheckLoginAsync(dir, login, user.Id, cancel) : null;
+        if (renamed && loginConflict is null)
+        {
+            user.Username = login;
+        }
+
+        (bool moved, string? addressConflict) = await ApplyAddressAsync(dir, entry, user, cancel);
+        return (different.Length > 0 || (renamed && loginConflict is null) || moved, loginConflict ?? addressConflict);
+    }
+
+    /// <summary>
+    /// The address of the directory becomes the one of the account (not confirmed: the directory of a company proves nothing) when it is in a domain of the
+    /// company, nobody else has it, and the person has no own mailbox with another one. Else it is the contact address.
+    /// </summary>
+    private async Task<(bool Changed, string? Conflict)> ApplyAddressAsync(DirectoryConnection dir, DirectoryUser entry, User user, CancellationToken cancel)
+    {
+        if (AddressOf(dir, entry) is not { } address)
+        {
+            return (false, null);
+        }
+
+        bool isContact = IsContactOf(user, address);
+        if (address == user.Email)
+        {
+            user.ContactEmail = isContact ? null : user.ContactEmail;   // it says the same twice
+            return (isContact, null);
+        }
+
+        string? conflict = null;
+        if (await IsOurDomainAsync(dir, address, cancel) && !await HasOtherMailboxAsync(user, address, cancel))
+        {
+            conflict = await _names.CheckEmailAsync(address, user.Id == 0 ? null : user.Id, user.TenantId, cancel);
+            if (conflict is null)
             {
-                assign(value);
-                changed = true;
+                user.SetEmail(address, await _names.IsProvenByMailboxAsync(user.Id, address, cancel) ? DateTime.UtcNow : null);
+                user.ContactEmail = isContact ? null : user.ContactEmail;
+                return (true, null);
             }
         }
 
-        Set(user.DirectoryDn, entry.Dn, v => user.DirectoryDn = v);
-        Set(user.DirectoryUid, entry.Uid, v => user.DirectoryUid = v);
-        Set(user.DisplayName, entry.DisplayName.Trim(), v => user.DisplayName = v);
-
-        // What the mapper has no attribute for, or the directory has no value for, stays as an administrator made it.
-        if (!string.IsNullOrWhiteSpace(dir.EmailAttribute) && entry.Email is { } email)
+        if (isContact)
         {
-            Set(user.ContactEmail, email, v => user.ContactEmail = v);
+            return (false, conflict);
         }
 
-        if (!string.IsNullOrWhiteSpace(dir.FirstNameAttribute) && entry.FirstName is { } first)
+        user.ContactEmail = address;
+        await DoubtOldAddressAsync(dir, user, cancel);
+        return (true, conflict);
+    }
+
+    /// <summary>
+    /// The directory gives somebody another address, and it could not become the one of the account: the old one signs them in as before, but the company
+    /// may give it to somebody else now, so it proves nothing any more. An address outside the company is not the directory's business.
+    /// </summary>
+    private async Task DoubtOldAddressAsync(DirectoryConnection dir, User user, CancellationToken cancel)
+    {
+        if (user.DirectoryId is null || user.EmailConfirmedDate is null || user.Email is not { } old)
         {
-            Set(user.FirstName, first, v => user.FirstName = v);
+            return;
         }
 
-        if (!string.IsNullOrWhiteSpace(dir.LastNameAttribute) && entry.LastName is { } last)
+        if (await IsOurDomainAsync(dir, old, cancel) && !await _names.IsOwnMailboxAddressAsync(user.Id, user.TenantId, old, cancel))
         {
-            Set(user.LastName, last, v => user.LastName = v);
+            user.SetEmail(old, null);
         }
+    }
 
-        if (!string.IsNullOrWhiteSpace(dir.JobTitleAttribute) && entry.JobTitle is { } job)
-        {
-            Set(user.JobTitle, job, v => user.JobTitle = v);
-        }
-
-        if (!string.IsNullOrWhiteSpace(dir.PhoneAttribute) && entry.Phone is { } phone)
-        {
-            Set(user.Phone, phone, v => user.Phone = v);
-        }
-
-        if (!string.IsNullOrWhiteSpace(dir.MobileAttribute) && entry.Mobile is { } mobile)
-        {
-            Set(user.Mobile, mobile, v => user.Mobile = v);
-        }
-
-        if (!string.IsNullOrWhiteSpace(dir.DepartmentAttribute) && entry.Department is { } department)
-        {
-            Set(user.Department, department, v => user.Department = v);
-        }
-
-        return changed;
+    /// <summary>Whether the person has an own mailbox at home that does not have this address: its address names them then, not the one of the directory.</summary>
+    private async Task<bool> HasOtherMailboxAsync(User user, string address, CancellationToken cancel)
+    {
+        List<string> own = await _db.MailboxAliases.IgnoreQueryFilters()
+            .Where(a => a.TenantId == user.TenantId && a.Mailbox!.Type == MailboxType.Personal && a.Mailbox.OwnerUserId == user.Id && !a.Address.StartsWith(MailAddresses.CatchAllPrefix))
+            .Select(a => a.Address).ToListAsync(cancel);
+        return own.Count > 0 && !own.Contains(address);
     }
 
     /// <summary>
@@ -471,7 +707,7 @@ public sealed class DirectoryProvisioner
     /// </summary>
     public async Task<DirectorySyncResult> SyncAsync(DirectoryConnection dir, CancellationToken cancel = default)
     {
-        List<User> users = await _db.Users.IgnoreQueryFilters().Where(u => u.DirectoryId == dir.Id).ToListAsync(cancel);
+        List<User> users = await _db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.DirectoryId == dir.Id).OrderBy(u => u.Id).ToListAsync(cancel);
         int updated = 0, blocked = 0, unblocked = 0;
         var notes = new List<string>();
         try
@@ -481,32 +717,32 @@ public sealed class DirectoryProvisioner
                 cancel.ThrowIfCancellationRequested();
                 DirectoryUser? entry = !string.IsNullOrWhiteSpace(user.DirectoryDn) ? await _directories.ReadUserAsync(dir, user.DirectoryDn, cancel) : null;
                 entry ??= (await _directories.FindUserAsync(dir, LoginOf(user), cancel)).User;
-
-                bool allowed = entry is { Disabled: false };
-                if (!allowed)
+                if (entry is not { Disabled: false })
                 {
-                    if (user.DirectoryDisabledDate is null)
+                    if (await BlockAsync(dir, user, cancel))
                     {
-                        user.DirectoryDisabledDate = DateTime.UtcNow;
                         blocked++;
                         notes.Add($"{user.AccountName} cannot sign in any more.");
-                        await EndSessionsAsync(user, cancel);
-                        await _log.WarnAsync(ActivityCategory.Admin, $"User '{user.AccountName}' was blocked: the directory '{dir.Name}' has them gone, disabled or outside the group.", tenantId: user.TenantId, userId: user.Id);
                     }
 
                     continue;
                 }
 
-                if (user.DirectoryDisabledDate is not null)
+                PersonChange change = await KeepInStepAsync(dir, entry, user, cancel);
+                if (change.LetInAgain)
                 {
-                    user.DirectoryDisabledDate = null;
                     unblocked++;
                     notes.Add($"{user.AccountName} can sign in again.");
                 }
 
-                if (Apply(dir, entry!, user))
+                if (change.Updated)
                 {
                     updated++;
+                }
+
+                if (change.Conflict is not null)
+                {
+                    notes.Add($"{user.AccountName}: {change.Conflict}");
                 }
             }
 
@@ -523,18 +759,48 @@ public sealed class DirectoryProvisioner
             dir.LastSyncOk = false;
             dir.LastSyncMessage = "Not compared: " + ex.Message;
             await _db.SaveChangesAsync(cancel);
-            return new DirectorySyncResult(false, dir.LastSyncMessage, users.Count, 0, 0, 0, notes);
+            return new DirectorySyncResult(false, dir.LastSyncMessage, users.Count, updated, blocked, unblocked, notes);
         }
     }
 
-    /// <summary>The sessions of a user that may not sign in any more end now, not when their cookie runs out, and their devices are told nothing any more.</summary>
-    private async Task EndSessionsAsync(User user, CancellationToken cancel)
+    /// <summary>The directory lets somebody in no longer. One transaction, and not through the tracked user: the row may belong to another tenant than the open one. Returns whether that is new.</summary>
+    private async Task<bool> BlockAsync(DirectoryConnection dir, User user, CancellationToken cancel)
     {
-        await _db.UserSessions.Where(s => s.UserId == user.Id).ExecuteDeleteAsync(cancel);
-        await _db.PushSubscriptions.Where(s => s.UserId == user.Id).ExecuteDeleteAsync(cancel);
-        _sessions.InvalidateUser(user.Id);
-        _cache.Forget(user.Id);
+        DateTime now = DateTime.UtcNow;
+        await using (IDbContextTransaction transaction = await _db.Database.BeginTransactionAsync(cancel))
+        {
+            int blocked = await _db.Users.IgnoreQueryFilters()
+                .Where(u => u.Id == user.Id && u.DirectoryId == dir.Id && u.DirectoryDisabledDate == null)
+                .ExecuteUpdateAsync(set => set.SetProperty(u => u.DirectoryDisabledDate, now).SetProperty(u => u.UpdateDate, now), cancel);
+            if (blocked == 0)
+            {
+                return false;
+            }
+
+            await EndSessionsAsync(user.Id, cancel);
+            await transaction.CommitAsync(cancel);
+        }
+
+        Forget(user.Id);
+        await _log.WarnAsync(ActivityCategory.Admin, $"User '{user.AccountName}' was blocked: the directory '{dir.Name}' has them gone, disabled or outside the group.", tenantId: user.TenantId, userId: user.Id);
+        return true;
+    }
+
+    /// <summary>The sessions of a user that may not sign in any more end now, not when their cookie runs out, and their devices are told nothing any more. After the commit: <see cref="Forget"/>.</summary>
+    private async Task EndSessionsAsync(long userId, CancellationToken cancel)
+    {
+        await _db.UserSessions.Where(s => s.UserId == userId).ExecuteDeleteAsync(cancel);
+        await _db.PushSubscriptions.Where(s => s.UserId == userId).ExecuteDeleteAsync(cancel);
+    }
+
+    private void Forget(long userId)
+    {
+        _sessions.InvalidateUser(userId);
+        _cache.Forget(userId);
     }
 }
+
+/// <summary>Somebody who is here already. <paramref name="ByAddress"/>: a local user known by the address only, not by the login.</summary>
+public sealed record KnownPerson(long UserId, long? DirectoryId, bool ByAddress);
 
 public sealed record DirectorySyncResult(bool Ok, string Message, int Users, int Updated, int Blocked, int UnblockedAgain, IReadOnlyList<string> Notes);

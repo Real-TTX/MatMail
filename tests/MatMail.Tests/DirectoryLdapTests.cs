@@ -272,7 +272,7 @@ public class DirectoryLdapSignInTests : IAsyncLifetime
         Assert.True(outcome.Succeeded);
         User user = await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Username == "fry"));
         Assert.Equal("Philip J. Fry", user.DisplayName);
-        Assert.Equal("fry@planetexpress.com", user.ContactEmail);
+        Assert.Equal((null, "fry@planetexpress.com"), (user.Email, user.ContactEmail));   // no domain of the company
         Assert.Equal("Delivery boy", user.JobTitle);
         Assert.Equal(_seed.Tenant.Id, user.TenantId);
         Assert.False((await SignInAsync("fry", "wrong")).Succeeded);

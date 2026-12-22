@@ -44,6 +44,10 @@
                             case MatMail.Pages.Admin.Directories.ImportModel.PersonState.Local:
                                 <mm-badge kind="info">@L["Local user"]</mm-badge>
                                 break;
+                            case MatMail.Pages.Admin.Directories.ImportModel.PersonState.SameAddress:
+                                <mm-badge kind="info">@L["Local user"]</mm-badge>
+                                <small class="mat-muted">@L["There is already a person with this address."]</small>
+                                break;
                             case MatMail.Pages.Admin.Directories.ImportModel.PersonState.Taken:
                                 <mm-badge kind="warn">@L["Login name in use"]</mm-badge>
                                 break;
@@ -68,7 +72,7 @@
         <mm-field asp-for="Input.CreateMailbox" kind="checkbox"
                   label='@L["A personal mailbox, with the address of the directory when it is one of the domains of the tenant"]' />
         <mm-field asp-for="Input.SwitchExisting" kind="checkbox"
-                  label='@L["People who are local users already (same login name) sign in through the directory from now on: their old password stops working"]' />
+                  label='@L["People who are here already (same username or address) sign in through the directory from now on: their old password stops working"]' />
     </mm-form-section>
 
     <mm-button-row>

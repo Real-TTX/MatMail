@@ -209,7 +209,7 @@ public class DirectoryAdSignInTests : IAsyncLifetime
 
         User fry = await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Username == "fry"));
         Assert.Equal("Philip Fry", fry.DisplayName);
-        Assert.Equal("fry@example.test", fry.ContactEmail);
+        Assert.Equal(("fry@example.test", null, null), (fry.Email, fry.EmailConfirmedDate, fry.ContactEmail));   // a domain of the company; he has no mailbox that proves it
         Assert.Equal("Delivery boy", fry.JobTitle);
         Assert.Equal("Delivery", fry.Department);
         Assert.True(Guid.TryParse(fry.DirectoryUid, out _));
@@ -253,7 +253,7 @@ public class DirectoryAdSignInTests : IAsyncLifetime
 
         Assert.True(result.Ok, result.Message);
         Assert.Equal(1, result.Blocked);
-        Assert.Contains(result.Notes, n => n.StartsWith("zoidberg "));
+        Assert.Contains(result.Notes, n => n.StartsWith("zoidberg@example.test "));
         Assert.False((await SignInAsync("zoidberg", "Zoidberg-Passw0rd!1")).Succeeded);
         Assert.True((await SignInAsync("fry", "Fry-Passw0rd!1")).Succeeded);
     }

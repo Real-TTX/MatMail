@@ -42,6 +42,8 @@ public static class ServiceRegistration
         services.AddScoped<SystemMail>();
         services.TryAddSingleton<IMxResolver, DnsMxResolver>();   // SystemMail sends without the worker of the queue
         services.AddSingleton<TryLimiter>();
+        services.AddSingleton<WebAddress>();
+        services.AddScoped<AccountService>();
         services.AddScoped<TwoFactorPolicy>();
         services.AddScoped<AppPasswordService>();
         services.AddSingleton<DirectoryPasswordCache>();

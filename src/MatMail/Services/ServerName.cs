@@ -1,6 +1,7 @@
 using System.Net;
 using MatMail.Configuration;
 using MatMail.Data;
+using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace MatMail.Services;
 
@@ -106,16 +107,29 @@ public sealed class ServerName(AppConfig config, ActivityLogger log, Certificate
     }
 }
 
-/// <summary>Lets <see cref="ServerName"/> learn the name from the requests of platform administrators while none is set.</summary>
+/// <summary>
+/// Lets <see cref="ServerName"/> learn the name from the requests of platform administrators while none is set, and <see cref="WebAddress"/> the
+/// addresses they open pages under.
+/// </summary>
 public sealed class ServerNameMiddleware(RequestDelegate next)
 {
-    public async Task InvokeAsync(HttpContext http, ServerName serverName, CurrentUser current)
+    public async Task InvokeAsync(HttpContext http, ServerName serverName, WebAddress webAddress, CurrentUser current)
     {
-        if (serverName.IsUnset && current.IsSystemAdmin && HttpMethods.IsGet(http.Request.Method))
+        if (current.IsSystemAdmin && HttpMethods.IsGet(http.Request.Method))
         {
-            await serverName.LearnFromAsync(http.Request, current.UserId);
+            if (serverName.IsUnset)
+            {
+                await serverName.LearnFromAsync(http.Request, current.UserId);
+            }
+
+            if (IsPage(http))
+            {
+                await webAddress.LearnAsync(http.Request);
+            }
         }
 
         await next(http);
     }
+
+    private static bool IsPage(HttpContext http) => http.GetEndpoint()?.Metadata.GetMetadata<PageActionDescriptor>() is not null;
 }

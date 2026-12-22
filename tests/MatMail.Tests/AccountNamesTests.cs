@@ -392,7 +392,7 @@ public class AccountNamesTests : IAsyncLifetime
         Assert.False(await names.UsernamesInUseAsync());
     }
 
-    public enum Way { NewPerson, NewUsername, ChangedPerson, ChangedUsername, MailboxAddress, ChangedAddress, NewOwner, Setup }
+    public enum Way { NewPerson, NewUsername, ChangedPerson, ChangedUsername, MailboxAddress, ChangedAddress, NewOwner, Setup, OwnEmail }
 
     /// <summary>
     /// Eva signs in with an address and a username, and Bob with the address of his mailbox. Whichever way somebody else tries to get one of these
@@ -407,6 +407,7 @@ public class AccountNamesTests : IAsyncLifetime
     [InlineData(Way.ChangedAddress)]
     [InlineData(Way.NewOwner)]
     [InlineData(Way.Setup)]
+    [InlineData(Way.OwnEmail)]
     public async Task Nobody_takes_the_address_or_the_username_of_somebody_else(Way way)
     {
         const string address = "eva@example.test";
@@ -489,6 +490,14 @@ public class AccountNamesTests : IAsyncLifetime
                 }
 
                 break;
+            case Way.OwnEmail:
+                var account = scope.ServiceProvider.GetRequiredService<AccountService>();
+                Task<EmailRequest> WantAsync(string wanted) => account.RequestEmailAsync(wanted, new Reauthentication(Password, null, null, null));
+                await MailboxAsync(_a, thief.Id, "free@example.test");
+                Assert.Equal(new EmailRequest(EmailRequestStatus.Refused, AccountNames.EmailTaken), await WantAsync(" EVA@example.test"));
+                Assert.Equal(new EmailRequest(EmailRequestStatus.Refused, AccountNames.EmailTaken), await WantAsync($"bob@{TestHost.Domain}"));
+                Assert.Equal(new EmailRequest(EmailRequestStatus.Changed), await WantAsync("free@example.test"));
+                break;
         }
 
         // Eva and Bob are who they were
@@ -505,7 +514,7 @@ public class AccountNamesTests : IAsyncLifetime
     public void Only_the_named_files_write_an_e_mail()
     {
         // Every other file has to go through UserService: the address signs somebody in, and a date that says "confirmed" proves who they are.
-        string[] writers = [Path.Combine("Data", "Entities", "Identity.cs"), Path.Combine("Services", "UserService.cs")];
+        string[] writers = [Path.Combine("Data", "Entities", "Identity.cs"), Path.Combine("Services", "AccountService.cs"), Path.Combine("Services", "UserService.cs")];
 
         string source = Path.Combine(RepositoryRoot(), "src", "MatMail");
         string[] found = Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories)

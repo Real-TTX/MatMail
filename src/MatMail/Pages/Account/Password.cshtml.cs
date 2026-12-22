@@ -1,14 +1,12 @@
 using System.Security.Claims;
-using MatMail.Data;
 using MatMail.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Account;
 
-public class PasswordModel(MatMailDbContext db, SignInService signIn, UserService users, CurrentUser currentUser, IStringLocalizer<SharedResource> l) : PageModel
+public class PasswordModel(AccountService account, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty]
     public InputModel Input { get; set; } = new();
@@ -33,13 +31,6 @@ public class PasswordModel(MatMailDbContext db, SignInService signIn, UserServic
             return Page();
         }
 
-        string? loginName = currentUser.AccountName;
-        SignInOutcome check = await signIn.ValidateCredentialsAsync(loginName, Input.Current, HttpContext.ClientAddress());
-        if (!check.Succeeded)
-        {
-            ModelState.AddModelError("Input.Current", l["The current password is wrong."]);
-        }
-
         string? strength = SignInService.ValidatePasswordStrength(Input.New);
         if (strength is not null)
         {
@@ -55,11 +46,11 @@ public class PasswordModel(MatMailDbContext db, SignInService signIn, UserServic
             return Page();
         }
 
-        Guid.TryParse(User.FindFirstValue(AppClaims.SessionToken), out Guid token);
-        string? error = await users.ChangePasswordAsync(currentUser.UserId!.Value, Input.New, token);
+        Guid? session = Guid.TryParse(User.FindFirstValue(AppClaims.SessionToken), out Guid token) ? token : null;
+        string? error = await account.ChangePasswordAsync(Input.Current, Input.New, session, HttpContext.ClientAddress());
         if (error is not null)
         {
-            ModelState.AddModelError(string.Empty, l[error]);
+            ModelState.AddModelError("Input.Current", l[error == SignInService.WrongPasswordMessage ? "The current password is wrong." : error]);
             return Page();
         }
 
@@ -67,6 +58,5 @@ public class PasswordModel(MatMailDbContext db, SignInService signIn, UserServic
         return Redirect("/Account/Password");
     }
 
-    private async Task LoadAsync()
-        => DirectoryName = await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId && u.DirectoryId != null).Select(u => u.DirectoryConnection!.Name).FirstOrDefaultAsync();
+    private async Task LoadAsync() => DirectoryName = (await account.GetAsync()).DirectoryName;
 }

@@ -318,6 +318,19 @@ public sealed class LocalSignInTests(PlatformFactory site) : IClassFixture<Platf
         Assert.Equal(HttpStatusCode.Redirect, signedOut.StatusCode);
         Assert.Equal("/Account/Login", signedOut.Headers.Location!.OriginalString);
     }
+
+    [DbTheory]
+    [InlineData("/Account/Setup")]
+    [InlineData("/Account/Setup/")]
+    [InlineData("/account/setup/")]
+    public async Task The_setup_page_is_closed_once_there_is_somebody_however_its_address_is_written(string address)
+    {
+        HttpResponseMessage page = await site.Browser().GetAsync(address);
+        Assert.Equal((HttpStatusCode.Redirect, "/"), (page.StatusCode, page.Headers.Location?.OriginalString));
+
+        HttpResponseMessage upload = await SignIn.PostAsync(site.Browser(), "/Account/Login", address + "?handler=Upload");
+        Assert.Equal((HttpStatusCode.Redirect, "/"), (upload.StatusCode, upload.Headers.Location?.OriginalString));
+    }
 }
 
 /// <summary>With <c>MATIDENTITY_AUTHORITY</c>: the automatic sign-in at MatIdentity, the local way in with <c>?local=1</c>.</summary>

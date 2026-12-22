@@ -37,7 +37,8 @@ public sealed class SetupRedirectMiddleware
             _state.HasUsers = true;
         }
 
-        bool isSetupPath = path.Equals(SetupPath, StringComparison.OrdinalIgnoreCase);
+        // by segments, like the routing: a slash at the end is the same page
+        bool isSetupPath = path.StartsWithSegments(SetupPath, StringComparison.OrdinalIgnoreCase);
         if (!_state.HasUsers && !isSetupPath)
         {
             context.Response.Redirect(SetupPath);

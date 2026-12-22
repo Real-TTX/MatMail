@@ -43,7 +43,8 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 .mm-company-menu { width: max-content; max-width: min(22rem, 100vw - 2rem); }
 .mm-company-menu .mat-menu__item { padding-block: var(--mat-space-2); line-height: 1.3; }
 .mm-company-menu .mat-menu__item > span { min-width: 0; overflow-wrap: anywhere; }
-.mm-company-menu .mat-menu__item[aria-current="page"] { font-weight: 650; color: var(--mat-accent-text); }
+/* The open one is the strongest line of the popup: the colour of the brand is weaker than the text on a dark page. */
+.mm-company-menu .mat-menu__item:is([aria-checked="true"], [aria-current="page"]) { font-weight: 700; color: var(--mat-text); }
 .mm-company-menu .mat-menu__item[aria-current="page"] .mat-menu__check { visibility: visible; }
 .mm-menu-line { display: block; color: var(--mat-text-muted); font-size: var(--mat-fs-xs); font-weight: 400; }
 
@@ -99,6 +100,7 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 /* A sentence and what to do about it: an invitation, a step that is still open. On a phone the buttons stand below. */
 .mm-next, .mm-step { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mat-space-2) var(--mat-space-4); }
 .mm-next form, .mm-step form { display: flex; flex-wrap: wrap; gap: var(--mat-space-2); }
+@media (min-width: 721px) { .mat-alert:has(> .mat-alert__body > .mm-next) { align-items: center; } }
 
 /* The mail client fills the whole content area: no page padding, no scrolling of the page itself (the panes scroll). */
 .mat-app[data-area="mail"] .mat-main { overflow: hidden; }

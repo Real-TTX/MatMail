@@ -4,7 +4,8 @@ namespace MatMail.Services;
 
 /// <summary>
 /// Two-factor authentication can be required (by the policy of the tenant or by a role). Whoever is bound to it but has not set it
-/// up yet may only open the page where that happens, sign out, and fetch what pages need to be drawn: everything else leads there.
+/// up yet may only open the page where that happens, show there that it is them, sign out, go on to another company, and fetch what pages need to be
+/// drawn: everything else leads there. A company somebody only visits may demand it, so the way back home has to stay open.
 /// A forced password change comes first (the password page lets the user through, so the two never lead in circles).
 /// </summary>
 public sealed class TwoFactorSetupMiddleware
@@ -12,7 +13,7 @@ public sealed class TwoFactorSetupMiddleware
     public const string SecurityPath = "/Account/Security";
 
     // "/Error" is where a refused request (the 403 of the mail API) is re-executed to be answered; it shows nothing but the error.
-    private static readonly string[] AllowedPages = { "/Account/Logout", "/Account/Language", "/healthz", "/Error" };
+    private static readonly string[] AllowedPages = { "/Account/Logout", "/Account/Language", "/Account/SwitchTenant", "/healthz", "/Error" };
 
     private readonly RequestDelegate _next;
 
@@ -26,7 +27,7 @@ public sealed class TwoFactorSetupMiddleware
             && user.FindFirstValue(AppClaims.TwoFactor) != "1"
             && user.FindFirstValue(AppClaims.MustChangePassword) != "1";
 
-        if (mustSetUp && !IsAllowed(context.Request.Path))
+        if (mustSetUp && !IsAllowed(context.Request))
         {
             if (context.Request.Path.StartsWithSegments("/api"))
             {
@@ -41,11 +42,9 @@ public sealed class TwoFactorSetupMiddleware
         await _next(context);
     }
 
-    private static bool IsAllowed(PathString path)
-    {
-        string value = path.Value ?? string.Empty;
-        return value.Equals(SecurityPath, StringComparison.OrdinalIgnoreCase)
-            || AllowedPages.Any(page => value.StartsWith(page, StringComparison.OrdinalIgnoreCase))
-            || GatePaths.IsStatic(value);
-    }
+    private static bool IsAllowed(HttpRequest request)
+        => request.Path.Equals(SecurityPath, StringComparison.OrdinalIgnoreCase)
+            || GatePaths.IsOneOf(request.Path, AllowedPages)
+            || GatePaths.IsSignInAgain(request)
+            || GatePaths.IsStatic(request.Path.Value ?? string.Empty);
 }

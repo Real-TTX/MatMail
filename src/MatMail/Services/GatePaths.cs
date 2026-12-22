@@ -11,4 +11,14 @@ public static class GatePaths
 
     /// <summary>The toolkit, style sheets, scripts, icons, logos and accent of a tenant and the favicon that every page needs to be drawn.</summary>
     public static bool IsStatic(string path) => StaticPrefixes.Any(prefix => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>One of these pages, by segments like the routing: a slash at the end is the same page.</summary>
+    public static bool IsOneOf(PathString path, params string[] pages) => pages.Any(page => path.StartsWithSegments(page));
+
+    /// <summary>
+    /// Whether it is really them, somebody without a password here shows by a fresh sign-in through MatIdentity (<see cref="TwoFactorService.SignInAgainMessage"/>).
+    /// The page behind a gate asks for it, so the way there is open; the sign-in page as such is not.
+    /// </summary>
+    public static bool IsSignInAgain(HttpRequest request)
+        => HttpMethods.IsGet(request.Method) && request.Path.StartsWithSegments("/Account/Login") && request.Query["again"] == "1";
 }

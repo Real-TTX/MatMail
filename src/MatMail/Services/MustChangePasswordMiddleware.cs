@@ -15,7 +15,7 @@ public sealed class MustChangePasswordMiddleware
     {
         if (context.User.Identity?.IsAuthenticated == true
             && context.User.FindFirstValue(AppClaims.MustChangePassword) == "1"
-            && !IsAllowed(context.Request.Path))
+            && !IsAllowed(context.Request))
         {
             context.Response.Redirect(PasswordPath);
             return;
@@ -24,13 +24,9 @@ public sealed class MustChangePasswordMiddleware
         await _next(context);
     }
 
-    private static bool IsAllowed(PathString path)
-    {
-        string value = path.Value ?? string.Empty;
-        return value.Equals(PasswordPath, StringComparison.OrdinalIgnoreCase)
-            || value.StartsWith("/Account/Logout", StringComparison.OrdinalIgnoreCase)
-            || value.StartsWith("/Account/Language", StringComparison.OrdinalIgnoreCase)
-            || value.StartsWith("/healthz", StringComparison.OrdinalIgnoreCase)
-            || GatePaths.IsStatic(value);
-    }
+    private static bool IsAllowed(HttpRequest request)
+        => request.Path.Equals(PasswordPath, StringComparison.OrdinalIgnoreCase)
+            || GatePaths.IsOneOf(request.Path, "/Account/Logout", "/Account/Language", "/healthz")
+            || GatePaths.IsSignInAgain(request)
+            || GatePaths.IsStatic(request.Path.Value ?? string.Empty);
 }

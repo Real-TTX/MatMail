@@ -140,7 +140,7 @@ public class TwoFactorSetupMiddlewareTests
             new SessionSnapshot(1, 1, "Home", 1, "alice", "Alice", false, mustChangePassword, new[] { Permissions.MailUse }, null, null, null, null, null, null, true, DateTime.UtcNow.AddDays(1), enabled, required),
             Guid.NewGuid());
 
-    private static async Task<(bool Reached, int Status, string? Location)> RunAsync(ClaimsPrincipal user, string path)
+    private static async Task<(bool Reached, int Status, string? Location)> RunAsync(ClaimsPrincipal user, string address, string method = "GET")
     {
         bool reached = false;
         var middleware = new TwoFactorSetupMiddleware(_ =>
@@ -149,7 +149,9 @@ public class TwoFactorSetupMiddlewareTests
             return Task.CompletedTask;
         });
         var context = new DefaultHttpContext { User = user };
-        context.Request.Path = path;
+        context.Request.Method = method;
+        context.Request.Path = address.Split('?')[0];
+        context.Request.QueryString = new QueryString(address.Contains('?') ? address[address.IndexOf('?')..] : string.Empty);
 
         await middleware.InvokeAsync(context);
 
@@ -167,6 +169,14 @@ public class TwoFactorSetupMiddlewareTests
     [InlineData("/Account/Sessions")]
     [InlineData("/Account/MailPrograms")]
     [InlineData("/Account/Security/Elsewhere")]
+    [InlineData("/Account/Companies")]
+    [InlineData("/Account/SwitchTenants")]
+    [InlineData("/Account/TwoFactor?again=1")]
+    [InlineData("/Account/Login")]
+    [InlineData("/Account/Login?again=0")]
+    [InlineData("/Account/Login?local=1")]
+    [InlineData("/Account/Logins?again=1")]
+    [InlineData("/Mail?again=1")]
     public async Task Everything_leads_to_the_set_up_page(string path)
     {
         (bool reached, int status, string? location) = await RunAsync(Principal(required: true, enabled: false), path);
@@ -181,6 +191,10 @@ public class TwoFactorSetupMiddlewareTests
     [InlineData("/account/security")]
     [InlineData("/Account/Logout")]
     [InlineData("/Account/Language")]
+    [InlineData("/Account/SwitchTenant")]
+    [InlineData("/account/switchtenant/")]
+    [InlineData("/Account/Login?again=1")]
+    [InlineData("/account/login/?returnUrl=%2FAccount%2FSecurity&again=1")]
     [InlineData("/healthz")]
     [InlineData("/Error")]
     [InlineData("/css/matmail.css")]
@@ -193,6 +207,15 @@ public class TwoFactorSetupMiddlewareTests
 
         Assert.True(reached);
         Assert.Null(location);
+    }
+
+    [Fact]
+    public async Task Another_company_is_opened_by_a_form_and_signing_in_again_starts_with_a_link()
+    {
+        ClaimsPrincipal held = Principal(required: true, enabled: false);
+
+        Assert.True((await RunAsync(held, "/Account/SwitchTenant", "POST")).Reached);
+        Assert.False((await RunAsync(held, "/Account/Login?again=1", "POST")).Reached);
     }
 
     [Theory]

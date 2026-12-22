@@ -194,11 +194,13 @@ public class GateAddressTests
     [InlineData("/Admin/Users/Edit")]
     public void The_addresses_of_the_mail_stay_closed_even_when_they_end_in_a_file_name(string path) => Assert.False(GatePaths.IsStatic(path));
 
-    private static async Task<bool> ReachedWhileHeldBackAsync(string path)
+    private static async Task<bool> ReachedWhileHeldBackAsync(string address, string method)
     {
         var user = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(AppClaims.MustChangePassword, "1") }, "test"));
         var context = new DefaultHttpContext { User = user };
-        context.Request.Path = path;
+        context.Request.Method = method;
+        context.Request.Path = address.Split('?')[0];
+        context.Request.QueryString = new QueryString(address.Contains('?') ? address[address.IndexOf('?')..] : string.Empty);
         bool reached = false;
         await new MustChangePasswordMiddleware(_ =>
         {
@@ -216,8 +218,16 @@ public class GateAddressTests
     [InlineData("/api/mail/messages/12/cid/logo.png", false)]
     [InlineData("/Mail", false)]
     [InlineData("/Admin", false)]
-    public async Task Somebody_who_has_to_change_the_password_first_reaches_nothing_else(string path, bool open)
-        => Assert.Equal(open, await ReachedWhileHeldBackAsync(path));
+    [InlineData("/Account/Login?again=1", true)]              // to show that it is them, without a password here
+    [InlineData("/account/login/?again=1&returnUrl=%2FAccount%2FPassword", true)]
+    [InlineData("/Account/Login?again=1", false, "POST")]
+    [InlineData("/Account/Login", false)]
+    [InlineData("/Account/Login?again=0", false)]
+    [InlineData("/Account/Logins?again=1", false)]
+    [InlineData("/Mail?again=1", false)]
+    [InlineData("/Account/SwitchTenant", false, "POST")]      // the password is theirs in every company
+    public async Task Somebody_who_has_to_change_the_password_first_reaches_nothing_else(string address, bool open, string method = "GET")
+        => Assert.Equal(open, await ReachedWhileHeldBackAsync(address, method));
 }
 
 public class EnrolmentPasswordTests : IAsyncLifetime

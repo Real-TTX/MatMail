@@ -3,9 +3,13 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MatMail.Configuration;
+using MatMail.Data;
+using MatMail.Services;
 using MatMail.Tests.Support;
 using MatPlatform;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MatMail.Tests;
 
@@ -317,6 +321,36 @@ public sealed class LocalSignInTests(PlatformFactory site) : IClassFixture<Platf
         HttpResponseMessage signedOut = await SignIn.PostAsync(browser, "/Account", "/Account/Logout");
         Assert.Equal(HttpStatusCode.Redirect, signedOut.StatusCode);
         Assert.Equal("/Account/Login", signedOut.Headers.Location!.OriginalString);
+    }
+
+    [DbFact]
+    public async Task Somebody_who_is_switched_off_reads_it_only_after_the_right_password()
+    {
+        using (IServiceScope scope = site.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAsSystem();
+            long tenant = await scope.ServiceProvider.GetRequiredService<MatMailDbContext>().Tenants.Select(t => t.Id).FirstAsync();
+            (User? user, string? error) = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(
+                new UserInput { Username = "switched-off", DisplayName = "Switched off", Password = PlatformFactory.AdminPassword, IsActive = false, CreateMailbox = false }, tenant);
+            Assert.Null(error);
+            Assert.NotNull(user);
+        }
+
+        async Task<string> AnswerAsync(string password)
+        {
+            HttpResponseMessage response = await SignIn.PostAsync(site.Browser(), "/Account/Login", "/Account/Login", new Dictionary<string, string>
+            {
+                ["Input.LoginName"] = "switched-off",
+                ["Input.Password"] = password,
+            });
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return await response.Content.ReadAsStringAsync();
+        }
+
+        Assert.Contains(SignInService.NotActiveMessage, await AnswerAsync(PlatformFactory.AdminPassword));
+        string wrong = await AnswerAsync("Another-Passw0rd!");
+        Assert.DoesNotContain(SignInService.NotActiveMessage, wrong);
+        Assert.Contains("The login name or the password is wrong.", wrong);
     }
 }
 

@@ -35,13 +35,15 @@ public enum SignInMethod
 /// <param name="TwoFactor">The state of the user, when the credentials were right.</param>
 /// <param name="SecondFactorPending">Web sign-in only: the password was right, the session may only be created after a code.</param>
 /// <param name="AppPasswordId">The app password that was used (a protocol sign-in with <see cref="SignInMethod.AppPassword"/>).</param>
+/// <param name="CompanyId">The tenant of the person's own mailbox whose address was typed as the name, else null.</param>
 public sealed record SignInOutcome(
     SignInStatus Status,
     User? User,
     TwoFactorStatus? TwoFactor = null,
     SignInMethod Method = SignInMethod.Password,
     bool SecondFactorPending = false,
-    long? AppPasswordId = null)
+    long? AppPasswordId = null,
+    long? CompanyId = null)
 {
     public bool Succeeded => Status == SignInStatus.Success;
 }
@@ -61,11 +63,15 @@ public sealed class SignInService
 
     public const string WrongPasswordMessage = "The password is wrong.";
 
+    /// <summary>For somebody who is switched off, or whose tenant is. Only said after the right password: before it, it would tell a stranger that the account exists.</summary>
+    public const string NotActiveMessage = "Your account is not active here. Ask your administrator.";
+
     private const int MaxFailedAttempts = 5;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan TouchInterval = TimeSpan.FromMinutes(5);
 
     private readonly MatMailDbContext _db;
+    private readonly AccountNames _names;
     private readonly IHttpContextAccessor _http;
     private readonly PasswordHasher<User> _hasher;
     private readonly SessionCache _cache;
@@ -74,12 +80,14 @@ public sealed class SignInService
     private readonly AppPasswordService _appPasswords;
     private readonly DirectoryProvisioner _directories;
 
-    // Verified against when the login name is unknown, so "no such user" costs as much time as "wrong password".
+    // Verified against when nobody has the name or the person has no password here, so that both cost as much time as a wrong password. Made once:
+    // making it costs as much as a check.
     private static readonly User TimingUser = new() { Username = "timing" };
-    private string? _timingHash;
+    private static readonly Lazy<string> TimingHash = new(() => new PasswordHasher<User>().HashPassword(TimingUser, "timing-only-password"));
 
     public SignInService(
         MatMailDbContext db,
+        AccountNames names,
         IHttpContextAccessor http,
         PasswordHasher<User> hasher,
         SessionCache cache,
@@ -89,6 +97,7 @@ public sealed class SignInService
         DirectoryProvisioner directories)
     {
         _db = db;
+        _names = names;
         _http = http;
         _hasher = hasher;
         _cache = cache;
@@ -97,8 +106,6 @@ public sealed class SignInService
         _appPasswords = appPasswords;
         _directories = directories;
     }
-
-    public static string NormalizeLoginName(string? value) => (value ?? string.Empty).Trim().ToLowerInvariant();
 
     public Task<bool> AnyUsersExistAsync() => _db.Users.IgnoreQueryFilters().AnyAsync();
 
@@ -110,41 +117,24 @@ public sealed class SignInService
     public static string? ValidatePasswordStrength(string? password)
         => string.IsNullOrEmpty(password) || password.Length < MinPasswordLength ? PasswordTooShortMessage : null;
 
-    /// <summary>
-    /// The user for a login name. Mail programs offer the e-mail address as the user name, so the address of a personal mailbox
-    /// signs in its owner as well (addresses are unique across all tenants).
-    /// </summary>
-    private async Task<User?> FindUserAsync(string name)
-    {
-        User? user = await _db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Email == name || u.Username == name);
-        if (user is not null || !name.Contains('@'))
-        {
-            return user;
-        }
-
-        return await _db.MailboxAliases.IgnoreQueryFilters()
-            .Where(a => a.Address == name && a.Mailbox!.Type == MailboxType.Personal && a.Mailbox.OwnerUserId != null)
-            .Select(a => a.Mailbox!.OwnerUser)
-            .FirstOrDefaultAsync();
-    }
-
     /// <summary>The account is locked after too many failures (see <see cref="RegisterFailureAsync"/>).</summary>
     public static bool IsLocked(User user, DateTime now) => user.LockedUntilDate is DateTime lockedUntil && lockedUntil > now;
 
     /// <summary>
-    /// Checks a login name and a password or app password. Used by the web sign-in page and the account pages (<see cref="SignInPurpose.Web"/>:
-    /// the password only; with two-factor authentication on, the code is a second step and the failures stay counted until it is done)
+    /// Checks a name (see <see cref="AccountNames.FindAsync"/>) and a password or app password. Used by the web sign-in page and the account
+    /// pages (<see cref="SignInPurpose.Web"/>: the password only; with two-factor authentication on, the code is a second step and the failures stay counted until it is done)
     /// and by the IMAP and SMTP servers (<see cref="SignInPurpose.Protocol"/>: an app password, or the password while two-factor
     /// authentication is neither on nor required). App passwords are never accepted for the web.
     /// </summary>
     public async Task<SignInOutcome> ValidateCredentialsAsync(
         string? loginName, string? password, string? remoteIp = null, SignInPurpose purpose = SignInPurpose.Web)
     {
-        string name = NormalizeLoginName(loginName);
+        string name = AccountNames.Normalize(loginName);
         password ??= string.Empty;
         DateTime now = DateTime.UtcNow;
 
-        User? user = name.Length == 0 ? null : await FindUserAsync(name);
+        NameHit? hit = await _names.FindAsync(name);
+        User? user = hit?.User;
 
         // Nobody of this name here: a directory may know them (and then lets them in with their password, which is checked right there).
         bool verifiedByDirectory = false;
@@ -156,8 +146,7 @@ public sealed class SignInService
 
         if (user is null)
         {
-            _timingHash ??= _hasher.HashPassword(TimingUser, "timing-only-password");
-            _hasher.VerifyHashedPassword(TimingUser, _timingHash, password);
+            RefuseInTheSameTime(password);
             await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in failed: unknown user '{Truncate(name)}'.", remoteIp: remoteIp);
             return new SignInOutcome(SignInStatus.InvalidCredentials, null);
         }
@@ -193,42 +182,67 @@ public sealed class SignInService
             return new SignInOutcome(SignInStatus.Disabled, null);
         }
 
-        if (check.Verification == PasswordVerificationResult.SuccessRehashNeeded)
-        {
-            user.PasswordHash = _hasher.HashPassword(user, password);
-        }
-
         // With a second step to come the sign-in is not complete: the failures stay counted, so codes cannot be guessed by passing
         // the password step again and again. The second step forgets them (CompleteSignInAsync).
         bool secondFactorPending = purpose == SignInPurpose.Web && twoFactor.Enabled;
-        if (!secondFactorPending)
+        string? newHash = check.Verification == PasswordVerificationResult.SuccessRehashNeeded ? _hasher.HashPassword(user, password) : null;
+        if (newHash is not null || !secondFactorPending)
         {
-            user.FailedLoginCount = 0;
-            user.LockedUntilDate = null;
-            user.LastLoginDate = now;
+            await RecordSuccessAsync(user, newHash, completed: !secondFactorPending, now);
         }
 
-        await _db.SaveChangesAsync();
         if (check.AppPassword is not null)
         {
             await _appPasswords.RecordUseAsync(check.AppPassword, remoteIp, now);
         }
 
-        return new SignInOutcome(SignInStatus.Success, user, twoFactor, check.Method, secondFactorPending, check.AppPassword?.Id);
+        return new SignInOutcome(SignInStatus.Success, user, twoFactor, check.Method, secondFactorPending, check.AppPassword?.Id, hit?.MailboxCompanyId);
     }
 
     /// <summary>
-    /// The password of the person: checked against the hash here, or – for somebody a directory signs in – by the directory.
+    /// Writes what a right password changes, in one statement and not through the tracked user: whoever is signed in may work in another tenant,
+    /// whose context refuses to write this row, and a password that was changed meanwhile must not be replaced by the old one in a new form.
+    /// </summary>
+    /// <param name="newHash">The password hashed the way it is done today, when its hash is from before; null: it stays.</param>
+    /// <param name="completed">No second step is to come: the failures are forgotten and the time is noted.</param>
+    private Task RecordSuccessAsync(User user, string? newHash, bool completed, DateTime now)
+    {
+        string oldHash = user.PasswordHash;
+        return _db.Users.IgnoreQueryFilters().Where(u => u.Id == user.Id).ExecuteUpdateAsync(set =>
+        {
+            set.SetProperty(u => u.UpdateDate, now);
+            if (newHash is not null)
+            {
+                set.SetProperty(u => u.PasswordHash, u => u.PasswordHash == oldHash ? newHash : u.PasswordHash);
+            }
+
+            if (completed)
+            {
+                set.SetProperty(u => u.FailedLoginCount, 0).SetProperty(u => u.LockedUntilDate, (DateTime?)null).SetProperty(u => u.LastLoginDate, now);
+            }
+        });
+    }
+
+    /// <summary>
+    /// The password of the person: checked against the hash here, or – for somebody a directory signs in – by the directory. Somebody without a
+    /// password here is refused whatever they type, and it takes as long as a wrong one.
     /// <paramref name="mayRemember"/>: a success of the last minutes counts (IMAP and SMTP clients sign in all the time).
     /// </summary>
     private async Task<PasswordVerificationResult> VerifyPasswordAsync(User user, string password, bool mayRemember)
     {
         if (user.DirectoryId is null)
         {
-            return _hasher.VerifyHashedPassword(user, user.PasswordHash, password);
+            return user.HasPassword ? _hasher.VerifyHashedPassword(user, user.PasswordHash, password) : RefuseInTheSameTime(password);
         }
 
         return await _directories.VerifyAsync(user, password, mayRemember) ? PasswordVerificationResult.Success : PasswordVerificationResult.Failed;
+    }
+
+    /// <summary>Does the work of a password check and refuses, whatever was typed.</summary>
+    private PasswordVerificationResult RefuseInTheSameTime(string password)
+    {
+        _hasher.VerifyHashedPassword(TimingUser, TimingHash.Value, password);
+        return PasswordVerificationResult.Failed;
     }
 
     /// <summary>

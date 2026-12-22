@@ -201,7 +201,7 @@ public class SetupModel(
             return Page();
         }
 
-        User user = await db.Users.IgnoreQueryFilters().FirstAsync(u => u.Username == SignInService.NormalizeLoginName(Input.Username));
+        User user = await db.Users.IgnoreQueryFilters().FirstAsync(u => u.Username == AccountNames.Normalize(Input.Username));
         await signIn.SignInAsync(user);
         await serverName.LearnFromAsync(Request, user.Id);
         return Redirect("/");

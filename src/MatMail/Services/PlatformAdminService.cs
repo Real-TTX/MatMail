@@ -33,7 +33,7 @@ public sealed class PlatformAdminService(IServiceScopeFactory scopes, CurrentUse
             return NotAllowed;
         }
 
-        string login = (loginName ?? string.Empty).Trim().ToLowerInvariant();
+        string login = AccountNames.Normalize(loginName);
         if (login.Length == 0)
         {
             return "Enter the login name of the person.";

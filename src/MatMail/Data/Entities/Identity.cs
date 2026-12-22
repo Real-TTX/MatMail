@@ -141,7 +141,7 @@ public class User : AuditedEntity, ITenantEntity
     /// <summary>What the account is called in lists and in the log. Not a column: a query writes <c>u.Email ?? u.Username</c>.</summary>
     public string AccountName => Email ?? Username ?? string.Empty;
 
-    /// <summary>A password of this server can sign the person in (not one of a directory, which is not kept here). Not a column.</summary>
+    /// <summary>Whether a password is kept here. Not a column. Somebody of a directory has one that nobody knows (<see cref="DirectoryId"/>): there the directory is asked.</summary>
     public bool HasPassword => PasswordHash.Length > 0;
 
     /// <summary>Gives the account its address or takes it away. Whether it may have it is asked before: <c>AccountNames.CheckEmailAsync</c>.</summary>

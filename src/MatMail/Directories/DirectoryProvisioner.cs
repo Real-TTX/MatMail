@@ -260,7 +260,7 @@ public sealed class DirectoryProvisioner
     public async Task<(User? User, string? Error)> CreateUserAsync(
         DirectoryConnection dir, DirectoryUser entry, long[]? roleIds = null, bool? createMailbox = null, CancellationToken cancel = default)
     {
-        string login = SignInService.NormalizeLoginName(entry.Login);
+        string login = AccountNames.Normalize(entry.Login);
         if (login.Length == 0 || login.Length > 320)
         {
             return (null, "The login name of the entry is empty or too long.");
@@ -326,7 +326,7 @@ public sealed class DirectoryProvisioner
         }
 
         Apply(dir, entry, user);
-        user.Username ??= SignInService.NormalizeLoginName(entry.Login);   // an account known by its address alone: the directory finds it by the login
+        user.Username ??= AccountNames.Normalize(entry.Login);   // an account known by its address alone: the directory finds it by the login
         user.DirectoryId = dir.Id;
         user.DirectoryDisabledDate = null;
         user.MustChangePassword = false;

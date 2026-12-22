@@ -109,9 +109,12 @@ public class LoginModel(
         SignInOutcome result = await signIn.ValidateCredentialsAsync(Input.LoginName, Input.Password, HttpContext.ClientAddress());
         if (!result.Succeeded)
         {
-            ModelState.AddModelError(string.Empty, result.Status == SignInStatus.LockedOut
-                ? l[SignInService.LockedMessage]
-                : l["The login name or the password is wrong."]);
+            ModelState.AddModelError(string.Empty, result.Status switch
+            {
+                SignInStatus.LockedOut => l[SignInService.LockedMessage],
+                SignInStatus.Disabled => l[SignInService.NotActiveMessage],
+                _ => l["The login name or the password is wrong."],
+            });
             Input.Password = string.Empty;
             await ApplyBrandAsync();
             return Page();

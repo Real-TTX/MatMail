@@ -161,6 +161,7 @@
   <data name="A tenant keeps users, mailboxes and settings apart, e.g. “Home” for your family or the name of a company." xml:space="preserve"><value>Ein Mandant hält Benutzer, Postfächer und Einstellungen getrennt, z. B. „Zuhause“ für Ihre Familie oder der Name einer Firma.</value></data>
   <data name="A tenant with that name already exists." xml:space="preserve"><value>Ein Mandant mit diesem Namen existiert bereits.</value></data>
   <data name="A test notification was sent." xml:space="preserve"><value>Eine Testbenachrichtigung wurde gesendet.</value></data>
+  <data name="A username has only letters, digits, dots, dashes and underscores." xml:space="preserve"><value>Ein Benutzername hat nur Buchstaben, Ziffern, Punkte, Binde- und Unterstriche.</value></data>
   <data name="Accent colour" xml:space="preserve"><value>Akzentfarbe</value></data>
   <data name="Accept a self-signed or mismatching certificate (servers in your own network only)" xml:space="preserve"><value>Selbstsigniertes oder nicht passendes Zertifikat akzeptieren (nur für Server im eigenen Netzwerk)</value></data>
   <data name="Access" xml:space="preserve"><value>Zugriff</value></data>
@@ -1229,6 +1230,7 @@
   <data name="SMTP user name" xml:space="preserve"><value>SMTP-Benutzername</value></data>
   <data name="SMTP: connected to {0} (without sign-in)." xml:space="preserve"><value>SMTP: Verbindung zu {0} hergestellt (ohne Anmeldung).</value></data>
   <data name="SMTP: signed in at {0}." xml:space="preserve"><value>SMTP: Anmeldung bei {0} erfolgreich.</value></data>
+  <data name="Somebody signs in with this address." xml:space="preserve"><value>Mit dieser Adresse meldet sich schon eine Person an.</value></data>
   <data name="Somebody the directory lets in gets a user when they sign in for the first time" xml:space="preserve"><value>Wen das Verzeichnis hineinlässt, bekommt bei der ersten Anmeldung einen Benutzer</value></data>
   <data name="Someone who lost their phone can be helped on the user page: “Reset two-factor authentication”." xml:space="preserve"><value>Wer sein Smartphone verloren hat, dem hilft die Benutzerseite: „Zwei-Faktor-Authentifizierung zurücksetzen“.</value></data>
   <data name="Something else is running (a backup or another restore). Wait until it is done." xml:space="preserve"><value>Es läuft gerade etwas anderes (ein Backup oder eine andere Wiederherstellung). Warten Sie, bis es fertig ist.</value></data>
@@ -1525,6 +1527,7 @@
   <data name="This address is already in use." xml:space="preserve"><value>Diese Adresse wird bereits verwendet.</value></data>
   <data name="This device is not registered for notifications." xml:space="preserve"><value>Dieses Gerät ist nicht für Benachrichtigungen angemeldet.</value></data>
   <data name="This domain is already registered." xml:space="preserve"><value>Diese Domäne ist bereits registriert.</value></data>
+  <data name="This e-mail address is taken or belongs to another company." xml:space="preserve"><value>Diese E-Mail-Adresse ist schon vergeben oder gehört zu einer anderen Firma.</value></data>
   <data name="This file is no longer available. Open it again." xml:space="preserve"><value>Diese Datei ist nicht mehr verfügbar. Öffnen Sie sie erneut.</value></data>
   <data name="This is not a valid address or network." xml:space="preserve"><value>Das ist keine gültige Adresse und kein gültiges Netzwerk.</value></data>
   <data name="This is not a valid domain name." xml:space="preserve"><value>Das ist kein gültiger Domänenname.</value></data>
@@ -1546,6 +1549,7 @@
   <data name="This user already has a personal mailbox." xml:space="preserve"><value>Dieser Benutzer hat bereits ein persönliches Postfach.</value></data>
   <data name="This user already has access." xml:space="preserve"><value>Dieser Benutzer hat bereits Zugriff.</value></data>
   <data name="This user has no personal mailbox yet." xml:space="preserve"><value>Dieser Benutzer hat noch kein persönliches Postfach.</value></data>
+  <data name="This username is already in use." xml:space="preserve"><value>Dieser Benutzername ist schon vergeben.</value></data>
   <data name="This version cannot restore the backup." xml:space="preserve"><value>Diese Version kann das Backup nicht wiederherstellen.</value></data>
   <data name="Thunderbird on my laptop" xml:space="preserve"><value>Thunderbird auf meinem Laptop</value></data>
   <data name="Tick this when the provider forwards several addresses or a whole domain to this mailbox: every message is then routed by the address it was sent to, and addresses that no mailbox has end up in Unassigned. Without it, everything in this mailbox counts as mail for the address of the account itself." xml:space="preserve"><value>Haken Sie das an, wenn der Provider mehrere Adressen oder eine ganze Domain an dieses Postfach weiterleitet: Jede Nachricht wird dann nach der Adresse zugestellt, an die sie geschickt wurde, und Adressen, die kein Postfach hat, landen in „Unverteilt“. Ohne den Haken gilt alles in diesem Postfach als Post für die Adresse des Kontos selbst.</value></data>
@@ -1690,6 +1694,7 @@
   <data name="You signed in with your last recovery code. Create new ones under Security in your account." xml:space="preserve"><value>Sie haben sich mit Ihrem letzten Wiederherstellungscode angemeldet. Erstellen Sie neue unter „Sicherheit“ in Ihrem Konto.</value></data>
   <data name="Your access" xml:space="preserve"><value>Ihr Zugriff</value></data>
   <data name="Your account is bound to two-factor authentication: after turning it off you have to set it up again at once." xml:space="preserve"><value>Ihr Konto ist an die Zwei-Faktor-Authentifizierung gebunden: Nach dem Ausschalten müssen Sie sie sofort neu einrichten.</value></data>
+  <data name="Your account is not active here. Ask your administrator." xml:space="preserve"><value>Ihr Konto ist hier nicht aktiv. Wenden Sie sich an Ihren Administrator.</value></data>
   <data name="Your appearance settings were saved." xml:space="preserve"><value>Ihre Darstellungseinstellungen wurden gespeichert.</value></data>
   <data name="Your browser blocks notifications for this site. Allow them in the settings of the site, then come back." xml:space="preserve"><value>Ihr Browser blockiert Benachrichtigungen für diese Seite. Erlauben Sie sie in den Einstellungen der Seite und kommen Sie dann zurück.</value></data>
   <data name="Your e-mail address (optional)" xml:space="preserve"><value>Ihre E-Mail-Adresse (optional)</value></data>

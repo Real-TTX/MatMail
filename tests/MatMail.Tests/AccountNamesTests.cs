@@ -1,0 +1,481 @@
+using MatMail.Data;
+using MatMail.Directories;
+using MatMail.Services;
+using MatMail.Tests.Support;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace MatMail.Tests;
+
+/// <summary>
+/// Which name belongs to whom (<see cref="AccountNames"/>) and how a person is found and checked by it at the sign-in. Company A (the seed:
+/// alice, bob, info@) has the confirmed domain example.test, company B the confirmed example.org and unconfirmed.test, which nobody has confirmed.
+/// </summary>
+public class AccountNamesTests : IAsyncLifetime
+{
+    private const string Password = TwoFactorTestExtensions.Password;
+
+    private readonly FakeDirectory _directory = new();
+    private readonly TestClock _clock = new();
+    private TestHost _host = null!;
+    private Seed _seed = null!;
+    private long _a, _b;
+
+    public async Task InitializeAsync()
+    {
+        _host = await TestHost.CreateAsync(configureServices: s =>
+        {
+            s.AddSingleton<IDirectoryClientFactory>(_directory);
+            s.AddSingleton<TimeProvider>(_clock);
+        });
+        _seed = await _host.SeedAsync();
+        _a = _seed.Tenant.Id;
+
+        using IServiceScope scope = _host.Scope();
+        (Tenant? tenant, string? error) = await scope.ServiceProvider.GetRequiredService<TenantService>().CreateAsync("Company B", null);
+        Assert.Null(error);
+        _b = tenant!.Id;
+        await _host.WriteAsync(async db =>
+        {
+            (await db.Domains.SingleAsync(d => d.Name == TestHost.Domain)).VerifiedDate = DateTime.UtcNow;
+            db.Domains.Add(new Domain { TenantId = _b, Name = "example.org", VerifiedDate = DateTime.UtcNow });
+            db.Domains.Add(new Domain { TenantId = _b, Name = "unconfirmed.test" });
+        });
+    }
+
+    public async Task DisposeAsync() => await _host.DisposeAsync();
+
+    // ---- the sign-in -----------------------------------------------------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task A_name_is_looked_up_as_e_mail_username_own_mailbox_and_then_in_the_directory()
+    {
+        // Four people one name could mean. Nobody can get it like this; old data and a mistake of a writer could.
+        const string name = "one@example.test";
+        User eva = await PersonAsync(_a, "Eva", email: name, password: "Password-of-Eva");
+        User uwe = await PersonAsync(_a, "Uwe", username: name, password: "Password-of-Uwe");
+        User mia = await PersonAsync(_a, "Mia", username: "mia", password: "Password-of-Mia");
+        await MailboxAsync(_a, mia.Id, name);
+        await DirectoryAsync(_a);
+        _directory.AddPerson(name, "Dora Directory", password: "Password-of-Dora");
+
+        await SignsInAsync(name, "Password-of-Eva", eva.Id);
+        await SignsInAsync(" ONE@Example.test ", "Password-of-Eva", eva.Id);
+        Assert.Equal(SignInStatus.InvalidCredentials, (await _host.SignInAsync(name, "Password-of-Uwe", SignInPurpose.Web)).Status);
+
+        await ChangeAsync(eva, u => { u.Username = "eva"; u.SetEmail(null, null); });
+        await SignsInAsync(name, "Password-of-Uwe", uwe.Id);
+        Assert.Equal(SignInStatus.InvalidCredentials, (await _host.SignInAsync(name, "Password-of-Mia", SignInPurpose.Web)).Status);
+
+        await ChangeAsync(uwe, u => u.Username = "uwe");
+        await SignsInAsync(name, "Password-of-Mia", mia.Id);
+        Assert.Equal(SignInStatus.InvalidCredentials, (await _host.SignInAsync(name, "Password-of-Dora", SignInPurpose.Web)).Status);
+
+        await _host.ReadAsync(db => db.MailboxAliases.IgnoreQueryFilters().Where(a => a.Address == name).ExecuteDeleteAsync());
+        SignInOutcome dora = await _host.SignInAsync(name, "Password-of-Dora", SignInPurpose.Web);
+        Assert.True(dora.Succeeded);
+        Assert.Equal(("Dora Directory", (long?)null), (dora.User!.DisplayName, dora.CompanyId));
+        await SignsInAsync(name, "Password-of-Dora", dora.User.Id);
+
+        // everybody still has the name of their own
+        await SignsInAsync("eva", "Password-of-Eva", eva.Id);
+        await SignsInAsync("uwe", "Password-of-Uwe", uwe.Id);
+        await SignsInAsync("mia", "Password-of-Mia", mia.Id);
+        Assert.Equal(SignInStatus.InvalidCredentials, (await _host.SignInAsync("", Password, SignInPurpose.Web)).Status);
+    }
+
+    [DbFact]
+    public async Task A_catch_all_signs_nobody_in()
+    {
+        User mia = await PersonAsync(_a, "Mia", username: "mia");
+        await MailboxAsync(_a, mia.Id, "*@example.test", "mia@example.test");
+
+        foreach (string name in new[] { "*@example.test", "anybody@example.test" })
+        {
+            Assert.Equal(SignInStatus.InvalidCredentials, (await _host.SignInAsync(name, Password, SignInPurpose.Web)).Status);
+            Assert.Equal(SignInStatus.InvalidCredentials, (await _host.SignInAsync(name, Password, SignInPurpose.Protocol)).Status);
+        }
+
+        await SignsInAsync("mia@example.test", Password, mia.Id);
+        using IServiceScope scope = _host.Scope();
+        Assert.Equal(["mia", "mia@example.test"], (await Names(scope).ProvenNamesAsync(mia)).Order());
+    }
+
+    [DbFact]
+    public async Task The_address_of_an_own_mailbox_says_which_company_it_is_in()
+    {
+        User jana = await PersonAsync(_a, "Jana", email: "jana@example.test", username: "jana");
+        await MailboxAsync(_a, jana.Id, "jana@example.test");
+        await MailboxAsync(_b, jana.Id, "jana@example.org");
+        User lena = await PersonAsync(_a, "Lena", username: "lena@example.org");
+        User boss = await PersonAsync(_b, "Boss", username: "boss");
+        await MailboxAsync(_b, boss.Id, "lena@example.org");
+
+        Assert.Equal(_b, (await SignsInAsync("jana@example.org", Password, jana.Id)).CompanyId);
+        Assert.Equal(_a, (await SignsInAsync("jana@example.test", Password, jana.Id)).CompanyId);
+        Assert.Null((await SignsInAsync("jana", Password, jana.Id)).CompanyId);
+        Assert.Null((await SignsInAsync("lena@example.org", Password, lena.Id)).CompanyId);   // the mailbox is somebody else's
+    }
+
+    [DbFact]
+    public async Task Somebody_without_a_password_here_signs_in_with_none()
+    {
+        User nora = await PersonAsync(_a, "Nora", email: "nora@example.test", password: null);
+        Assert.False(nora.HasPassword);
+
+        foreach (SignInPurpose purpose in Enum.GetValues<SignInPurpose>())
+        {
+            foreach (string? typed in new[] { "", null, "timing-only-password", Password })
+            {
+                await ChangeAsync(nora, u => (u.FailedLoginCount, u.LockedUntilDate) = (0, null));
+                SignInOutcome refused = await _host.SignInAsync("nora@example.test", typed, purpose);
+                Assert.Equal((SignInStatus.InvalidCredentials, (User?)null), (refused.Status, refused.User));
+                Assert.Equal(1, (await _host.ReloadAsync(nora)).FailedLoginCount);
+            }
+        }
+
+        using IServiceScope scope = _host.Scope();
+        Assert.Equal(SignInService.WrongPasswordMessage, await scope.ServiceProvider.GetRequiredService<SignInService>().ConfirmPasswordAsync(nora, "", null));
+
+        // an app password is one of its own, and a password an administrator gives counts from then on
+        (string? error, string? appPassword) = await scope.ServiceProvider.GetRequiredService<AppPasswordService>().CreateAsync(nora, "Phone");
+        Assert.Null(error);
+        Assert.True((await _host.SignInAsync("nora@example.test", appPassword, SignInPurpose.Protocol)).Succeeded);
+        Assert.False((await _host.SignInAsync("nora@example.test", appPassword, SignInPurpose.Web)).Succeeded);
+        Assert.Null(await scope.ServiceProvider.GetRequiredService<UserService>().ChangePasswordAsync(nora.Id, Password));
+        await SignsInAsync("nora@example.test", Password, nora.Id);
+    }
+
+    [DbFact]
+    public async Task A_right_password_is_written_down_while_another_company_is_open()
+    {
+        // the password was hashed the way it was done years ago
+        string old = new PasswordHasher<User>(Options.Create(new PasswordHasherOptions { IterationCount = 1000 })).HashPassword(_seed.Alice, Password);
+        await ChangeAsync(_seed.Alice, u => (u.PasswordHash, u.LastLoginDate) = (old, null));
+        Assert.False((await _host.SignInAsync("alice", "Wrong-Passw0rd", SignInPurpose.Web)).Succeeded);
+        Assert.Equal(1, (await _host.ReloadAsync(_seed.Alice)).FailedLoginCount);
+
+        using (IServiceScope elsewhere = _host.Scope(c => c.RunAs(_seed.Alice.Id, _b, false, [Permissions.MailUse], "Alice")))
+        {
+            Assert.True((await elsewhere.ServiceProvider.GetRequiredService<SignInService>().ValidateCredentialsAsync("alice", Password)).Succeeded);
+            await elsewhere.ServiceProvider.GetRequiredService<MatMailDbContext>().SaveChangesAsync();   // nothing of another company is waiting to be written
+        }
+
+        User alice = await _host.ReloadAsync(_seed.Alice);
+        Assert.Equal(0, alice.FailedLoginCount);
+        Assert.NotNull(alice.LastLoginDate);
+        Assert.NotEqual(old, alice.PasswordHash);
+        await SignsInAsync("alice", Password, alice.Id);
+        Assert.Equal(alice.PasswordHash, (await _host.ReloadAsync(alice)).PasswordHash);   // it is of today now and stays
+    }
+
+    [DbFact]
+    public async Task With_a_code_to_come_an_old_hash_is_renewed_and_the_failures_stay()
+    {
+        await _host.EnrolAsync(_clock, _seed.Alice);
+        string old = new PasswordHasher<User>(Options.Create(new PasswordHasherOptions { IterationCount = 1000 })).HashPassword(_seed.Alice, Password);
+        await ChangeAsync(_seed.Alice, u => (u.PasswordHash, u.FailedLoginCount, u.LastLoginDate) = (old, 3, null));
+
+        Assert.True((await _host.SignInAsync("alice", Password, SignInPurpose.Web)).SecondFactorPending);
+
+        User alice = await _host.ReloadAsync(_seed.Alice);
+        Assert.NotEqual(old, alice.PasswordHash);
+        Assert.Equal((3, (DateTime?)null), (alice.FailedLoginCount, alice.LastLoginDate));
+    }
+
+    [DbFact]
+    public async Task That_an_account_is_not_active_is_said_only_after_the_right_password()
+    {
+        await ChangeAsync(_seed.Alice, u => u.IsActive = false);
+
+        foreach (SignInPurpose purpose in Enum.GetValues<SignInPurpose>())
+        {
+            Assert.Equal(SignInStatus.InvalidCredentials, (await _host.SignInAsync("alice", "Wrong-Passw0rd", purpose)).Status);
+            SignInOutcome refused = await _host.SignInAsync("alice", Password, purpose);
+            Assert.Equal((SignInStatus.Disabled, (User?)null), (refused.Status, refused.User));
+        }
+
+        Assert.Null((await _host.ReloadAsync(_seed.Alice)).LastLoginDate);
+        await ChangeAsync(_seed.Alice, u => u.IsActive = true);
+        await SignsInAsync("alice", Password, _seed.Alice.Id);
+    }
+
+    // ---- who may have a name ---------------------------------------------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task An_address_of_a_mailbox_or_of_a_confirmed_domain_of_another_company_is_refused_with_the_same_sentence()
+    {
+        await PersonAsync(_a, "Eva", email: "eva@outside.test", confirmed: false);
+        await PersonAsync(_b, "Uwe", username: "uwe@outside.test");
+        User boss = await PersonAsync(_b, "Boss", username: "boss");
+        await MailboxAsync(_b, boss.Id, "boss@example.org");
+        await MailboxAsync(_a, null, "waiting@example.test");
+        await MailboxAsync(_b, null, "waiting@example.org");
+        using IServiceScope scope = _host.Scope();
+        AccountNames names = Names(scope);
+
+        string[] taken =
+        [
+            "eva@outside.test", " UWE@outside.test ", $"bob@{TestHost.Domain}", $"info@{TestHost.Domain}",
+            "boss@example.org", "waiting@example.org", "nobody@example.org",
+        ];
+        foreach (string address in taken)
+        {
+            Assert.Equal((address, "This e-mail address is taken or belongs to another company."), (address, await names.CheckEmailAsync(address, _seed.Alice.Id, _a)));
+            Assert.Equal((address, "This e-mail address is taken or belongs to another company."), (address, await names.CheckEmailAsync(address, null, _a)));
+        }
+
+        // the own mailbox, one without an owner at home, a free address of the own domain and one of outside
+        foreach (string address in new[] { $"Alice@{TestHost.Domain}", "waiting@example.test", "free@example.test", "alice@elsewhere.test" })
+        {
+            Assert.Equal((address, null), (address, await names.CheckEmailAsync(address, _seed.Alice.Id, _a)));
+        }
+
+        Assert.Equal(AccountNames.EmailTaken, await names.CheckEmailAsync($"alice@{TestHost.Domain}", null, _a));   // her mailbox is not that of a new person
+        Assert.Null(await names.CheckEmailAsync("nobody@example.org", boss.Id, _b));                               // the other company has its domain
+
+        foreach (string address in new[] { "", "  ", "alice", "alice@", "a b@example.test", "*@example.test", "<free@example.test>", "mailto:free@example.test" })
+        {
+            Assert.Equal((address, "The e-mail address is not valid."), (address, await names.CheckEmailAsync(address, _seed.Alice.Id, _a)));
+        }
+    }
+
+    [DbFact]
+    public async Task A_domain_nobody_confirmed_proves_no_address_and_blocks_nobody()
+    {
+        // company B has registered a domain that is not its own, and somebody there took an address in it
+        const string address = "victim@unconfirmed.test";
+        User mallory = await PersonAsync(_b, "Mallory", username: "mallory");
+        await MailboxAsync(_b, mallory.Id, address);
+        using IServiceScope scope = _host.Scope();
+        AccountNames names = Names(scope);
+
+        Assert.Null(await names.CheckEmailAsync(address, _seed.Alice.Id, _a));
+        Assert.Empty(await names.FindAllByAddressAsync(address));
+        Assert.Equal(["mallory"], await names.ProvenNamesAsync(mallory));
+        Assert.True(await names.IsOwnMailboxAddressAsync(mallory.Id, _b, address));
+
+        await _host.WriteAsync(async db => (await db.Domains.SingleAsync(d => d.Name == "unconfirmed.test")).VerifiedDate = DateTime.UtcNow);
+
+        Assert.Equal(AccountNames.EmailTaken, await names.CheckEmailAsync(address, _seed.Alice.Id, _a));
+        Assert.Equal([new NameMatch(mallory.Id, true)], await names.FindAllByAddressAsync(address));
+        Assert.Equal(["mallory", address], (await names.ProvenNamesAsync(mallory)).Order());
+    }
+
+    [DbFact]
+    public async Task A_username_has_no_at_sign_unless_a_directory_gives_it()
+    {
+        await PersonAsync(_a, "Eva", email: "eva@corp.test", confirmed: false);
+        User boss = await PersonAsync(_b, "Boss", username: "boss");
+        await MailboxAsync(_b, boss.Id, "boss@example.org");
+        User max = await PersonAsync(_a, "Max", username: "max");
+        await MailboxAsync(_a, max.Id, "max@example.test");
+        using IServiceScope scope = _host.Scope();
+        AccountNames names = Names(scope);
+
+        foreach (string name in new[] { "", " ", "anna@example.test", "anna b", "müller", "anna;", "*", new string('a', 321) })
+        {
+            Assert.Equal((name, "A username has only letters, digits, dots, dashes and underscores."), (name, await names.CheckUsernameAsync(name, null)));
+        }
+
+        Assert.Null(await names.CheckUsernameAsync(" Anna.B-c_1 ", null));
+        Assert.Null(await names.CheckUsernameAsync(new string('a', 320), null));
+        Assert.Equal("This username is already in use.", await names.CheckUsernameAsync("ALICE", null));
+        Assert.Equal(AccountNames.UsernameTaken, await names.CheckUsernameAsync("alice", _seed.Bob.Id));
+        Assert.Null(await names.CheckUsernameAsync("alice", _seed.Alice.Id));   // the own name
+
+        // a directory: any form, but nobody else's name and not the address of somebody's mailbox or of a domain of another company
+        Assert.Null(await names.CheckUsernameAsync("max@corp.test", null, directoryTenantId: _a));
+        Assert.Null(await names.CheckUsernameAsync(@"corp\max müller", null, directoryTenantId: _a));
+        Assert.Null(await names.CheckUsernameAsync("max@example.test", max.Id, directoryTenantId: _a));
+        foreach (string login in new[] { "alice", "eva@corp.test", "max@example.test", "boss@example.org", "nobody@example.org", $"info@{TestHost.Domain}" })
+        {
+            Assert.Equal((login, AccountNames.UsernameTaken), (login, await names.CheckUsernameAsync(login, null, directoryTenantId: _a)));
+        }
+
+        Assert.Equal(AccountNames.UsernameInvalid, await names.CheckUsernameAsync(new string('a', 321), null, directoryTenantId: _a));
+    }
+
+    [DbFact]
+    public async Task A_mailbox_gets_no_address_somebody_else_signs_in_with_and_only_a_person_from_here_is_named()
+    {
+        User eva = await PersonAsync(_a, "Eva", email: "eva@example.test");
+        User uwe = await PersonAsync(_b, "Uwe", username: "uwe@example.test");
+        using IServiceScope here = _host.Scope(c => c.RunAs(_seed.Alice.Id, _a, false, [Permissions.MailboxesManage], "Alice"));
+        using IServiceScope there = _host.Scope(c => c.RunAs(uwe.Id, _b, false, [Permissions.MailboxesManage], "Uwe"));
+        using IServiceScope system = _host.Scope();
+
+        Assert.Equal("Somebody signs in with this address.", await Names(here).CheckMailboxAddressAsync(" Eva@example.test", null));
+        Assert.Equal(AccountNames.AddressSignsIn, await Names(here).CheckMailboxAddressAsync("eva@example.test", _seed.Alice.Id));
+        Assert.Equal(AccountNames.AddressSignsIn, await Names(here).CheckMailboxAddressAsync("uwe@example.test", null));
+        Assert.Null(await Names(here).CheckMailboxAddressAsync("eva@example.test", eva.Id));
+        Assert.Null(await Names(here).CheckMailboxAddressAsync("free@example.test", null));
+
+        Assert.Equal(new PersonName(eva.Id, "Eva"), await Names(here).HolderHereAsync("eva@example.test"));
+        Assert.Null(await Names(here).HolderHereAsync("uwe@example.test"));
+        Assert.Null(await Names(there).HolderHereAsync("eva@example.test"));
+        Assert.Null(await Names(system).HolderHereAsync("eva@example.test"));   // no company is open
+    }
+
+    [DbFact]
+    public async Task Every_account_an_address_could_mean_is_found_and_only_what_is_proven_counts_as_proven()
+    {
+        const string address = "who@example.test";
+        User confirmed = await PersonAsync(_b, "Confirmed", email: address);
+        User old = await PersonAsync(_b, "Old name", username: address);
+        await MailboxAsync(_a, _seed.Alice.Id, address);
+        User unconfirmed = await PersonAsync(_a, "Unconfirmed", email: "typed@example.test", confirmed: false);
+        User guest = await PersonAsync(_a, "Guest", username: "guest", email: "guest@outside.test");
+        await MailboxAsync(_b, guest.Id, "guest@example.org");
+        await ChangeAsync(_seed.Bob, u => u.ContactEmail = "contact@outside.test");
+        using IServiceScope scope = _host.Scope();
+        AccountNames names = Names(scope);
+
+        Assert.Equal(
+            new[] { new NameMatch(confirmed.Id, true), new NameMatch(old.Id, false), new NameMatch(_seed.Alice.Id, true) }.OrderBy(m => m.UserId),
+            (await names.FindAllByAddressAsync(" WHO@example.test")).OrderBy(m => m.UserId));
+        Assert.Equal([new NameMatch(unconfirmed.Id, false)], await names.FindAllByAddressAsync("typed@example.test"));
+        Assert.Empty(await names.FindAllByAddressAsync("guest@example.org"));      // a mailbox in another company was given there, not at home
+        Assert.Empty(await names.FindAllByAddressAsync("contact@outside.test"));   // a contact address is only what somebody typed
+        Assert.Empty(await names.FindAllByAddressAsync("alice"));
+
+        Assert.Equal([address], await names.ProvenNamesAsync(confirmed));
+        Assert.Empty(await names.ProvenNamesAsync(old));
+        Assert.Empty(await names.ProvenNamesAsync(unconfirmed));
+        Assert.Equal(["guest", "guest@outside.test"], (await names.ProvenNamesAsync(guest)).Order());
+        Assert.Equal(["alice", $"alice@{TestHost.Domain}", address], (await names.ProvenNamesAsync(_seed.Alice)).Order());
+
+        // the mailbox of the person proves the address they typed: together it is one proven match
+        await MailboxAsync(_a, unconfirmed.Id, "typed@example.test");
+        Assert.Equal([new NameMatch(unconfirmed.Id, true)], await names.FindAllByAddressAsync("typed@example.test"));
+    }
+
+    [DbFact]
+    public async Task Usernames_are_in_use_while_somebody_active_has_no_address_or_a_directory_is_on()
+    {
+        using IServiceScope scope = _host.Scope();
+        AccountNames names = Names(scope);
+        Assert.True(await names.UsernamesInUseAsync());
+
+        await ChangeAsync(_seed.Alice, u => u.SetEmail("alice@example.test", null));
+        await ChangeAsync(_seed.Bob, u => u.IsActive = false);
+        Assert.False(await names.UsernamesInUseAsync());
+
+        long directory = await DirectoryAsync(_b);
+        Assert.True(await names.UsernamesInUseAsync());
+        await _host.WriteAsync(async db => (await db.DirectoryConnections.SingleAsync(d => d.Id == directory)).IsActive = false);
+        Assert.False(await names.UsernamesInUseAsync());
+    }
+
+    // ---- two at once -----------------------------------------------------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task Two_writers_of_names_wait_for_each_other_and_the_second_one_sees_what_the_first_one_wrote()
+    {
+        const string address = "new@example.test";
+        using IServiceScope first = _host.Scope(), second = _host.Scope();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Names(first).LockAsync());   // without a transaction the lock would be gone at once
+
+        await using IDbContextTransaction? one = await Names(first).BeginAsync();
+        Assert.NotNull(one);
+        Assert.Null(await Names(first).BeginAsync());   // the open transaction is joined
+        Assert.Null(await Names(first).CheckEmailAsync(address, _seed.Alice.Id, _a));
+
+        Task<IDbContextTransaction?> waiting = Names(second).BeginAsync();
+        Assert.NotSame(waiting, await Task.WhenAny(waiting, Task.Delay(TimeSpan.FromMilliseconds(500))));
+
+        (await first.ServiceProvider.GetRequiredService<MatMailDbContext>().Users.SingleAsync(u => u.Id == _seed.Alice.Id)).SetEmail(address, null);
+        Assert.Null(await Names(first).SaveAsync());
+        await one.CommitAsync();
+
+        await using IDbContextTransaction? two = await waiting.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(AccountNames.AddressSignsIn, await Names(second).CheckMailboxAddressAsync(address, _seed.Bob.Id));
+        Assert.Equal(AccountNames.EmailTaken, await Names(second).CheckEmailAsync(address, _seed.Bob.Id, _a));
+    }
+
+    [DbFact]
+    public async Task A_name_somebody_else_got_without_the_lock_is_a_refusal_and_not_an_error()
+    {
+        await ChangeAsync(_seed.Bob, u => u.SetEmail("bob@example.test", null));
+        using IServiceScope scope = _host.Scope();
+        AccountNames names = Names(scope);
+        var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+        await using IDbContextTransaction? transaction = await names.BeginAsync();
+
+        (await db.Users.SingleAsync(u => u.Id == _seed.Alice.Id)).SetEmail("bob@example.test", null);
+        Assert.Equal(AccountNames.EmailTaken, await names.SaveAsync());
+        Assert.Empty(db.ChangeTracker.Entries());
+
+        (await db.Users.SingleAsync(u => u.Id == _seed.Alice.Id)).Username = "bob";
+        Assert.Equal(AccountNames.UsernameTaken, await names.SaveAsync());
+
+        // the transaction goes on, and what is no name stays an error
+        (await db.Users.SingleAsync(u => u.Id == _seed.Alice.Id)).SetEmail("alice@example.test", DateTime.UtcNow);
+        Assert.Null(await names.SaveAsync());
+        await transaction!.CommitAsync();
+        db.Tenants.Add(new Tenant { Name = "Company B" });
+        await Assert.ThrowsAsync<DbUpdateException>(() => names.SaveAsync());
+
+        User alice = await _host.ReloadAsync(_seed.Alice);
+        Assert.Equal(("alice@example.test", "alice"), (alice.Email, alice.Username));
+    }
+
+    // ---- helpers ---------------------------------------------------------------------------------------------------------------------------
+
+    private static AccountNames Names(IServiceScope scope) => scope.ServiceProvider.GetRequiredService<AccountNames>();
+
+    /// <summary>The name and the password sign this person in, on the web and in a mail program.</summary>
+    private async Task<SignInOutcome> SignsInAsync(string name, string password, long person)
+    {
+        SignInOutcome protocol = await _host.SignInAsync(name, password, SignInPurpose.Protocol);
+        SignInOutcome web = await _host.SignInAsync(name, password, SignInPurpose.Web);
+        Assert.Equal((SignInStatus.Success, person), (protocol.Status, protocol.User?.Id));
+        Assert.Equal((SignInStatus.Success, person), (web.Status, web.User?.Id));
+        Assert.Equal(web.CompanyId, protocol.CompanyId);
+        return web;
+    }
+
+    /// <summary>Somebody as the database could hold them: written past all checks. Without <paramref name="password"/> they have none here.</summary>
+    private async Task<User> PersonAsync(long tenantId, string name, string? email = null, bool confirmed = true, string? username = null, string? password = Password)
+    {
+        using IServiceScope scope = _host.Scope();
+        var user = new User { TenantId = tenantId, DisplayName = name, Username = username };
+        user.SetEmail(email, confirmed ? DateTime.UtcNow : null);
+        user.PasswordHash = password is null ? string.Empty : scope.ServiceProvider.GetRequiredService<SignInService>().HashPassword(user, password);
+        var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        return user;
+    }
+
+    private Task ChangeAsync(User user, Action<User> change)
+        => _host.WriteAsync(async db => change(await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == user.Id)));
+
+    private async Task MailboxAsync(long tenantId, long? ownerId, params string[] addresses)
+    {
+        using IServiceScope scope = _host.Scope();
+        var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+        var mailbox = new Mailbox { TenantId = tenantId, Name = addresses[0], Type = MailboxType.Personal, OwnerUserId = ownerId };
+        db.Mailboxes.Add(mailbox);
+        await db.SaveChangesAsync();
+        db.MailboxAliases.AddRange(addresses.Select(a => new MailboxAlias { TenantId = tenantId, MailboxId = mailbox.Id, Address = a, CanSend = !MailAddresses.IsCatchAll(a) }));
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<long> DirectoryAsync(long tenantId)
+    {
+        using IServiceScope scope = _host.Scope();
+        var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+        var directory = new DirectoryConnection
+        {
+            TenantId = tenantId, Name = "Office directory", Host = "ldap.example.test", Port = 389, BaseDn = FakeDirectory.People,
+            UserFilter = "(objectClass=inetOrgPerson)", LoginAttribute = "uid", DisplayNameAttribute = "cn",
+        };
+        db.DirectoryConnections.Add(directory);
+        await db.SaveChangesAsync();
+        return directory.Id;
+    }
+}

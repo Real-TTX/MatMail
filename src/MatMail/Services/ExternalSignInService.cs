@@ -278,7 +278,7 @@ public sealed class ExternalSignInService(MatMailDbContext db, SignInService sig
     /// <summary>The e-mail address, else the preferred user name, else a name made from the subject; with a number when it is taken.</summary>
     private async Task<string> FreeLoginNameAsync(string? email, string? preferredUserName, string subject, CancellationToken cancel)
     {
-        string preferred = SignInService.NormalizeLoginName(preferredUserName);
+        string preferred = AccountNames.Normalize(preferredUserName);
         string fromSubject = "matidentity-" + new string(subject.ToLowerInvariant().Where(char.IsAsciiLetterOrDigit).Take(24).ToArray());
         string baseName = FirstText(email, preferred.Length is > 0 and <= 300 ? preferred : null, fromSubject)!;
 

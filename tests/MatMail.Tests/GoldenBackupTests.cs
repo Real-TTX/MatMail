@@ -123,6 +123,7 @@ public class GoldenBackupTests : IAsyncLifetime
         {
             var signIn = scope.ServiceProvider.GetRequiredService<SignInService>();
             Assert.True((await signIn.ValidateCredentialsAsync("alice", "Test-Passw0rd!")).Succeeded);
+            Assert.True((await signIn.ValidateCredentialsAsync("alice@example.test", "Test-Passw0rd!")).Succeeded);   // the address of her mailbox is that of the account now
             Assert.False((await signIn.ValidateCredentialsAsync("alice", "Another-Passw0rd!")).Succeeded);
         }
 

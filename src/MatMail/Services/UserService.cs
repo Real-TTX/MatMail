@@ -59,7 +59,7 @@ public sealed class UserService
     public async Task<(User? User, string? Error)> CreateAsync(UserInput input, long? tenantId = null)
     {
         long tenant = tenantId ?? _current.TenantId ?? throw new InvalidOperationException("No tenant to create the user in.");
-        string loginName = SignInService.NormalizeLoginName(input.Username);
+        string loginName = AccountNames.Normalize(input.Username);
 
         string? error = ValidateCommon(input, loginName) ?? SignInService.ValidatePasswordStrength(input.Password);
         if (error is not null)
@@ -134,7 +134,7 @@ public sealed class UserService
             return "Only system administrators can change a system administrator.";
         }
 
-        string loginName = SignInService.NormalizeLoginName(input.Username);
+        string loginName = AccountNames.Normalize(input.Username);
         string? error = ValidateCommon(input, loginName);
         if (error is null && !string.IsNullOrEmpty(input.Password))
         {

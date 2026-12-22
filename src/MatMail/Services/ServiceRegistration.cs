@@ -36,6 +36,7 @@ public static class ServiceRegistration
 
         services.AddScoped<CurrentUser>();
         services.AddScoped<ThemeService>();
+        services.AddScoped<AccountNames>();
         services.AddScoped<TwoFactorPolicy>();
         services.AddScoped<AppPasswordService>();
         services.AddSingleton<DirectoryPasswordCache>();

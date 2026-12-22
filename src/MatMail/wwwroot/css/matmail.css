@@ -35,6 +35,9 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 .mat-nav__account .mat-user__text { flex: 1 1 auto; }
 .mat-nav__account .mat-user__name { padding-right: var(--mat-space-4); }
 .mat-nav__account .mat-user__chev { align-self: flex-start; margin: 2px 0 0 calc(-1rem - var(--mat-space-2)); }
+/* The button cuts, its menu says it all. */
+#user-menu .mat-menu__head > div { min-width: 0; }
+#user-menu .mat-menu__head :is(strong, small) { white-space: normal; overflow-wrap: anywhere; }
 /* The arrow stands closer than usual: the address below the name just fits then. */
 #company-switch .mat-switcher__chev { margin-left: calc(var(--mat-space-2) * -1); }
 :is(#company-switch, .mm-company) .mat-switcher__text small { line-height: 1.4; }

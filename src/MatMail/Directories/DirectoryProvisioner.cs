@@ -44,6 +44,7 @@ public sealed class DirectoryProvisioner
     public static readonly string NoUsableName = Texts.TextKey("The directory has no usable name for this entry.");
     public static readonly string HereAlready = Texts.TextKey("There is already a person with this address.");
     public static readonly string HasDirectory = Texts.TextKey("This person signs in through a directory already.");
+    public static readonly string NotStorable = Texts.TextKey("What the directory says could not be saved.");
 
     private const int MaxLoginLength = 320;
 
@@ -96,6 +97,16 @@ public sealed class DirectoryProvisioner
 
     /// <summary>A contact address may be from before MatMail wrote it in lower case.</summary>
     private static bool IsContactOf(User user, string address) => AccountNames.Normalize(user.ContactEmail) == address;
+
+    /// <summary>
+    /// Whether an entry that was found by the login of a user is another person: an entry that has moved keeps its id, so one with another name and
+    /// another id only got the login of somebody who has left.
+    /// </summary>
+    private static bool IsSomebodyElse(string? dnHere, string? uidHere, DirectoryUser entry)
+        => !string.IsNullOrEmpty(uidHere) && !string.IsNullOrEmpty(entry.Uid) && uidHere != entry.Uid && !LdapFilter.SameDn(dnHere, entry.Dn);
+
+    /// <summary>The person behind a typed login, for the limits: the directory counts wrong passwords per person, whichever of their logins was typed.</summary>
+    private static string PersonKey(DirectoryConnection dir, DirectoryUser entry) => $"{dir.Id}|{entry.Dn}";
 
     private Task<DirectoryConnection?> ConnectionOfAsync(User user, CancellationToken cancel)
         => user.DirectoryId is long id ? _db.DirectoryConnections.IgnoreQueryFilters().FirstOrDefaultAsync(d => d.Id == id, cancel) : Task.FromResult<DirectoryConnection?>(null);
@@ -151,6 +162,14 @@ public sealed class DirectoryProvisioner
                         tenantId: user.TenantId, userId: user.Id);
                     return false;
                 }
+
+                if (IsSomebodyElse(user.DirectoryDn, user.DirectoryUid, entry))
+                {
+                    await _log.WarnAsync(
+                        ActivityCategory.Auth, $"Sign-in refused: the login of '{user.AccountName}' belongs to somebody else in the directory '{dir.Name}' now.",
+                        tenantId: user.TenantId, userId: user.Id);
+                    return false;
+                }
             }
 
             if (entry.Disabled)
@@ -159,7 +178,7 @@ public sealed class DirectoryProvisioner
                 return false;
             }
 
-            if (!await _directories.VerifyPasswordAsync(dir, entry.Dn, password, cancel))
+            if (!await TryPasswordAsync(dir, entry, password, null, cancel))
             {
                 return false;
             }
@@ -225,7 +244,7 @@ public sealed class DirectoryProvisioner
                     continue;
                 }
 
-                if (!await _directories.VerifyPasswordAsync(dir, entry.Dn, password, cancel))
+                if (!await TryPasswordAsync(dir, entry, password, remoteIp, cancel))
                 {
                     wrongPassword = true;
                     continue;
@@ -260,24 +279,52 @@ public sealed class DirectoryProvisioner
     }
 
     /// <summary>
+    /// Whether it is the password of the person. After too many wrong ones, whoever typed them and by whatever login, the directory is not asked for a while:
+    /// it would lock the person out of everything else. The lockout of a user here is not enough for that, it is written after the answer.
+    /// </summary>
+    private async Task<bool> TryPasswordAsync(DirectoryConnection dir, DirectoryUser entry, string password, string? remoteIp, CancellationToken cancel)
+    {
+        string person = PersonKey(dir, entry);
+        using (await _limiter.TakeTurnAsync(person, cancel))
+        {
+            if (!_limiter.IsBlocked(person, null))
+            {
+                if (await _directories.VerifyPasswordAsync(dir, entry.Dn, password, cancel))
+                {
+                    _limiter.Forget(person);
+                    return true;
+                }
+
+                _limiter.RecordWrongPassword(person, null);
+                return false;
+            }
+        }
+
+        await _log.WarnAsync(
+            ActivityCategory.Auth, $"Sign-in refused: too many failures for '{Shorten(entry.Login)}'; the directories are not asked for a while.", remoteIp: remoteIp);
+        return false;
+    }
+
+    /// <summary>
     /// The directories that may see a typed password: those of one company, and only when it is clear which one the person means. The directory of
     /// another company would get the password of somebody who has nothing to do with it.
     /// </summary>
     private async Task<List<DirectoryConnection>> DirectoriesForAsync(string login, long? companyId, CancellationToken cancel)
     {
-        List<DirectoryConnection> open = await _db.DirectoryConnections.IgnoreQueryFilters()
-            .Where(d => d.IsActive && d.CreateUsersOnSignIn && _db.Tenants.Any(t => t.Id == d.TenantId && t.IsActive))
+        List<DirectoryConnection> active = await _db.DirectoryConnections.IgnoreQueryFilters()
+            .Where(d => d.IsActive && _db.Tenants.Any(t => t.Id == d.TenantId && t.IsActive))
             .OrderBy(d => d.Id).ToListAsync(cancel);
-        long? company = open.Count == 0 ? null : await CompanyOfAsync(login, companyId, open, cancel);
-        return open.Where(d => d.TenantId == company).ToList();
+        long? company = active.Exists(d => d.CreateUsersOnSignIn) ? await CompanyOfAsync(login, companyId, active, cancel) : null;
+        return active.Where(d => d.CreateUsersOnSignIn && d.TenantId == company).ToList();
     }
 
     /// <summary>
     /// The company a typed name belongs to; null: nobody can tell. An address belongs to the company whose confirmed domain it has, even when it is typed on
     /// the sign-in page of another one. Every other name typed on the page of a company is one of its people. Typed anywhere else it says something only while a
-    /// single company has a directory, and an address of a domain nobody has confirmed only while there is a single company at all.
+    /// single company has a directory (also one that lets in only people who were imported: who is not yet may type the name all the same), and an address of
+    /// a domain nobody has confirmed only while there is a single company at all.
     /// </summary>
-    private async Task<long?> CompanyOfAsync(string login, long? pageOf, List<DirectoryConnection> open, CancellationToken cancel)
+    private async Task<long?> CompanyOfAsync(string login, long? pageOf, List<DirectoryConnection> active, CancellationToken cancel)
     {
         string domain = MailAddresses.DomainOf(login);
         long? owner = domain.Length == 0
@@ -293,7 +340,7 @@ public sealed class DirectoryProvisioner
             return pageOf;
         }
 
-        long[] companies = open.Select(d => d.TenantId).Distinct().ToArray();
+        long[] companies = active.Select(d => d.TenantId).Distinct().ToArray();
         bool clear = companies.Length == 1 && (!login.Contains('@') || await _db.Tenants.CountAsync(cancel) == 1);
         return clear ? companies[0] : null;
     }
@@ -339,12 +386,12 @@ public sealed class DirectoryProvisioner
             .Where(u => u.TenantId == dir.TenantId
                         && ((u.DirectoryId == dir.Id && (uids.Contains(u.DirectoryUid) || dns.Contains(u.DirectoryDn))) || names.Contains(u.Username) || names.Contains(u.Email)))
             .OrderBy(u => u.Id)
-            .Select(u => new { u.Id, u.Username, u.Email, u.DirectoryId, u.DirectoryUid, u.DirectoryDn })
+            .Select(u => new { u.Id, u.DisplayName, u.Username, u.Email, u.DirectoryId, u.DirectoryUid, u.DirectoryDn })
             .ToListAsync(cancel);
         var owners = await _db.MailboxAliases.IgnoreQueryFilters().AsNoTracking()
             .Where(a => names.Contains(a.Address) && a.TenantId == dir.TenantId && a.Mailbox!.Type == MailboxType.Personal
                         && a.Mailbox.OwnerUser!.TenantId == dir.TenantId && a.Mailbox.OwnerUser.DirectoryId == null)
-            .Select(a => new { a.Address, UserId = a.Mailbox!.OwnerUserId!.Value })
+            .Select(a => new { a.Address, Owner = new { a.Mailbox!.OwnerUser!.Id, a.Mailbox.OwnerUser.DisplayName } })
             .ToListAsync(cancel);
 
         KnownPerson? Find(DirectoryUser person)
@@ -355,13 +402,17 @@ public sealed class DirectoryProvisioner
                        ?? users.FirstOrDefault(u => u.Username == login);
             if (user is not null)
             {
-                return new KnownPerson(user.Id, user.DirectoryId, ByAddress: false);
+                bool somebodyElse = user.DirectoryId == dir.Id && IsSomebodyElse(user.DirectoryDn, user.DirectoryUid, person);
+                return new KnownPerson(user.Id, user.DisplayName, user.DirectoryId, ByAddress: false, somebodyElse);
             }
 
             string[] addresses = new[] { login, AddressOf(dir, person) }.OfType<string>().Where(name => name.Contains('@')).ToArray();
-            long? local = users.FirstOrDefault(u => u.DirectoryId is null && (addresses.Contains(u.Email) || addresses.Contains(u.Username)))?.Id
-                          ?? owners.FirstOrDefault(o => addresses.Contains(o.Address))?.UserId;
-            return local is long id ? new KnownPerson(id, null, ByAddress: true) : null;
+            if (users.FirstOrDefault(u => u.DirectoryId is null && (addresses.Contains(u.Email) || addresses.Contains(u.Username))) is { } local)
+            {
+                return new KnownPerson(local.Id, local.DisplayName, null, ByAddress: true);
+            }
+
+            return owners.FirstOrDefault(o => addresses.Contains(o.Address)) is { } mailbox ? new KnownPerson(mailbox.Owner.Id, mailbox.Owner.DisplayName, null, ByAddress: true) : null;
         }
 
         var here = new Dictionary<string, KnownPerson>(StringComparer.OrdinalIgnoreCase);
@@ -400,9 +451,9 @@ public sealed class DirectoryProvisioner
         await ApplyAsync(dir, entry, user, cancel);
         user.PasswordHash = _hasher.HashPassword(user, Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)));   // never told to anybody: the directory is asked
         _db.Users.Add(user);
-        if (await _names.SaveAsync(cancel) is { } taken)
+        if (await SaveAsync(dir, login, null, cancel) is { } notSaved)
         {
-            return (null, taken);
+            return (null, notSaved);
         }
 
         await SetRolesAsync(user, roleIds ?? dir.DefaultRoleIds, cancel);
@@ -448,9 +499,9 @@ public sealed class DirectoryProvisioner
         user.DirectoryDisabledDate = null;
         user.MustChangePassword = false;
         user.PasswordHash = _hasher.HashPassword(user, Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)));
-        if (await _names.SaveAsync(cancel) is { } taken)
+        if (await SaveAsync(dir, login, user.Id, cancel) is { } notSaved)
         {
-            return taken;
+            return notSaved;
         }
 
         await EndSessionsAsync(user.Id, cancel);
@@ -475,6 +526,24 @@ public sealed class DirectoryProvisioner
     /// <summary>Whether somebody may have the login of the directory as username. Returns what is wrong (a key) or null.</summary>
     private async Task<string?> CheckLoginAsync(DirectoryConnection dir, string login, long? userId, CancellationToken cancel)
         => login.Length is 0 or > MaxLoginLength ? NoUsableName : await _names.CheckUsernameAsync(login, userId, dir.TenantId, cancel);
+
+    /// <summary>
+    /// Saves what the directory says of one person. Returns what is wrong (a key) or null: a name somebody else has, or a value that cannot be stored
+    /// (longer than it may be here); the log says which. That is one person's trouble, whoever else is imported or compared goes on.
+    /// </summary>
+    private async Task<string?> SaveAsync(DirectoryConnection dir, string login, long? userId, CancellationToken cancel)
+    {
+        try
+        {
+            return await _names.SaveAsync(cancel);
+        }
+        catch (DbUpdateException ex)
+        {
+            _db.ChangeTracker.Clear();
+            await _log.WarnAsync(ActivityCategory.Admin, $"What the directory '{dir.Name}' says of '{login}' could not be saved.", ex.InnerException?.Message ?? ex.Message, dir.TenantId, userId);
+            return NotStorable;
+        }
+    }
 
     private async Task SetRolesAsync(User user, long[] wanted, CancellationToken cancel)
     {
@@ -559,18 +628,7 @@ public sealed class DirectoryProvisioner
     /// </summary>
     private async Task<PersonChange> KeepInStepAsync(DirectoryConnection dir, DirectoryUser entry, User user, CancellationToken cancel)
     {
-        PersonChange change;
-        try
-        {
-            change = await AtHomeAsync(user.TenantId, home => home.TakeOverAsync(dir, entry, user.Id, cancel));
-        }
-        catch (DbUpdateException ex)
-        {
-            await _log.WarnAsync(
-                ActivityCategory.Admin, $"What the directory '{dir.Name}' says of '{user.AccountName}' could not be saved.", ex.InnerException?.Message ?? ex.Message, user.TenantId, user.Id);
-            return new PersonChange(Conflict: "What the directory says could not be saved.");
-        }
-
+        PersonChange change = await AtHomeAsync(user.TenantId, home => home.TakeOverAsync(dir, entry, user.Id, cancel));
         if (_db.Entry(user).State == EntityState.Unchanged)
         {
             await _db.Entry(user).ReloadAsync(cancel);
@@ -596,9 +654,9 @@ public sealed class DirectoryProvisioner
             return new PersonChange(Conflict: conflict);
         }
 
-        if (await _names.SaveAsync(cancel) is { } taken)
+        if (await SaveAsync(dir, user.AccountName, userId, cancel) is { } notSaved)
         {
-            return new PersonChange(Conflict: taken);
+            return new PersonChange(Conflict: notSaved);
         }
 
         if (own is not null)
@@ -716,7 +774,7 @@ public sealed class DirectoryProvisioner
             {
                 cancel.ThrowIfCancellationRequested();
                 DirectoryUser? entry = !string.IsNullOrWhiteSpace(user.DirectoryDn) ? await _directories.ReadUserAsync(dir, user.DirectoryDn, cancel) : null;
-                entry ??= (await _directories.FindUserAsync(dir, LoginOf(user), cancel)).User;
+                entry ??= (await _directories.FindUserAsync(dir, LoginOf(user), cancel)).User is { } found && !IsSomebodyElse(user.DirectoryDn, user.DirectoryUid, found) ? found : null;
                 if (entry is not { Disabled: false })
                 {
                     if (await BlockAsync(dir, user, cancel))
@@ -800,7 +858,9 @@ public sealed class DirectoryProvisioner
     }
 }
 
-/// <summary>Somebody who is here already. <paramref name="ByAddress"/>: a local user known by the address only, not by the login.</summary>
-public sealed record KnownPerson(long UserId, long? DirectoryId, bool ByAddress);
+/// <summary>Somebody who is here already.</summary>
+/// <param name="ByAddress">A local user known by the address only, not by the login.</param>
+/// <param name="SomebodyElse">A user of this directory with the login of the entry, but made from the entry of somebody who had the login before.</param>
+public sealed record KnownPerson(long UserId, string Name, long? DirectoryId, bool ByAddress, bool SomebodyElse = false);
 
 public sealed record DirectorySyncResult(bool Ok, string Message, int Users, int Updated, int Blocked, int UnblockedAgain, IReadOnlyList<string> Notes);

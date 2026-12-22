@@ -16,11 +16,20 @@ public sealed class FakeDirectory : IDirectoryClientFactory
     /// <summary>Distinguished name → password.</summary>
     public Dictionary<string, string> Passwords { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>How long the check of a password takes; none: the answer is there at once.</summary>
+    public TimeSpan CheckTime { get; set; }
+
     /// <summary>The directory cannot be reached.</summary>
     public bool Down { get; set; }
 
-    public int Searches { get; private set; }
-    public int Binds { get; private set; }
+    /// <summary>Called before each search with its number, so that a test can change the directory while it is asked.</summary>
+    public Action<int>? OnSearch { get; set; }
+
+    private int _searches;
+    private int _binds;
+
+    public int Searches => _searches;
+    public int Binds => _binds;
 
     /// <summary>The servers that were asked anything (a search or a password), one after the other. All connections share the entries of this directory.</summary>
     public ConcurrentQueue<string> AskedHosts { get; } = new();
@@ -86,13 +95,19 @@ public sealed class FakeDirectory : IDirectoryClientFactory
         }
     }
 
+    private void CountSearch()
+    {
+        int number = Interlocked.Increment(ref _searches);
+        OnSearch?.Invoke(number);
+    }
+
     public IDirectoryClient Create(DirectorySettings settings)
     {
         AskedHosts.Enqueue(settings.Host);
         return new Client(this, settings);
     }
 
-    public Task<bool> CheckPasswordAsync(DirectorySettings settings, string dn, string password, CancellationToken cancel)
+    public async Task<bool> CheckPasswordAsync(DirectorySettings settings, string dn, string password, CancellationToken cancel)
     {
         if (Down)
         {
@@ -100,8 +115,9 @@ public sealed class FakeDirectory : IDirectoryClientFactory
         }
 
         AskedHosts.Enqueue(settings.Host);
-        Binds++;
-        return Task.FromResult(!string.IsNullOrEmpty(password) && Passwords.TryGetValue(dn, out string? expected) && expected == password);
+        Interlocked.Increment(ref _binds);
+        await Task.Delay(CheckTime, cancel);
+        return !string.IsNullOrEmpty(password) && Passwords.TryGetValue(dn, out string? expected) && expected == password;
     }
 
     private sealed class Client(FakeDirectory directory, DirectorySettings settings) : IDirectoryClient
@@ -118,7 +134,7 @@ public sealed class FakeDirectory : IDirectoryClientFactory
 
         public Task<IReadOnlyList<DirectoryEntry>> SearchAsync(string baseDn, string filter, IReadOnlyCollection<string> attributes, int limit, CancellationToken cancel)
         {
-            directory.Searches++;
+            directory.CountSearch();
             IReadOnlyList<DirectoryEntry> found = directory.Entries
                 .Where(e => e.Dn.EndsWith(baseDn.Trim(), StringComparison.OrdinalIgnoreCase) && Matches(e, filter.Trim()))
                 .Take(limit)
@@ -128,7 +144,7 @@ public sealed class FakeDirectory : IDirectoryClientFactory
 
         public Task<DirectoryEntry?> ReadAsync(string dn, IReadOnlyCollection<string> attributes, CancellationToken cancel)
         {
-            directory.Searches++;
+            directory.CountSearch();
             return Task.FromResult(directory.Entries.FirstOrDefault(e => LdapFilter.SameDn(e.Dn, dn)));
         }
 

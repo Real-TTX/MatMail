@@ -132,6 +132,11 @@ public partial class EditModel(
         {
             db.DirectoryConnections.Add(dir);
         }
+        else if (Connection.Host != dir.Host || Connection.BaseDn != dir.BaseDn)
+        {
+            // The entries of a new server have other ids. Everybody is found by the login there once more, and has the new id after the next comparison.
+            await db.Users.Where(u => u.DirectoryId == Id).ExecuteUpdateAsync(set => set.SetProperty(u => u.DirectoryUid, (string?)null));
+        }
 
         await db.SaveChangesAsync();
 

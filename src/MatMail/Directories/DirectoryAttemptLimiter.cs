@@ -8,8 +8,9 @@ namespace MatMail.Directories;
 /// passwords at the web client could lock the people out of their company accounts. So after <see cref="MaxWrongPasswords"/> wrong passwords
 /// for one login name within <see cref="Window"/> MatMail does not ask the directory about that name any more until the window has moved on
 /// (the same five as the lockout of MatMail's own users: a directory that locks at ten stays out of reach of this gateway), and a client that
-/// fails <see cref="MaxFailuresPerClient"/> times in that time is kept away from the directories altogether. Somebody who has a user here is
-/// protected by that user's lockout already. In memory only: a restart forgets it, like the throttles of the mail servers.
+/// fails <see cref="MaxFailuresPerClient"/> times in that time is kept away from the directories altogether. The names that count are the one that was
+/// typed and the entry it led to (a person may have several logins, and a user here or not). It only works for one password after the other:
+/// <see cref="TakeTurnAsync"/>. In memory only: a restart forgets it, like the throttles of the mail servers.
 /// </summary>
 public sealed class DirectoryAttemptLimiter
 {
@@ -32,8 +33,21 @@ public sealed class DirectoryAttemptLimiter
         public bool Removed;
     }
 
+    /// <summary>Those who want to try a password for the same name: one has the turn, the others wait.</summary>
+    private sealed class Line
+    {
+        public readonly SemaphoreSlim Turn = new(1, 1);
+        public int People;
+    }
+
+    private sealed class Turn(Action end) : IDisposable
+    {
+        public void Dispose() => end();
+    }
+
     private readonly TimeProvider _time;
     private readonly ConcurrentDictionary<string, Failures> _failures = new();
+    private readonly Dictionary<string, Line> _lines = new(StringComparer.Ordinal);
     private int _operations;
 
     public DirectoryAttemptLimiter(TimeProvider time) => _time = time;
@@ -73,6 +87,48 @@ public sealed class DirectoryAttemptLimiter
             lock (failures)
             {
                 failures.Removed = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Waits until nobody else tries a password for this name; whoever has the turn looks at the count, asks the directory and counts. Passwords that
+    /// are tried at the same time would all be sent before the first of them is counted.
+    /// </summary>
+    public async Task<IDisposable> TakeTurnAsync(string login, CancellationToken cancel = default)
+    {
+        string key = LoginKey(login);
+        Line line;
+        lock (_lines)
+        {
+            line = _lines.TryGetValue(key, out Line? known) ? known : _lines[key] = new Line();
+            line.People++;
+        }
+
+        try
+        {
+            await line.Turn.WaitAsync(cancel);
+        }
+        catch
+        {
+            Leave(key, line);
+            throw;
+        }
+
+        return new Turn(() =>
+        {
+            line.Turn.Release();
+            Leave(key, line);
+        });
+    }
+
+    private void Leave(string key, Line line)
+    {
+        lock (_lines)
+        {
+            if (--line.People == 0)
+            {
+                _lines.Remove(key);
             }
         }
     }

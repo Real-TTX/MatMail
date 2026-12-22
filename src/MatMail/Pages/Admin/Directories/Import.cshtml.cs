@@ -50,7 +50,8 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
         Taken,
     }
 
-    public sealed record PersonRow(DirectoryUser Person, PersonState State);
+    /// <param name="Here">The name of the local user the person would be switched to.</param>
+    public sealed record PersonRow(DirectoryUser Person, PersonState State, string? Here = null);
 
     public class ImportInput
     {
@@ -89,64 +90,21 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
 
         DirectoryConnection dir = Connection!;
         long[] roles = (Input.RoleIds ?? Array.Empty<long>()).Distinct().ToArray();
-        int created = 0, switched = 0, skipped = 0;
         var problems = new List<string>();
+        var people = new List<DirectoryUser>();
         try
         {
+            // Everybody is asked for before anybody is written: a directory that stops answering leaves no import behind that is half done.
             foreach (string login in logins)
             {
                 DirectoryLookup found = await directories.FindUserAsync(dir, login, HttpContext.RequestAborted);
-                if (found.User is not { } person)
+                if (found.User is { } person)
                 {
-                    skipped++;
-                    problems.Add(string.Format(l["“{0}” is not in the directory (any more) or not in the group that may sign in."].Value, login));
-                    continue;
-                }
-
-                KnownPerson? known = (await provisioner.FindHereAsync(dir, [person], HttpContext.RequestAborted)).GetValueOrDefault(person.Dn);
-                if (known is null)
-                {
-                    (User? user, string? error) = await provisioner.CreateUserAsync(dir, person, roles, Input.CreateMailbox, HttpContext.RequestAborted);
-                    if (user is null)
-                    {
-                        skipped++;
-                        problems.Add($"{person.Login}: {l[error!]}");
-                        continue;
-                    }
-
-                    created++;
-                }
-                else if (known.DirectoryId == dir.Id)
-                {
-                    skipped++;   // there already
-                }
-                else if (known.DirectoryId is not null)
-                {
-                    skipped++;
-                    problems.Add(string.Format(l["“{0}” signs in through another directory."].Value, person.Login));
-                }
-                else if (Input.SwitchExisting)
-                {
-                    User user = await db.Users.FirstAsync(u => u.Id == known.UserId);
-                    string? error = await provisioner.LinkAsync(dir, person, user, HttpContext.RequestAborted);
-                    if (error is not null)
-                    {
-                        skipped++;
-                        problems.Add($"{person.Login}: {l[error]}");
-                        continue;
-                    }
-
-                    switched++;
-                }
-                else if (known.ByAddress)
-                {
-                    skipped++;
-                    problems.Add($"{person.Login}: {l[DirectoryProvisioner.HereAlready]}");
+                    people.Add(person);
                 }
                 else
                 {
-                    skipped++;
-                    problems.Add(string.Format(l["“{0}” is a user with a password of their own already."].Value, person.Login));
+                    problems.Add(string.Format(l["“{0}” is not in the directory (any more) or not in the group that may sign in."].Value, login));
                 }
             }
         }
@@ -154,6 +112,70 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
         {
             this.Notify(ex.Message, NoticeKind.Danger);
             return RedirectToPage(new { Id, Search });
+        }
+
+        IReadOnlyDictionary<string, KnownPerson> here = await provisioner.FindHereAsync(dir, people, HttpContext.RequestAborted);
+
+        // People may write the address of somebody else into their own entry: several who say they are the same user are never switched together.
+        HashSet<long> claimed = here.Values.Where(k => k.DirectoryId is null).GroupBy(k => k.UserId).Where(same => same.Count() > 1).Select(same => same.Key).ToHashSet();
+        int created = 0, switched = 0, skipped = problems.Count;
+        foreach (DirectoryUser person in people)
+        {
+            KnownPerson? known = here.GetValueOrDefault(person.Dn);
+            if (known is null)
+            {
+                (User? user, string? error) = await provisioner.CreateUserAsync(dir, person, roles, Input.CreateMailbox, HttpContext.RequestAborted);
+                if (user is null)
+                {
+                    skipped++;
+                    problems.Add($"{person.Login}: {l[error!]}");
+                    continue;
+                }
+
+                created++;
+            }
+            else if (known.SomebodyElse)
+            {
+                skipped++;
+                problems.Add($"{person.Login}: {l[AccountNames.UsernameTaken]}");
+            }
+            else if (known.DirectoryId == dir.Id)
+            {
+                skipped++;   // there already
+            }
+            else if (known.DirectoryId is not null)
+            {
+                skipped++;
+                problems.Add(string.Format(l["“{0}” signs in through another directory."].Value, person.Login));
+            }
+            else if (Input.SwitchExisting && claimed.Contains(known.UserId))
+            {
+                skipped++;
+                problems.Add($"{person.Login}: {string.Format(l["Several of the chosen people match “{0}”. Choose one of them."].Value, known.Name)}");
+            }
+            else if (Input.SwitchExisting)
+            {
+                User? user = await db.Users.FirstOrDefaultAsync(u => u.Id == known.UserId);
+                string? error = user is null ? UserService.NoSuchPerson : await provisioner.LinkAsync(dir, person, user, HttpContext.RequestAborted);
+                if (error is not null)
+                {
+                    skipped++;
+                    problems.Add($"{person.Login}: {l[error]}");
+                    continue;
+                }
+
+                switched++;
+            }
+            else if (known.ByAddress)
+            {
+                skipped++;
+                problems.Add($"{person.Login}: {l[DirectoryProvisioner.HereAlready]}");
+            }
+            else
+            {
+                skipped++;
+                problems.Add(string.Format(l["“{0}” is a user with a password of their own already."].Value, person.Login));
+            }
         }
 
         string summary = string.Format(l["{0} users made, {1} switched to the directory, {2} left out."].Value, created, switched, skipped);
@@ -190,7 +212,7 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
 
             DirectoryUser[] page = found.Take(Limit).ToArray();
             IReadOnlyDictionary<string, KnownPerson> here = await provisioner.FindHereAsync(Connection!, page, HttpContext.RequestAborted);
-            People = page.Select(p => new PersonRow(p, StateOf(here.GetValueOrDefault(p.Dn)))).ToList();
+            People = page.Select(p => here.GetValueOrDefault(p.Dn) is { } known ? new PersonRow(p, StateOf(known), known.DirectoryId is null ? known.Name : null) : new PersonRow(p, PersonState.New)).ToList();
         }
         catch (DirectoryException ex)
         {
@@ -198,9 +220,8 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
         }
     }
 
-    private PersonState StateOf(KnownPerson? known)
-        => known is null ? PersonState.New
-            : known.DirectoryId == Id ? PersonState.Imported
+    private PersonState StateOf(KnownPerson known)
+        => known.DirectoryId == Id && !known.SomebodyElse ? PersonState.Imported
             : known.DirectoryId is not null ? PersonState.Taken
             : known.ByAddress ? PersonState.SameAddress
             : PersonState.Local;

@@ -164,7 +164,9 @@ public sealed class SignInService
 
         TwoFactorStatus twoFactor = await _twoFactor.GetStatusAsync(user);
         CredentialCheck check = verifiedByDirectory
-            ? new CredentialCheck(PasswordVerificationResult.Success)
+            ? purpose == SignInPurpose.Protocol && twoFactor.ProtocolsNeedAppPassword   // known all along, but by another login of theirs in the directory
+                ? new CredentialCheck(PasswordVerificationResult.Failed, PasswordRefused: true)
+                : new CredentialCheck(PasswordVerificationResult.Success)
             : purpose == SignInPurpose.Protocol
                 ? await CheckProtocolCredentialsAsync(user, password, twoFactor)
                 : new CredentialCheck(await VerifyPasswordAsync(user, password, mayRemember: false));
@@ -300,16 +302,18 @@ public sealed class SignInService
 
     /// <summary>
     /// Counts a failed attempt (wrong password, wrong code, wrong app password): after <see cref="MaxFailedAttempts"/> the account is
-    /// locked for <see cref="LockoutDuration"/>. One statement, so guesses that run in parallel cannot overwrite each other's count.
+    /// locked for <see cref="LockoutDuration"/>, somebody of a directory for as long as the directory is not asked about them. One statement, so
+    /// guesses that run in parallel cannot overwrite each other's count.
     /// </summary>
     /// <returns>False: the account has been locked meanwhile, and the answer has to be that and nothing else (<see cref="IsStillOpenAsync"/>).</returns>
     public async Task<bool> RegisterFailureAsync(long userId, DateTime now)
     {
         DateTime lockUntil = now + LockoutDuration;
+        DateTime lockUntilInDirectory = now + DirectoryAttemptLimiter.Window;
         int limit = MaxFailedAttempts;
         return await NotLocked(userId, now).ExecuteUpdateAsync(set => set
             .SetProperty(u => u.FailedLoginCount, u => u.FailedLoginCount + 1 >= limit ? 0 : u.FailedLoginCount + 1)
-            .SetProperty(u => u.LockedUntilDate, u => u.FailedLoginCount + 1 >= limit ? (DateTime?)lockUntil : u.LockedUntilDate)
+            .SetProperty(u => u.LockedUntilDate, u => u.FailedLoginCount + 1 >= limit ? (DateTime?)(u.DirectoryId == null ? lockUntil : lockUntilInDirectory) : u.LockedUntilDate)
             .SetProperty(u => u.UpdateDate, now)) == 1;
     }
 

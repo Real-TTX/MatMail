@@ -398,6 +398,64 @@ public class DirectoryProvisioningTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task A_directory_that_goes_away_in_the_middle_of_the_comparison_blocks_nobody_and_says_so()
+    {
+        foreach (string login in new[] { "fry", "leela", "bender" })
+        {
+            _directory.AddPerson(login, login + " Before", $"{login}@example.test");
+            Assert.True((await SignInAsync(login, login)).Succeeded);
+        }
+
+        foreach (DirectoryEntry person in _directory.Entries.ToList())
+        {
+            Change(person, person.First("uid")!, "Renamed");
+        }
+
+        int asked = 0;
+        _directory.OnSearch = _ => _directory.Down = ++asked == 2;
+        DirectorySyncResult result = await SyncAsync();
+
+        Assert.False(result.Ok);
+        Assert.Contains("No connection", result.Message);
+        foreach (string login in new[] { "fry", "leela", "bender" })
+        {
+            Assert.Null((await UserAsync(login))!.DirectoryDisabledDate);
+        }
+
+        _directory.OnSearch = null;
+        _directory.Down = false;
+        result = await SyncAsync();
+        Assert.True(result.Ok);
+        Assert.Equal((3, 0), (result.Users, result.Blocked));
+        Assert.Equal("Renamed", (await UserAsync("bender"))!.DisplayName);
+    }
+
+    [DbFact]
+    public async Task Whoever_gets_the_login_of_somebody_who_has_left_does_not_get_the_account_too()
+    {
+        DirectoryEntry fry = _directory.AddPerson("fry", "Philip Fry", "fry@example.test");
+        Assert.True((await SignInAsync("fry", "fry")).Succeeded);
+        long id = (await UserAsync("fry"))!.Id;
+        _directory.Remove(fry);
+        AddPersonWithLogins("Yancy Fry", "Password-of-Yancy", "fry", "yancy");
+
+        Assert.False((await SignInAsync("fry", "Password-of-Yancy")).Succeeded);
+        DirectorySyncResult result = await SyncAsync();
+        Assert.Equal((1, 0), (result.Blocked, result.Updated));
+        Assert.False((await SignInAsync("fry", "Password-of-Yancy")).Succeeded);
+        Assert.Equal("Philip Fry", (await UserAsync("fry"))!.DisplayName);
+
+        // Whatever else he is called there: he is nobody here yet, and the name is not free.
+        Assert.False((await SignInAsync("yancy", "Password-of-Yancy")).Succeeded);
+
+        // The import says that the name is taken, and once the old account is gone he gets one of his own.
+        Assert.Equal(ImportModel.PersonState.Taken, (await ImportListAsync())["fry"]);
+        Assert.Contains($"fry: {AccountNames.UsernameTaken}", await ImportAsync(switchExisting: true, asPlatform: false, "fry"));
+        await _host.WriteAsync(async db => await db.Users.Where(u => u.Id == id).ExecuteDeleteAsync());
+        Assert.Equal("Yancy Fry", (await SignInAsync("fry", "Password-of-Yancy")).User?.DisplayName);
+    }
+
+    [DbFact]
     public async Task What_the_directory_says_is_taken_over_at_every_sign_in_but_what_it_does_not_say_stays()
     {
         DirectoryEntry fry = _directory.AddPerson("fry", "Philip Fry", "fry@example.test", phone: "+49 1");
@@ -540,6 +598,29 @@ public class DirectoryProvisioningTests : IAsyncLifetime
 
         Assert.True(web.SecondFactorPending);     // the directory checks the password, the code is MatMail's
         Assert.False(protocol.Succeeded);
+    }
+
+    /// <summary>A person the directory finds by more than one login (a second <c>uid</c>): the first one is the username here.</summary>
+    private DirectoryEntry AddPersonWithLogins(string name, string password, params string[] logins)
+    {
+        DirectoryEntry entry = DirectoryEntry.Of(
+            $"cn={name},{FakeDirectory.People}", ("objectClass", ["inetOrgPerson"]), ("uid", logins), ("cn", [name]), ("entryUUID", [Guid.NewGuid().ToString()]));
+        _directory.Entries.Add(entry);
+        _directory.Passwords[entry.Dn] = password;
+        return entry;
+    }
+
+    [DbFact]
+    public async Task Another_login_of_the_same_person_is_no_way_around_the_app_password()
+    {
+        AddPersonWithLogins("Philip Fry", "fry", "fry", "philip");
+        Assert.True((await SignInAsync("fry", "fry")).Succeeded);
+        User fry = (await UserAsync("fry"))!;
+        Assert.Equal(fry.Id, (await SignInAsync("philip", "fry", SignInPurpose.Protocol)).User?.Id);
+        await _host.WriteAsync(db => { db.UserTotps.Add(new UserTotp { UserId = fry.Id, Secret = "secret", ConfirmedDate = DateTime.UtcNow }); return Task.CompletedTask; });
+
+        Assert.False((await SignInAsync("philip", "fry", SignInPurpose.Protocol)).Succeeded);
+        Assert.True((await SignInAsync("philip", "fry")).SecondFactorPending);
     }
 
     // ---- a local user switches to the directory ---------------------------------------------------------------------------------
@@ -711,6 +792,12 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         Assert.Equal([theirs], await AskedAsync("somebody@example.org", purpose));
         Assert.Empty(await AskedAsync("somebody@waiting.test", purpose));
         Assert.Empty(await AskedAsync("somebody@corp.test", purpose));
+
+        // Not even while theirs lets in only people who were imported: somebody of theirs who is not yet types the same name.
+        await UpdateConnectionAsync(d => d.CreateUsersOnSignIn = false);
+        Assert.Empty(await AskedAsync("somebody", purpose));
+        Assert.Empty(await AskedAsync("somebody", purpose, other));
+        await UpdateConnectionAsync(d => d.CreateUsersOnSignIn = true);
 
         // On the page of a company only its directory is asked, and not for the address of another one.
         foreach ((long company, string host, string foreign) in new[] { (here, home, "somebody@example.org"), (other, theirs, "somebody@example.test") })
@@ -925,6 +1012,57 @@ public class DirectoryProvisioningTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task What_cannot_be_stored_of_one_person_keeps_nobody_else_out()
+    {
+        _directory.AddPerson("bender", new string('B', 300));
+        _directory.AddPerson("alice", "Alice " + new string('A', 300));
+        _directory.AddPerson("leela", "Turanga Leela");
+
+        Assert.False((await SignInAsync("bender", "bender")).Succeeded);   // an answer, not an error
+        string text = await ImportAsync(switchExisting: true, asPlatform: false, "bender", "alice", "leela");
+
+        Assert.StartsWith("1 users made, 0 switched to the directory, 2 left out.", text);
+        Assert.Contains($"bender: {DirectoryProvisioner.NotStorable}", text);
+        Assert.Contains($"alice: {DirectoryProvisioner.NotStorable}", text);
+        Assert.Null(await UserAsync("bender"));
+        Assert.True((await SignInAsync("leela", "leela")).Succeeded);
+        Assert.Equal(_seed.Alice.Id, (await SignInAsync("alice", "Test-Passw0rd!")).User?.Id);
+    }
+
+    [DbFact]
+    public async Task An_import_that_the_directory_leaves_in_the_middle_makes_nobody_and_says_why()
+    {
+        _directory.AddPerson("fry", "Philip Fry");
+        _directory.AddPerson("leela", "Turanga Leela");
+        _directory.OnSearch = _ => _directory.Down = true;   // the first question is answered, the second connection fails
+
+        string text = await ImportAsync(switchExisting: false, asPlatform: false, "fry", "leela");
+
+        Assert.Contains("No connection", text);
+        Assert.Null(await UserAsync("fry"));
+    }
+
+    [DbFact]
+    public async Task An_address_somebody_wrote_into_their_entry_does_not_take_the_account_of_another_person()
+    {
+        // Mallory may change her own entry and writes the address of Alice into it. The administrator chooses everybody and "switch who is here already".
+        string address = $"alice@{TestHost.Domain}";
+        _directory.AddPerson("mallory", "Mallory Doe", address);
+        _directory.AddPerson("alice", "Alice Directory", address);
+
+        string text = await ImportAsync(switchExisting: true, asPlatform: false, "mallory", "alice");
+
+        Assert.StartsWith("0 users made, 0 switched to the directory, 2 left out.", text);
+        Assert.Contains("“Alice”", text);   // it names the person several entries say they are
+        Assert.Null((await _host.ReloadAsync(_seed.Alice)).DirectoryId);
+        Assert.False((await SignInAsync("mallory", "mallory")).Succeeded);
+
+        // chosen alone it is clear
+        Assert.StartsWith("0 users made, 1 switched", await ImportAsync(switchExisting: true, asPlatform: false, "alice"));
+        Assert.Equal(_seed.Alice.Id, (await SignInAsync("alice", "alice")).User?.Id);
+    }
+
+    [DbFact]
     public async Task An_imported_person_signs_in_although_somebody_elsewhere_has_a_mailbox_with_their_login()
     {
         // The logins of the directory are addresses of a domain that another company has only typed in.
@@ -1054,6 +1192,29 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         }
     }
 
+    [DbFact]
+    public async Task After_a_move_to_a_new_directory_server_everybody_is_still_the_same_person()
+    {
+        DirectoryEntry old = _directory.AddPerson("fry", "Philip Fry", "fry@example.test");
+        Assert.True((await SignInAsync("fry", "fry")).Succeeded);
+        User fry = (await UserAsync("fry"))!;
+        _directory.Remove(old);
+        _directory.AddPerson("fry", "Fry, Philip", "fry@example.test");   // another place in the tree and another id
+        Assert.Equal(1, (await SyncAsync()).Blocked);
+
+        using (IServiceScope scope = _host.ScopeAs(_seed.Bob, Permissions.DirectoriesManage))
+        {
+            await EditOf(scope, "ldap2.example.test").OnPostAsync();
+        }
+
+        DirectorySyncResult result = await SyncAsync();
+        Assert.Equal((0, 1), (result.Blocked, result.UnblockedAgain));
+        User now = (await SignInAsync("fry", "fry")).User!;
+        Assert.Equal(fry.Id, now.Id);
+        Assert.NotNull(now.DirectoryUid);
+        Assert.NotEqual(fry.DirectoryUid, now.DirectoryUid);
+    }
+
     // ---- working in another company -------------------------------------------------------------------------------------------------------
 
     [DbFact]
@@ -1116,6 +1277,62 @@ public class DirectoryProvisioningTests : IAsyncLifetime
 
         // another person is not affected, and the window moves on
         Assert.True((await SignInAsync("leela", "leela")).Succeeded);
+        _clock.Advance(DirectoryAttemptLimiter.Window + TimeSpan.FromSeconds(1));
+        Assert.True((await SignInAsync("fry", "fry")).Succeeded);
+    }
+
+    [DbFact]
+    public async Task Wrong_passwords_count_for_the_person_of_the_directory_whichever_of_their_names_is_typed()
+    {
+        string[] logins = Enumerable.Range(1, 8).Select(i => "fry" + i).ToArray();
+        AddPersonWithLogins("Philip Fry", "fry", logins);
+        foreach (string login in logins)
+        {
+            Assert.False((await SignInAsync(login, "wrong")).Succeeded);
+        }
+
+        Assert.Equal(DirectoryAttemptLimiter.MaxWrongPasswords, _directory.Binds);   // the lockout of the directory counts per person
+        Assert.False((await SignInAsync("fry8", "fry")).Succeeded);
+        _clock.Advance(DirectoryAttemptLimiter.Window + TimeSpan.FromSeconds(1));
+        Assert.True((await SignInAsync("fry8", "fry")).Succeeded);
+    }
+
+    [DbTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Wrong_passwords_at_the_same_time_do_not_lock_somebody_out_of_the_directory(bool hasAccount)
+    {
+        _directory.AddPerson("fry", "Philip Fry", "fry@example.test");
+        if (hasAccount)
+        {
+            Assert.True((await SignInAsync("fry", "fry")).Succeeded);
+        }
+
+        _directory.CheckTime = TimeSpan.FromMilliseconds(20);
+        int before = _directory.Binds;
+        SignInOutcome[] outcomes = await Task.WhenAll(Enumerable.Range(0, 40).Select(i => SignInAsync("fry", "wrong" + i)));
+
+        Assert.All(outcomes, outcome => Assert.False(outcome.Succeeded));
+        Assert.Equal(DirectoryAttemptLimiter.MaxWrongPasswords, _directory.Binds - before);
+    }
+
+    [DbFact]
+    public async Task Somebody_with_an_account_is_locked_for_as_long_as_the_directory_must_not_be_asked()
+    {
+        _directory.AddPerson("fry", "Philip Fry", "fry@example.test");
+        Assert.True((await SignInAsync("fry", "fry")).Succeeded);
+        int before = _directory.Binds;
+        for (int i = 0; i < DirectoryAttemptLimiter.MaxWrongPasswords; i++)
+        {
+            Assert.False((await SignInAsync("fry", "wrong")).Succeeded);
+        }
+
+        // The lockout of the others is over sooner. Five more tries then would be ten within the time a directory counts.
+        Assert.True((await UserAsync("fry"))!.LockedUntilDate > DateTime.UtcNow + DirectoryAttemptLimiter.Window - TimeSpan.FromMinutes(1));
+        await _host.WriteAsync(async db => await db.Users.IgnoreQueryFilters().Where(u => u.Username == "fry").ExecuteUpdateAsync(set => set.SetProperty(u => u.LockedUntilDate, (DateTime?)null)));
+        Assert.False((await SignInAsync("fry", "wrong")).Succeeded);
+        Assert.Equal(DirectoryAttemptLimiter.MaxWrongPasswords, _directory.Binds - before);
+
         _clock.Advance(DirectoryAttemptLimiter.Window + TimeSpan.FromSeconds(1));
         Assert.True((await SignInAsync("fry", "fry")).Succeeded);
     }

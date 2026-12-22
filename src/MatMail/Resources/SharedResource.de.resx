@@ -1205,6 +1205,7 @@
   <data name="Set up two-factor authentication first." xml:space="preserve"><value>Richten Sie zuerst die Zwei-Faktor-Authentifizierung ein.</value></data>
   <data name="Settings for the device" xml:space="preserve"><value>Einstellungen für das Gerät</value></data>
   <data name="Settings of the whole installation (stored in config/app.json in the data volume). Environment variables MATMAIL__Section__Key override them." xml:space="preserve"><value>Einstellungen der gesamten Installation (gespeichert in config/app.json im Datenvolume). Umgebungsvariablen der Form MATMAIL__Section__Key überschreiben sie.</value></data>
+  <data name="Several of the chosen people match “{0}”. Choose one of them." xml:space="preserve"><value>Mehrere der ausgewählten Personen passen zu „{0}“. Wählen Sie nur eine davon.</value></data>
   <data name="Share" xml:space="preserve"><value>Teilen</value></data>
   <data name="Shared (public folder)" xml:space="preserve"><value>Gemeinsam (öffentlicher Ordner)</value></data>
   <data name="Shared mailbox" xml:space="preserve"><value>Gemeinsames Postfach</value></data>
@@ -1694,6 +1695,7 @@
   <data name="What members of this role may do. Reading somebody else’s mail is never part of a role: delegate it on the mailbox." xml:space="preserve"><value>Was die Mitglieder dieser Rolle tun dürfen. Fremde E-Mails zu lesen ist nie Teil einer Rolle: Vergeben Sie dafür am Postfach eine Vertretung.</value></data>
   <data name="What people type as their login name: uid, sAMAccountName or userPrincipalName." xml:space="preserve"><value>Was die Personen als Anmeldenamen eintippen: uid, sAMAccountName oder userPrincipalName.</value></data>
   <data name="What somebody gets who signs in for the first time. A login name that exists on this server already always belongs to that user." xml:space="preserve"><value>Was jemand bekommt, der sich zum ersten Mal anmeldet. Ein Anmeldename, den es auf diesem Server schon gibt, gehört immer diesem Benutzer.</value></data>
+  <data name="What the directory says could not be saved." xml:space="preserve"><value>Die Angaben aus dem Verzeichnis ließen sich nicht speichern.</value></data>
   <data name="What the mailbox takes up on this server: the complete messages with their attachments." xml:space="preserve"><value>Was das Postfach auf diesem Server belegt: die vollständigen Nachrichten samt Anhängen.</value></data>
   <data name="What they get" xml:space="preserve"><value>Was sie bekommen</value></data>
   <data name="What waits to be delivered to other servers, for every tenant. A row opens in its tenant, where it can be tried again or cancelled." xml:space="preserve"><value>Was auf die Zustellung an andere Server wartet, für alle Mandanten. Eine Zeile öffnet sich im jeweiligen Mandanten, wo sie erneut versucht oder abgebrochen werden kann.</value></data>

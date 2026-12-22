@@ -547,6 +547,31 @@ public class DirectoryProvisioningTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task A_local_user_linked_by_the_address_has_the_login_of_the_directory_and_nobody_else_there_gets_in()
+    {
+        // the logins of the directory are addresses, and its "alice" is somebody else than the person who has this username here
+        DirectoryEntry entry = _directory.AddPerson("alice@corp.test", "Alice Directory", password: "directory-secret");
+        _directory.AddPerson("alice", "Alice Other", password: "other-secret");
+        await _host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Id == _seed.Alice.Id)).SetEmail("alice@corp.test", null));
+        using (IServiceScope scope = _host.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+            DirectoryConnection dir = await db.DirectoryConnections.IgnoreQueryFilters().SingleAsync();
+            User alice = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == _seed.Alice.Id);
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<DirectoryProvisioner>().LinkAsync(dir, DirectoryService.MapUser(dir, entry)!, alice));
+        }
+
+        Assert.Equal("alice@corp.test", (await _host.ReloadAsync(_seed.Alice)).Username);
+        Assert.Equal(_seed.Alice.Id, (await SignInAsync("alice@corp.test", "directory-secret")).User?.Id);
+
+        // her entry is gone: the other Alice does not get her account
+        _directory.Remove(entry);
+        Assert.False((await SignInAsync("alice@corp.test", "other-secret")).Succeeded);
+        Assert.NotEqual(_seed.Alice.Id, (await SignInAsync("alice", "other-secret")).User?.Id);
+        Assert.Equal("Alice Directory", (await _host.ReloadAsync(_seed.Alice)).DisplayName);
+    }
+
+    [DbFact]
     public async Task Somebody_who_is_a_user_of_a_directory_already_is_not_linked_again()
     {
         _directory.AddPerson("fry", "Philip Fry", "fry@example.test");

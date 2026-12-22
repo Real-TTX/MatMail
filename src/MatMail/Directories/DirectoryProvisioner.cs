@@ -341,10 +341,10 @@ public sealed class DirectoryProvisioner
         }
 
         await using IDbContextTransaction? own = await _names.BeginAsync(cancel);
-        if (user.Username is null)
+        string login = AccountNames.Normalize(entry.Login);
+        if (login != user.Username)
         {
-            // an account known by its address alone: the directory finds it by the login
-            string login = AccountNames.Normalize(entry.Login);
+            // Known by the address: the directory finds the person by the login, and another username may be somebody else's there.
             if (await _names.CheckUsernameAsync(login, user.Id, dir.TenantId, cancel) is { } refusal)
             {
                 return refusal;

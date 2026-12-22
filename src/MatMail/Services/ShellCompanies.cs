@@ -8,9 +8,9 @@ namespace MatMail.Services;
 public sealed record ShellCompany(long Id, string Name, string? Line, bool IsOpen);
 
 /// <summary>
-/// What the shell says about the person and their companies: where they work, with which address, what they are there, and where else they may go. All of it
-/// comes from the session (<see cref="CurrentUser"/>), so no page has to pass anything. The line under the logo, the popup, the top bar and the bar in a
-/// foreign company read it here.
+/// What the shell says about the person and their companies: who they are (the address they sign in with), where they work, what they are there, and where
+/// else they may go. All of it comes from the session (<see cref="CurrentUser"/>), so no page has to pass anything. The button of the person, the line under
+/// the logo, the popup, the top bar and the bar in a foreign company read it here.
 /// </summary>
 public sealed class ShellCompanies(CurrentUser user, IHttpContextAccessor http, IStringLocalizer<SharedResource> l)
 {
@@ -24,14 +24,21 @@ public sealed class ShellCompanies(CurrentUser user, IHttpContextAccessor http, 
 
     public string Name => IsPlatform ? l["All companies"].Value : user.TenantName ?? string.Empty;
 
+    /// <summary>
+    /// The line below the name of the open company, only when it says something the rest of the shell does not: that the person merely looks in, the address
+    /// they have there instead of the one of their account, or that they may do more there than mail.
+    /// </summary>
     public string? Line => IsPlatform ? null
         : user.IsInForeignCompany ? AsPlatformAdministrator
-        : user.Companies.Where(c => c.Id == user.TenantId).Select(LineOf).FirstOrDefault();
+        : AddressHere ?? (user.CanAdminister ? Role : null);
 
     public string AsPlatformAdministrator => l["As platform administrator"].Value;
 
-    /// <summary>What the person is, for the button with their name.</summary>
-    public string Role => user.IsSystemAdmin ? l["Platform administrator"].Value : Names(user.Roles);
+    /// <summary>Who is signed in: the address of the account, or the username of somebody without one.</summary>
+    public string Account => user.Email ?? user.AccountName ?? string.Empty;
+
+    /// <summary>What the person is in the open company; null: they have no role there.</summary>
+    public string? Role => user.IsSystemAdmin ? l["Platform administrator"].Value : NullIfEmpty(Names(user.Roles));
 
     /// <summary>With several companies the title of the browser tab says which one it is.</summary>
     public string TitleOf(string page)
@@ -68,5 +75,10 @@ public sealed class ShellCompanies(CurrentUser user, IHttpContextAccessor http, 
             : path.StartsWithSegments("/Admin") ? "/Admin"
             : "/Mail";
 
-    private string? LineOf(CompanyChoice company) => company.Address ?? (Names(company.Roles) is { Length: > 0 } roles ? roles : null);
+    private string? AddressHere => user.Companies.FirstOrDefault(c => c.Id == user.TenantId)?.Address is { } address && !address.Equals(Account, StringComparison.OrdinalIgnoreCase) ? address : null;
+
+    /// <summary>In the popup every company has a line: there they are told apart.</summary>
+    private string? LineOf(CompanyChoice company) => company.Address ?? NullIfEmpty(Names(company.Roles));
+
+    private static string? NullIfEmpty(string text) => text.Length > 0 ? text : null;
 }

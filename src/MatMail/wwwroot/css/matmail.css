@@ -29,11 +29,15 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 /* ---- The company: under the logo, in the top bar, in its popup, and the bar of a company somebody only looks into ---- */
 .mm-ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Where one is and who one is are what these two are for: a name gets a second line before it is cut. */
-#company-switch .mat-switcher__name, .mm-company .mat-switcher__name, .mat-user__name, .mat-user__role { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+#company-switch .mat-switcher__name, .mm-company .mat-switcher__name, .mat-user__name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
 .mat-nav__account .mat-user { gap: var(--mat-space-2); padding-right: var(--mat-space-2); }
+/* The arrow stands beside the name: the address below it gets the whole width. */
+.mat-nav__account .mat-user__text { flex: 1 1 auto; }
+.mat-nav__account .mat-user__name { padding-right: var(--mat-space-4); }
+.mat-nav__account .mat-user__chev { align-self: flex-start; margin: 2px 0 0 calc(-1rem - var(--mat-space-2)); }
 /* The arrow stands closer than usual: the address below the name just fits then. */
 #company-switch .mat-switcher__chev { margin-left: calc(var(--mat-space-2) * -1); }
-#company-switch .mat-switcher__text small { line-height: 1.4; }
+:is(#company-switch, .mm-company) .mat-switcher__text small { line-height: 1.4; }
 #company-switch .mat-switcher__icon { position: relative; }
 #company-switch .mat-nav__badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; box-shadow: 0 0 0 2px var(--mat-surface); }
 /* One company, nothing to choose: a line that says where one is, not a button. */
@@ -64,7 +68,7 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 
 .mm-company-bar { flex: none; display: flex; align-items: center; gap: var(--mat-space-3); padding: var(--mat-space-2) var(--mat-content-pad); background: var(--mat-warning-bg); color: var(--mat-warning-text); border-bottom: 1px solid var(--mat-border); font-size: var(--mat-fs-sm); }
 .mm-company-bar p { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--mat-text); }
-.mm-company-bar form { flex: none; }
+.mm-company-bar > :is(form, a) { flex: none; }
 .mm-company-bar .mm-company-bar__short { display: none; }
 @media (max-width: 720px) {
   .mm-company-bar .mm-company-bar__long { display: none; }

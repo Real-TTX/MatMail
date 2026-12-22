@@ -164,11 +164,11 @@
                     </div>
                 }
                 <div class="mat-nav__account">
-                    <button type="button" class="mat-user" data-menu-toggle="user-menu" aria-haspopup="menu" aria-expanded="false">
+                    <button type="button" class="mat-user" data-menu-toggle="user-menu" aria-haspopup="menu" aria-expanded="false" title="@Companies.Account">
                         <span class="mat-avatar" aria-hidden="true">@Ui.Initials(displayName)</span>
                         <span class="mat-user__text">
                             <span class="mat-user__name">@displayName</span>
-                            <span class="mat-user__role">@Companies.Role</span>
+                            <span class="mat-user__role">@Companies.Account</span>
                         </span>
                         @Toolkit.Icon("chevron-up", "mat-user__chev")
                     </button>
@@ -258,7 +258,14 @@
     <div class="mat-menu" id="user-menu" role="menu" aria-label="@displayName" hidden>
         <div class="mat-menu__head">
             <span class="mat-avatar" aria-hidden="true">@Ui.Initials(displayName)</span>
-            <div><strong>@displayName</strong><small>@(CurrentUser.Email ?? CurrentUser.AccountName)</small></div>
+            <div>
+                <strong>@displayName</strong>
+                <small>@Companies.Account</small>
+                @if (Companies.Role is { } role)
+                {
+                    <small>@role</small>
+                }
+            </div>
         </div>
         <a class="mat-menu__item" role="menuitem" href="/Account">@Toolkit.Icon("user")<span>@L["Profile"]</span></a>
         <a class="mat-menu__item" role="menuitem" href="/Account/Companies">@Toolkit.Icon("building")<span>@L["Companies and mailboxes"]</span>@Companies.Invitations?.Html()</a>

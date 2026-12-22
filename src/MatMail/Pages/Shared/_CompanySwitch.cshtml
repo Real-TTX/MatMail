@@ -25,7 +25,13 @@
     {
         <a class="mat-switcher mm-company" href="/Account/Companies" title="@Companies.Name">
             <span class="mat-switcher__icon">@Toolkit.Icon("building")</span>
-            <span class="mat-switcher__text"><span class="mat-switcher__name">@Companies.Name</span></span>
+            <span class="mat-switcher__text">
+                <span class="mat-switcher__name">@Companies.Name</span>
+                @if (Companies.Line is { } line)
+                {
+                    <small class="mm-ellipsis">@line</small>
+                }
+            </span>
         </a>
     }
 </div>

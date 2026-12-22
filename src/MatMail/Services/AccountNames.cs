@@ -50,8 +50,16 @@ public sealed class AccountNames(MatMailDbContext db)
     public async Task<IDbContextTransaction?> BeginAsync(CancellationToken cancel = default)
     {
         IDbContextTransaction? own = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancel) : null;
-        await LockAsync(cancel);
-        return own;
+        try
+        {
+            await LockAsync(cancel);
+            return own;
+        }
+        catch when (own is not null)
+        {
+            await own.DisposeAsync();   // left open, the next writer would join it and nobody would commit
+            throw;
+        }
     }
 
     /// <summary>

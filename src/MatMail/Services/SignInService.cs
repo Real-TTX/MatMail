@@ -146,6 +146,11 @@ public sealed class SignInService
 
         if (user is null)
         {
+            if (purpose == SignInPurpose.Protocol)
+            {
+                await _appPasswords.FindMatchAsync(TimingUser, password);   // nobody has one: only the work somebody with an account causes
+            }
+
             RefuseInTheSameTime(password);
             await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in failed: unknown user '{Truncate(name)}'.", remoteIp: remoteIp);
             return new SignInOutcome(SignInStatus.InvalidCredentials, null);

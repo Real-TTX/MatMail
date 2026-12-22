@@ -20,6 +20,7 @@ public class AccountNamesTests : IAsyncLifetime
 
     private readonly FakeDirectory _directory = new();
     private readonly TestClock _clock = new();
+    private readonly CountingHasher _hasher = new();
     private TestHost _host = null!;
     private Seed _seed = null!;
     private long _a, _b;
@@ -30,6 +31,7 @@ public class AccountNamesTests : IAsyncLifetime
         {
             s.AddSingleton<IDirectoryClientFactory>(_directory);
             s.AddSingleton<TimeProvider>(_clock);
+            s.AddSingleton<PasswordHasher<User>>(_hasher);
         });
         _seed = await _host.SeedAsync();
         _a = _seed.Tenant.Id;
@@ -146,6 +148,27 @@ public class AccountNamesTests : IAsyncLifetime
         Assert.False((await _host.SignInAsync("nora@example.test", appPassword, SignInPurpose.Web)).Succeeded);
         Assert.Null(await scope.ServiceProvider.GetRequiredService<UserService>().ChangePasswordAsync(nora.Id, Password));
         await SignsInAsync("nora@example.test", Password, nora.Id);
+    }
+
+    [DbFact]
+    public async Task A_refused_sign_in_costs_the_same_password_checks_whether_somebody_has_the_name_or_not()
+    {
+        User nora = await PersonAsync(_a, "Nora", email: "nora@example.test", password: null);
+        const string likeAnAppPassword = "abcd-efgh-jkmn-pqrs-tuvw-xyz2";
+
+        foreach ((string password, SignInPurpose purpose, int checks) in new[]
+                 {
+                     ("Wrong-Passw0rd", SignInPurpose.Web, 1), (likeAnAppPassword, SignInPurpose.Web, 1),
+                     ("Wrong-Passw0rd", SignInPurpose.Protocol, 1), (likeAnAppPassword, SignInPurpose.Protocol, 2),
+                 })
+        {
+            foreach (string name in new[] { "alice", $"bob@{TestHost.Domain}", nora.Email!, "nobody", "nobody@example.test" })
+            {
+                int before = _hasher.Checks;
+                Assert.Equal(SignInStatus.InvalidCredentials, (await _host.SignInAsync(name, password, purpose)).Status);
+                Assert.Equal((name, password, purpose, checks), (name, password, purpose, _hasher.Checks - before));
+            }
+        }
     }
 
     [DbFact]
@@ -556,6 +579,50 @@ public class AccountNamesTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task An_address_is_checked_for_whoever_owns_the_mailbox_when_it_is_written()
+    {
+        User eva = await PersonAsync(_a, "Eva", email: "eva@example.test");
+        User uwe = await PersonAsync(_a, "Uwe", username: "uwe");
+        await MailboxAsync(_a, eva.Id, "office@example.test");
+        long box = await MailboxOfAsync("office@example.test");
+        long address = await _host.ReadAsync(db => db.MailboxAliases.Where(a => a.MailboxId == box).Select(a => a.Id).SingleAsync());
+        using IServiceScope page = _host.Scope(c => c.RunAs(_seed.Alice.Id, _a, false, [Permissions.MailboxesManage], "Alice"));
+        var mailboxes = page.ServiceProvider.GetRequiredService<MailboxService>();
+
+        // the page has read the mailbox, and before it writes somebody else gives the mailbox to Uwe
+        Mailbox read = await page.ServiceProvider.GetRequiredService<MatMailDbContext>().Mailboxes.SingleAsync(m => m.Id == box);
+        using (IServiceScope other = _host.Scope(c => c.RunAs(_seed.Bob.Id, _a, false, [Permissions.MailboxesManage], "Bob")))
+        {
+            Assert.Null(await other.ServiceProvider.GetRequiredService<MailboxService>().SetOwnerAsync(box, uwe.Id));
+        }
+
+        Assert.Equal(AccountNames.AddressSignsIn, await mailboxes.AddAddressAsync(read, "eva@example.test", isPrimary: false));
+        Assert.Equal(AccountNames.AddressSignsIn, await mailboxes.ChangeAddressAsync(box, address, new AddressInput("eva@example.test", true)));
+
+        // giving it back to Eva is a change, although the page has read her as the owner
+        Assert.Null(await mailboxes.SetOwnerAsync(box, eva.Id));
+        Assert.Equal(eva.Id, await _host.ReadAsync(db => db.Mailboxes.Where(m => m.Id == box).Select(m => m.OwnerUserId).SingleAsync()));
+        Assert.Null(await mailboxes.AddAddressAsync(read, "eva@example.test", isPrimary: false));
+    }
+
+    [DbFact]
+    public async Task Whoever_gives_up_waiting_for_the_lock_leaves_no_transaction_open()
+    {
+        using IServiceScope first = _host.Scope(), second = _host.Scope();
+        await using (await Names(first).BeginAsync())
+        {
+            using var impatient = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Names(second).BeginAsync(impatient.Token));
+        }
+
+        // the next writer would join an open transaction, and nobody would commit it
+        Assert.Null(second.ServiceProvider.GetRequiredService<MatMailDbContext>().Database.CurrentTransaction);
+        Assert.Null(await second.ServiceProvider.GetRequiredService<UserService>().UpdateAsync(
+            _seed.Alice.Id, new UserInput { Email = "alice@elsewhere.test", Username = "alice", DisplayName = "Alice" }));
+        Assert.Equal("alice@elsewhere.test", (await _host.ReloadAsync(_seed.Alice)).Email);
+    }
+
+    [DbFact]
     public async Task A_name_somebody_else_got_without_the_lock_is_a_refusal_and_not_an_error()
     {
         await ChangeAsync(_seed.Bob, u => u.SetEmail("bob@example.test", null));
@@ -583,6 +650,18 @@ public class AccountNamesTests : IAsyncLifetime
     }
 
     // ---- helpers ---------------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>Counts the checks: one takes so long that a stranger can measure whether there was one more.</summary>
+    private sealed class CountingHasher : PasswordHasher<User>
+    {
+        public int Checks { get; private set; }
+
+        public override PasswordVerificationResult VerifyHashedPassword(User user, string hashedPassword, string providedPassword)
+        {
+            Checks++;
+            return base.VerifyHashedPassword(user, hashedPassword, providedPassword);
+        }
+    }
 
     private static AccountNames Names(IServiceScope scope) => scope.ServiceProvider.GetRequiredService<AccountNames>();
 

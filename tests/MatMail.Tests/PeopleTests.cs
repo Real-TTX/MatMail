@@ -242,6 +242,7 @@ public class PeopleTests : IAsyncLifetime
     {
         long own = await ForwardAsync(_seed.BobMailbox.Id, _seed.Alice.Id);                 // in the mailbox that loses its owner, whoever made it
         long given = await ForwardAsync(_seed.Info.Id, _seed.Bob.Id);                       // made in a mailbox they had access to
+        long former = await ForwardAsync(_seed.AliceMailbox.Id, _seed.Bob.Id);              // made in a mailbox they have no access to any more
         long others = await ForwardAsync(_seed.Info.Id, _seed.Alice.Id);
         long moves = await RuleAsync(_seed.BobMailbox.Id, _seed.Bob.Id, RuleActionType.MarkAsRead);
         await _host.WriteAsync(db => Task.FromResult(db.MailboxPermissions.Add(
@@ -250,6 +251,7 @@ public class PeopleTests : IAsyncLifetime
         Assert.Null(await AsAsync(_admin, s => s.DeleteAsync(_seed.Bob.Id, deleteMailbox: false)));
 
         Assert.Equal((false, false, true, true), (await IsActiveAsync(own), await IsActiveAsync(given), await IsActiveAsync(others), await IsActiveAsync(moves)));
+        Assert.False(await IsActiveAsync(former));
         Assert.Null(await OwnerAsync(_seed.BobMailbox.Id));
         List<ActivityLog> logs = await LogsAsync();
         Assert.Single(logs, l => l.Message == "The person 'Bob' was deleted.");

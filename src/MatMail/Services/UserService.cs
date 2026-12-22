@@ -403,8 +403,8 @@ public sealed class UserService
     }
 
     /// <summary>
-    /// Deletes a user. The personal mailbox is deleted with them or kept as an owner-less mailbox; what forwards mail out of it, or out of the
-    /// mailboxes they had access to, is switched off.
+    /// Deletes a user. The personal mailbox is deleted with them or kept as an owner-less mailbox; what forwards mail out of it is switched off, and so
+    /// is what they made in other mailboxes.
     /// </summary>
     public async Task<string?> DeleteAsync(long id, bool deleteMailbox)
     {

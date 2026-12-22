@@ -209,7 +209,8 @@ public sealed class MailboxService
     public async Task<string?> AddAddressAsync(Mailbox mailbox, string address, bool isPrimary, bool canSend = true, long? sendAccountId = null, bool registerDomain = false)
     {
         await using IDbContextTransaction? own = await _names.BeginAsync();
-        string? error = await CheckAddressAsync(address, mailbox.TenantId, mailbox.OwnerUserId, registerDomain);
+        long? owner = await OwnerNowAsync(mailbox.Id);
+        string? error = await CheckAddressAsync(address, mailbox.TenantId, owner, registerDomain);
         if (error is not null)
         {
             return error;
@@ -218,7 +219,7 @@ public sealed class MailboxService
         var alias = new MailboxAlias { TenantId = mailbox.TenantId, MailboxId = mailbox.Id };
         _db.MailboxAliases.Add(alias);
         await FillAsync(alias, new AddressInput(address, isPrimary, canSend, sendAccountId, registerDomain));
-        return await SaveAddressAsync(own, mailbox.OwnerUserId);
+        return await SaveAddressAsync(own, owner);
     }
 
     /// <summary>Changes an address of a mailbox of the open tenant. Only a different address is checked. Returns what is wrong (a key) or null.</summary>
@@ -231,17 +232,22 @@ public sealed class MailboxService
             return NoMailbox;
         }
 
+        long? owner = await OwnerNowAsync(mailboxId);
         string? error = MailAddresses.Normalize(input.Address) == alias.Address
             ? null
-            : await CheckAddressAsync(input.Address, mailbox.TenantId, mailbox.OwnerUserId, input.RegisterDomain, addressId);
+            : await CheckAddressAsync(input.Address, mailbox.TenantId, owner, input.RegisterDomain, addressId);
         if (error is not null)
         {
             return error;
         }
 
         await FillAsync(alias, input);
-        return await SaveAddressAsync(own, mailbox.OwnerUserId);
+        return await SaveAddressAsync(own, owner);
     }
+
+    /// <summary>The owner under the lock: a page has read the mailbox before it, and somebody else may have given it away since.</summary>
+    private Task<long?> OwnerNowAsync(long mailboxId)
+        => _db.Mailboxes.IgnoreQueryFilters().Where(m => m.Id == mailboxId).Select(m => m.OwnerUserId).FirstOrDefaultAsync();
 
     /// <summary>Takes an address away from a mailbox of the open tenant. Returns whether it was there.</summary>
     public async Task<bool> DeleteAddressAsync(long mailboxId, long addressId)
@@ -336,6 +342,7 @@ public sealed class MailboxService
             return (null, NoMailbox);
         }
 
+        await _db.Entry(mailbox).ReloadAsync(cancel);   // the page may have read it before the lock
         long? before = mailbox.OwnerUserId;
         if (before == userId)
         {
@@ -393,12 +400,12 @@ public sealed class MailboxService
 
     /// <summary>
     /// What goes on forwarding after somebody is gone for good: every rule of the mailboxes they own (they stay without an owner), and the rules they
-    /// made in mailboxes they were given access to, in every tenant. Called before the person is deleted.
+    /// made in other mailboxes, in every tenant and whether they still have access or not. Called before the person is deleted.
     /// </summary>
     internal async Task<IReadOnlyList<StoppedForwarding>> StopForwardingOfAsync(long userId, CancellationToken cancel = default)
     {
         var mailboxes = await _db.Mailboxes.IgnoreQueryFilters().AsNoTracking()
-            .Where(m => m.OwnerUserId == userId || _db.MailboxPermissions.Any(p => p.MailboxId == m.Id && p.UserId == userId))
+            .Where(m => m.OwnerUserId == userId || _db.MailRules.Any(r => r.MailboxId == m.Id && r.CreateUserId == userId))
             .Select(m => new { m.Id, m.TenantId, m.Name, IsOwn = m.OwnerUserId == userId })
             .ToListAsync(cancel);
         var stopped = new List<StoppedForwarding>();

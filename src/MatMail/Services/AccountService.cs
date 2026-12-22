@@ -333,23 +333,20 @@ public sealed class AccountService(
         if (address != user.Email && await home.IsOwnMailboxAsync(address, cancel))
         {
             bool proven = await home.Names.IsProvenByMailboxAsync(user.Id, address, cancel);
-            error = await TakeAsync(home, transaction, user, address, proven, cancel);
+            error = await TakeAsync(home, transaction, user, address, proven);
             return error is null ? new EmailRequest(EmailRequestStatus.Changed) : Refused(error);
         }
 
-        string? pendingBefore = user.PendingEmail;
-        user.PendingEmail = address;
-        await home.Db.SaveChangesAsync(cancel);
-        await transaction.CommitAsync(cancel);
+        await transaction.RollbackAsync(cancel);   // nothing was written, and nobody has to wait for the other mail server
 
-        // From here on without the token of the request: a browser that goes away must not leave a request open whose link nobody sent.
-        if (await SendLinkAsync(user, address))
+        // The request opens when a server has taken the link. One that nobody got changes nothing: a request from before, or from another tab, stays open.
+        if (!await SendLinkAsync(user, address))
         {
-            return new EmailRequest(EmailRequestStatus.LinkSent);
+            return Refused(SystemMail.LinkNotSent);
         }
 
-        await home.Db.Users.Where(u => u.Id == user.Id && u.PendingEmail == address).ExecuteUpdateAsync(set => set.SetProperty(u => u.PendingEmail, pendingBefore));
-        return Refused(SystemMail.LinkNotSent);
+        int opened = await home.Db.Users.Where(u => u.Id == user.Id && u.Email == before).ExecuteUpdateAsync(set => set.SetProperty(u => u.PendingEmail, address));
+        return opened == 1 ? new EmailRequest(EmailRequestStatus.LinkSent) : Refused(OutOfDate);
     }
 
     /// <summary>The address a link is about, to be shown before somebody confirms it; null: it is not good, or not for whoever is signed in.</summary>
@@ -381,7 +378,7 @@ public sealed class AccountService(
 
         // The request closes with the first use. The link itself is remembered as well: the same request may be made again within the day.
         return await IsOpenAsync(home, user, link, cancel) && tries.Allow($"link {link.Id}", user.Id, 1, LinkLifetime)
-            && await TakeAsync(home, transaction, user, link.Address, proven: true, cancel) is null
+            && await TakeAsync(home, transaction, user, link.Address, proven: true) is null
                 ? null
                 : LinkInvalid;
     }
@@ -417,11 +414,14 @@ public sealed class AccountService(
            && (user.DirectoryId is null || user.Email == link.Address)
            && await CheckAsync(home, user, link.Address, cancel) is null;
 
-    /// <summary>Gives the account the address, commits, and tells whom it concerns.</summary>
-    private async Task<string?> TakeAsync(Home home, IDbContextTransaction transaction, User user, string address, bool proven, CancellationToken cancel)
+    /// <summary>
+    /// Gives the account the address, commits, and tells whom it concerns. Without the token of the request: whoever closes the browser now must neither
+    /// lose a link that is used up nor keep the old address from being told.
+    /// </summary>
+    private async Task<string?> TakeAsync(Home home, IDbContextTransaction transaction, User user, string address, bool proven)
     {
         string nameBefore = user.AccountName;
-        string? provenBefore = user.Email != address && await home.IsProvenAsync(user, cancel) ? user.Email : null;
+        string? provenBefore = user.Email != address && await home.IsProvenAsync(user, CancellationToken.None) ? user.Email : null;
         bool another = user.Email != address;
 
         user.SetEmail(address, proven ? time.GetUtcNow().UtcDateTime : null);
@@ -431,13 +431,13 @@ public sealed class AccountService(
             user.Username = null;   // the own address is no second name
         }
 
-        string? error = await home.Names.SaveAsync(cancel);
+        string? error = await home.Names.SaveAsync();
         if (error is not null)
         {
             return error;
         }
 
-        await transaction.CommitAsync(cancel);
+        await transaction.CommitAsync();
         cache.InvalidateUser(user.Id);
         if (another)
         {

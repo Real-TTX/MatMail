@@ -360,7 +360,7 @@ public sealed class UserService
         }
     }
 
-    /// <summary>Sets a new password for the user and ends all of their other sessions.</summary>
+    /// <summary>Sets a new password for the user and ends all of their other sessions, both or neither: whoever has a stolen one must not keep it.</summary>
     public async Task<string?> ChangePasswordAsync(long userId, string newPassword, Guid? keepSession = null)
     {
         string? error = SignInService.ValidatePasswordStrength(newPassword);
@@ -380,11 +380,13 @@ public sealed class UserService
             return DirectoryPasswordMessage;
         }
 
+        await using IDbContextTransaction transaction = await _db.Database.BeginTransactionAsync();
         user.PasswordHash = _signIn.HashPassword(user, newPassword);
         user.MustChangePassword = false;
         await _db.SaveChangesAsync();
 
         await EndSessionsAsync(userId, keepSession);
+        await transaction.CommitAsync();
         _cache.InvalidateUser(userId);
         return null;
     }

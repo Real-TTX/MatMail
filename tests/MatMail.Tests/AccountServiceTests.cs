@@ -216,6 +216,74 @@ public partial class AccountServiceTests : IAsyncLifetime
         Assert.Equal(1, await _host.ReadAsync(db => db.ActivityLogs.CountAsync(l => l.Message.Contains("from now on"))));   // the address did not change with the second one
     }
 
+    [DbFact]
+    public async Task A_browser_that_goes_away_while_confirming_does_not_lose_the_link()
+    {
+        await ChangeAsync(_seed.Alice, u => u.SetEmail("old@outside.test", DateTime.UtcNow));
+        string token = await LinkAsync(_seed.Alice, Jana);
+        using var gone = new CancellationTokenSource();
+        await using DatabaseTrouble.HeldUser held = await _host.HoldAsync(_seed.Alice);
+
+        Task<string?> confirming = AsAsync(_seed.Alice, account => account.ConfirmEmailAsync(token, gone.Token));
+        await held.WaitForAsync(confirming);
+        await gone.CancelAsync();
+        await held.ReleaseAsync();
+
+        Assert.Null(await confirming);
+        await AssertEmailAsync(_seed.Alice, Jana, confirmed: true, pending: null);
+        Assert.Equal("old@outside.test", Sent()[^1].To.Mailboxes.Single().Address);   // and the old address is told
+    }
+
+    [DbFact]
+    public async Task Confirming_twice_at_once_counts_once_and_an_address_goes_to_one_person_only()
+    {
+        for (int round = 0; round < 4; round++)
+        {
+            string address = $"same{round}@outside.test";
+            (User User, string Token)[] links = [(_seed.Alice, await LinkAsync(_seed.Alice, address)), (_seed.Bob, await LinkAsync(_seed.Bob, address))];
+
+            string?[] results = await Task.WhenAll(links.Concat(links).Select(link => Task.Run(() => ConfirmAsync(link.User, link.Token))));
+
+            Assert.Single(results, r => r is null);
+            Assert.All(results.Where(r => r is not null), r => Assert.Equal(AccountService.LinkInvalid, r));
+            Assert.Equal(1, await _host.ReadAsync(db => db.Users.CountAsync(u => u.Email == address)));
+            _clock.Advance(TimeSpan.FromHours(1));
+        }
+    }
+
+    [DbFact]
+    public async Task A_link_that_arrived_stays_good_when_another_tab_could_not_send_one()
+    {
+        (Task arrived, TaskCompletionSource late) = HoldFirstMail();
+        int answered = 0;
+        _outside.DataReply = () => Interlocked.Increment(ref answered) == 2 ? "550 no" : null;
+
+        Task<EmailRequest> first = RequestAsync(_seed.Alice, Jana);
+        await arrived.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(EmailRequestStatus.LinkSent, (await RequestAsync(_seed.Alice, Jana)).Status);
+        string token = TokenOf(Sent()[^1]);
+        late.SetResult();
+
+        Assert.Equal(new EmailRequest(EmailRequestStatus.Refused, SystemMail.LinkNotSent), await first);
+        await AssertEmailAsync(_seed.Alice, null, confirmed: false, pending: Jana);
+        Assert.Null(await ConfirmAsync(_seed.Alice, token));
+    }
+
+    [DbFact]
+    public async Task An_address_that_changes_while_the_link_is_on_its_way_ends_the_request()
+    {
+        (Task arrived, TaskCompletionSource late) = HoldFirstMail();
+
+        Task<EmailRequest> request = RequestAsync(_seed.Alice, Jana);
+        await arrived.WaitAsync(TimeSpan.FromSeconds(20));
+        await ChangeAsync(_seed.Alice, u => u.SetEmail("other@outside.test", DateTime.UtcNow));
+        late.SetResult();
+
+        Assert.Equal(EmailRequestStatus.Refused, (await request).Status);
+        Assert.Equal(AccountService.LinkInvalid, await ConfirmAsync(_seed.Alice, TokenOf(Sent()[^1])));
+        await AssertEmailAsync(_seed.Alice, "other@outside.test", confirmed: true, pending: null);
+    }
+
     // ---- where it leads --------------------------------------------------------------------------------------------------------------------
 
     [DbFact]
@@ -477,6 +545,23 @@ public partial class AccountServiceTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task A_password_is_not_changed_while_the_other_sessions_go_on()
+    {
+        const string next = "Another-Passw0rd!";
+        await SessionAsync(_seed.Alice, null);
+        Task<string?> SaveAsync() => AsAsync(_seed.Alice, account => account.ChangePasswordAsync(Password, next, null, null));
+
+        await _host.FailOnDeleteAsync("UserSession");
+        await Assert.ThrowsAnyAsync<Exception>(SaveAsync);
+        await _host.WorkAgainAsync();
+        Assert.True((await _host.SignInAsync("alice", Password, SignInPurpose.Web)).Succeeded);
+
+        Assert.Null(await SaveAsync());
+        Assert.True((await _host.SignInAsync("alice", next, SignInPurpose.Web)).Succeeded);
+        Assert.Equal(0, await _host.ReadAsync(db => db.UserSessions.CountAsync()));
+    }
+
+    [DbFact]
     public async Task Somebody_without_a_password_here_gets_none_by_changing_it()
     {
         await ChangeAsync(_seed.Alice, u => u.PasswordHash = string.Empty);
@@ -515,6 +600,15 @@ public partial class AccountServiceTests : IAsyncLifetime
         _clock.Advance(age);
         Assert.Equal(address, Sent()[^1].To.Mailboxes.Single().Address);
         return TokenOf(Sent()[^1]);
+    }
+
+    /// <summary>The other mail server takes its time with the first mail: it has arrived, and is answered when the source says so.</summary>
+    private (Task Arrived, TaskCompletionSource Answer) HoldFirstMail()
+    {
+        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _outside.BeforeDataReply = () => arrived.TrySetResult() ? answer.Task : Task.CompletedTask;
+        return (arrived.Task, answer);
     }
 
     /// <summary>The link Alice gets when she asks with a request to this address.</summary>

@@ -114,9 +114,10 @@ function unescapeCSharp(s) {
   return s.replace(/\\(["'\\])/g, '$1').replace(/\\n/g, '\n').replace(/\\t/g, '\t');
 }
 
-// The string literals in the first argument of every localizer call: L["text"], l[flag ? "A" : "B"], L["format {0}", value].
+// The string literals in the first argument of every localizer call: L["text"], l[flag ? "A" : "B"], L["format {0}", value], and in that of
+// TextKey("text"), the mark for a key that reaches the page on a detour (Services/Texts.cs).
 function* localizerKeys(text) {
-  const start = /\b(?:L|l|_l|localizer)\s*\[/g;
+  const start = /\b(?:(?:L|l|_l|localizer)\s*\[|TextKey\s*\()/g;
   let m;
   while ((m = start.exec(text))) {
     let depth = 1;
@@ -138,7 +139,7 @@ function* localizerKeys(text) {
   }
 }
 
-// Keys used in code: L["..."], l["..."], _l["..."] (see localizerKeys), plus sentence-like literals in Services
+// Keys used in code: L["..."], l["..."], _l["..."], TextKey("...") (see localizerKeys), plus sentence-like literals in Services
 // (error messages that pages translate with l[error]) and Permissions descriptions.
 function usedKeys() {
   const keys = new Map(); // key -> first file

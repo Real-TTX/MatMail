@@ -95,7 +95,7 @@ public class TenantMembershipTests : IAsyncLifetime
 
     private async Task JoinAsync(User user, params long[] roleIds)
     {
-        TenantInvitation invitation = await InviteAsync(user.Username, roleIds);
+        TenantInvitation invitation = await InviteAsync(user.AccountName, roleIds);
         Assert.Null(await AcceptAsync(user, invitation.Id));
     }
 

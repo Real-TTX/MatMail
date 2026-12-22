@@ -30,7 +30,7 @@ public class AccessModel(MatMailDbContext db, IStringLocalizer<SharedResource> l
         Permissions = await db.MailboxPermissions.AsNoTracking()
             .Where(p => p.MailboxId == Id)
             .OrderBy(p => p.User!.DisplayName)
-            .Select(p => new PermissionRow(p.Id, p.User!.DisplayName, p.User.Username, p.Access))
+            .Select(p => new PermissionRow(p.Id, p.User!.DisplayName, p.User.Email ?? p.User.Username ?? string.Empty, p.Access))
             .ToListAsync();
         return Page();
     }

@@ -116,7 +116,7 @@ public sealed class SignInService
     /// </summary>
     private async Task<User?> FindUserAsync(string name)
     {
-        User? user = await _db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Username == name);
+        User? user = await _db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Email == name || u.Username == name);
         if (user is not null || !name.Contains('@'))
         {
             return user;
@@ -164,7 +164,7 @@ public sealed class SignInService
 
         if (IsLocked(user, now))
         {
-            await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in refused: '{user.Username}' is locked.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
+            await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in refused: '{user.AccountName}' is locked.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
             return new SignInOutcome(SignInStatus.LockedOut, null);
         }
 
@@ -189,7 +189,7 @@ public sealed class SignInService
 
         if (!await CanSignInAsync(user))
         {
-            await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in refused: '{user.Username}' is disabled.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
+            await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in refused: '{user.AccountName}' is disabled.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
             return new SignInOutcome(SignInStatus.Disabled, null);
         }
 
@@ -261,8 +261,8 @@ public sealed class SignInService
 
         public string FailureMessage(User user)
             => PasswordRefused
-                ? $"Sign-in refused: '{user.Username}' has two-factor authentication; IMAP and SMTP accept an app password only."
-                : $"Sign-in failed: wrong password for '{user.Username}'.";
+                ? $"Sign-in refused: '{user.AccountName}' has two-factor authentication; IMAP and SMTP accept an app password only."
+                : $"Sign-in failed: wrong password for '{user.AccountName}'.";
     }
 
     /// <summary>May this user sign in at all: active, and in a tenant that is switched on (system administrators sign in anyway)?</summary>
@@ -312,7 +312,7 @@ public sealed class SignInService
         }
 
         await RegisterFailureAsync(user.Id, now);
-        await _log.WarnAsync(ActivityCategory.Auth, $"Password check failed: wrong password for '{user.Username}'.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
+        await _log.WarnAsync(ActivityCategory.Auth, $"Password check failed: wrong password for '{user.AccountName}'.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
         return WrongPasswordMessage;
     }
 
@@ -351,7 +351,7 @@ public sealed class SignInService
             new AuthenticationProperties { IsPersistent = persistent, ExpiresUtc = session.ExpiresDate });
 
         string how = session.IdentityToken is null ? string.Empty : " through MatIdentity";
-        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.Username}' signed in{how}.", tenantId: user.TenantId, userId: user.Id, remoteIp: session.IpAddress);
+        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.AccountName}' signed in{how}.", tenantId: user.TenantId, userId: user.Id, remoteIp: session.IpAddress);
     }
 
     /// <summary>
@@ -437,8 +437,8 @@ public sealed class SignInService
             tenant.Id,
             tenant.Name,
             user.TenantId,
-            user.Username,
-            string.IsNullOrWhiteSpace(user.DisplayName) ? user.Username : user.DisplayName,
+            user.AccountName,
+            string.IsNullOrWhiteSpace(user.DisplayName) ? user.AccountName : user.DisplayName,
             user.IsSystemAdmin,
             user.MustChangePassword,
             permissions,
@@ -504,7 +504,7 @@ public sealed class SignInService
         session.TenantId = tenantId;
         await _db.SaveChangesAsync();
         _cache.Invalidate(token);
-        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.Username}' switched to the tenant '{target.Name}'.", tenantId: tenantId, userId: user.Id);
+        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.AccountName}' switched to the tenant '{target.Name}'.", tenantId: tenantId, userId: user.Id);
         return true;
     }
 

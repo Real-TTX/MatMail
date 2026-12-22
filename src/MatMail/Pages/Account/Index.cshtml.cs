@@ -99,7 +99,7 @@ public class IndexModel(MatMailDbContext db, CurrentUser currentUser, SessionCac
         User? user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == id);
         if (user is not null)
         {
-            AccountName = user.Username;
+            AccountName = user.AccountName;
             TenantName = await db.Tenants.Where(t => t.Id == user.TenantId).Select(t => t.Name).FirstOrDefaultAsync() ?? string.Empty;
         }
 

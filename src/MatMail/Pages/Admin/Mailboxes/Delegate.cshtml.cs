@@ -140,7 +140,7 @@ public class DelegateModel(MatMailDbContext db, IStringLocalizer<SharedResource>
         UserItems = await db.Users.AsNoTracking()
             .Where(u => u.IsActive && u.Id != mailbox.OwnerUserId && !db.MailboxPermissions.Any(p => p.MailboxId == mailbox.Id && p.UserId == u.Id))
             .OrderBy(u => u.DisplayName)
-            .Select(u => new SelectListItem(u.DisplayName + " (" + u.Username + ")", u.Id.ToString()))
+            .Select(u => new SelectListItem(u.DisplayName + " (" + (u.Email ?? u.Username) + ")", u.Id.ToString()))
             .ToListAsync();
     }
 }

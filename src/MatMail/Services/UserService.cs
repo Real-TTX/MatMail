@@ -6,7 +6,7 @@ namespace MatMail.Services;
 /// <summary>What the user form edits.</summary>
 public sealed class UserInput
 {
-    public string Username { get; set; } = string.Empty;
+    public string? Username { get; set; }
     public string DisplayName { get; set; } = string.Empty;
     public string? ContactEmail { get; set; }
     public string? JobTitle { get; set; }
@@ -67,7 +67,7 @@ public sealed class UserService
             return (null, error);
         }
 
-        if (await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Username == loginName))
+        if (await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Username == loginName || u.Email == loginName))
         {
             return (null, "This login name is already in use.");
         }
@@ -152,7 +152,7 @@ public sealed class UserService
             input.MustChangePassword = false;
         }
 
-        if (loginName != user.Username && await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Username == loginName && u.Id != id))
+        if (loginName != user.Username && await _db.Users.IgnoreQueryFilters().AnyAsync(u => (u.Username == loginName || u.Email == loginName) && u.Id != id))
         {
             return "This login name is already in use.";
         }
@@ -181,7 +181,7 @@ public sealed class UserService
             return "There must be at least one active system administrator.";
         }
 
-        user.Username = loginName;
+        user.Username = loginName == user.Email && user.DirectoryId is null ? null : loginName;   // the own address is no second name
         user.DisplayName = input.DisplayName.Trim();
         user.ContactEmail = Clean(input.ContactEmail);
         user.JobTitle = Clean(input.JobTitle);

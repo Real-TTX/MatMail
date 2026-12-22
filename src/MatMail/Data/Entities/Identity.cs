@@ -40,12 +40,29 @@ public class User : AuditedEntity, ITenantEntity
 {
     public long TenantId { get; set; }
 
-    /// <summary>Lower-case, globally unique. May be an e-mail address (hosting customers sign in with their mail address).</summary>
-    public string Username { get; set; } = string.Empty;
+    /// <summary>
+    /// The account address: what the person signs in with and is known by. Trimmed, lower case, unique on the whole server; null: an account that has
+    /// a <see cref="Username"/> only. Written by <see cref="SetEmail"/> alone.
+    /// </summary>
+    public string? Email { get; private set; }
+
+    /// <summary>When it was proven that <see cref="Email"/> belongs to this person; null: it signs in, but it proves nothing (<c>AccountNames</c>).</summary>
+    public DateTime? EmailConfirmedDate { get; private set; }
+
+    /// <summary>The address the person wants to have and whose link is still open; it counts for nothing until then.</summary>
+    public string? PendingEmail { get; set; }
+
+    /// <summary>
+    /// The optional second name to sign in with, trimmed, lower case, unique on the whole server: the login of a directory, or the login name from
+    /// before the account address. An old one may look like an address: it signs in and proves nothing.
+    /// </summary>
+    public string? Username { get; set; }
     public string DisplayName { get; set; } = string.Empty;
 
-    /// <summary>Contact address for notifications; not used for sign-in.</summary>
+    /// <summary>The contact address from before the account address; nobody signs in with it.</summary>
     public string? ContactEmail { get; set; }
+
+    /// <summary>Empty: this person has no password here (they come from MatIdentity) and no password signs them in.</summary>
     public string PasswordHash { get; set; } = string.Empty;
 
     public bool IsActive { get; set; } = true;
@@ -120,6 +137,20 @@ public class User : AuditedEntity, ITenantEntity
     public DateTime? LockedUntilDate { get; set; }
 
     public List<UserRole> UserRoles { get; set; } = new();
+
+    /// <summary>What the account is called in lists and in the log. Not a column: a query writes <c>u.Email ?? u.Username</c>.</summary>
+    public string AccountName => Email ?? Username ?? string.Empty;
+
+    /// <summary>A password of this server can sign the person in (not one of a directory, which is not kept here). Not a column.</summary>
+    public bool HasPassword => PasswordHash.Length > 0;
+
+    /// <summary>Gives the account its address or takes it away. Whether it may have it is asked before: <c>AccountNames.CheckEmailAsync</c>.</summary>
+    /// <param name="confirmedDate">When it was proven that the address belongs to the person; null: not yet.</param>
+    public void SetEmail(string? address, DateTime? confirmedDate)
+    {
+        Email = string.IsNullOrWhiteSpace(address) ? null : address.Trim().ToLowerInvariant();
+        EmailConfirmedDate = Email is null ? null : confirmedDate;
+    }
 }
 
 /// <summary>

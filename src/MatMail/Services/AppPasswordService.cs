@@ -127,7 +127,7 @@ public sealed class AppPasswordService
         });
         await _db.SaveChangesAsync(cancel);
 
-        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.Username}' created the app password '{Shorten(label)}'.", tenantId: user.TenantId, userId: user.Id);
+        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.AccountName}' created the app password '{Shorten(label)}'.", tenantId: user.TenantId, userId: user.Id);
         return (null, Format(password));
     }
 
@@ -142,7 +142,7 @@ public sealed class AppPasswordService
 
         _db.AppPasswords.Remove(row);
         await _db.SaveChangesAsync(cancel);
-        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.Username}' revoked the app password '{Shorten(row.Name)}'.", tenantId: user.TenantId, userId: user.Id);
+        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.AccountName}' revoked the app password '{Shorten(row.Name)}'.", tenantId: user.TenantId, userId: user.Id);
         return null;
     }
 

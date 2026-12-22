@@ -101,7 +101,7 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
                 }
 
                 User? known = await provisioner.FindLinkedAsync(dir, person, HttpContext.RequestAborted)
-                              ?? await db.Users.FirstOrDefaultAsync(u => u.Username == person.Login);
+                              ?? await db.Users.FirstOrDefaultAsync(u => u.Username == person.Login || u.Email == person.Login);
                 if (known is null)
                 {
                     (User? user, string? error) = await provisioner.CreateUserAsync(dir, person, roles, Input.CreateMailbox, HttpContext.RequestAborted);
@@ -182,14 +182,14 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
 
             DirectoryUser[] page = found.Take(Limit).ToArray();
             string[] logins = page.Select(p => p.Login).ToArray();
-            var users = await db.Users.AsNoTracking().Where(u => logins.Contains(u.Username))
-                .Select(u => new { u.Username, u.DirectoryId, u.DirectoryUid, u.DirectoryDn }).ToListAsync();
+            var users = await db.Users.AsNoTracking().Where(u => logins.Contains(u.Username!) || logins.Contains(u.Email!))
+                .Select(u => new { u.Username, u.Email, u.DirectoryId, u.DirectoryUid, u.DirectoryDn }).ToListAsync();
             var linked = await db.Users.AsNoTracking().Where(u => u.DirectoryId == Id).Select(u => new { u.DirectoryUid, u.DirectoryDn }).ToListAsync();
 
             People = page.Select(p =>
             {
                 bool imported = linked.Any(u => (!string.IsNullOrEmpty(p.Uid) && u.DirectoryUid == p.Uid) || LdapFilter.SameDn(u.DirectoryDn, p.Dn));
-                var user = users.FirstOrDefault(u => u.Username == p.Login);
+                var user = users.FirstOrDefault(u => u.Username == p.Login || u.Email == p.Login);
                 PersonState state = imported || user?.DirectoryId == Id ? PersonState.Imported
                     : user is null ? PersonState.New
                     : user.DirectoryId is null ? PersonState.Local : PersonState.Taken;

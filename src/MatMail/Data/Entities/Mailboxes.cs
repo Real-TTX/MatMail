@@ -13,6 +13,15 @@ public class Domain : AuditedEntity, ITenantEntity
     public long? CatchAllMailboxId { get; set; }
     public Mailbox? CatchAllMailbox { get; set; }
     public string? Notes { get; set; }
+
+    /// <summary>
+    /// When it was confirmed that the domain belongs to this tenant; null: anybody could have typed it in. Mail works all the same, but its
+    /// addresses prove nothing about their owners and keep nobody else from using theirs.
+    /// </summary>
+    public DateTime? VerifiedDate { get; set; }
+
+    /// <summary>New people of MatIdentity with a confirmed address of this domain join this tenant. Only a platform administrator sets it.</summary>
+    public bool TakesNewPeople { get; set; }
 }
 
 /// <summary>

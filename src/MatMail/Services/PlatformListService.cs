@@ -208,7 +208,8 @@ public sealed class PlatformListService(MatMailDbContext db)
         if (!string.IsNullOrWhiteSpace(list.Search))
         {
             string pattern = Pager.ContainsPattern(list.Search);
-            query = query.Where(u => EF.Functions.ILike(u.DisplayName, pattern) || EF.Functions.ILike(u.Username, pattern)
+            query = query.Where(u => EF.Functions.ILike(u.DisplayName, pattern) || (u.Email != null && EF.Functions.ILike(u.Email, pattern))
+                                     || (u.Username != null && EF.Functions.ILike(u.Username, pattern))
                                      || (u.ContactEmail != null && EF.Functions.ILike(u.ContactEmail, pattern)));
         }
 
@@ -232,7 +233,7 @@ public sealed class PlatformListService(MatMailDbContext db)
 
         return await query
             .Select(u => new PlatformUserRow(
-                u.Id, u.TenantId, u.Username, u.DisplayName, u.ContactEmail, u.IsActive, u.IsSystemAdmin, u.LastLoginDate, u.LockedUntilDate,
+                u.Id, u.TenantId, u.Email ?? u.Username ?? string.Empty, u.DisplayName, u.ContactEmail, u.IsActive, u.IsSystemAdmin, u.LastLoginDate, u.LockedUntilDate,
                 u.DirectoryDisabledDate != null, u.DirectoryId != null,
                 db.UserTotps.Any(t => t.UserId == u.Id && t.ConfirmedDate != null),
                 db.TenantMemberships.Count(m => m.UserId == u.Id)))

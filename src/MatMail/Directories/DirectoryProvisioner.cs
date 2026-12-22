@@ -63,6 +63,9 @@ public sealed class DirectoryProvisioner
     public Task<bool> AnyOpenDirectoryAsync(CancellationToken cancel = default)
         => _db.DirectoryConnections.IgnoreQueryFilters().AnyAsync(d => d.IsActive && d.CreateUsersOnSignIn, cancel);
 
+    /// <summary>The name the directory knows the person by.</summary>
+    private static string LoginOf(User user) => user.Username ?? user.AccountName;
+
     private Task<DirectoryConnection?> ConnectionOfAsync(User user, CancellationToken cancel)
         => user.DirectoryId is long id ? _db.DirectoryConnections.IgnoreQueryFilters().FirstOrDefaultAsync(d => d.Id == id, cancel) : Task.FromResult<DirectoryConnection?>(null);
 
@@ -84,7 +87,7 @@ public sealed class DirectoryProvisioner
         DirectoryConnection? dir = await ConnectionOfAsync(user, cancel);
         if (dir is null || !dir.IsActive)
         {
-            await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in refused: the directory of '{user.Username}' is not available (deleted or switched off).", tenantId: user.TenantId, userId: user.Id);
+            await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in refused: the directory of '{user.AccountName}' is not available (deleted or switched off).", tenantId: user.TenantId, userId: user.Id);
             return false;
         }
 
@@ -99,13 +102,13 @@ public sealed class DirectoryProvisioner
             if (entry is null)
             {
                 // moved there since the last time, or never seen with a name: by the login
-                DirectoryLookup found = await _directories.FindUserAsync(dir, user.Username, cancel);
+                DirectoryLookup found = await _directories.FindUserAsync(dir, LoginOf(user), cancel);
                 entry = found.User;
                 if (entry is null)
                 {
                     await _log.WarnAsync(
                         ActivityCategory.Auth,
-                        found.NotAllowed ? $"Sign-in refused: '{user.Username}' is not in the group of the directory '{dir.Name}'." : $"Sign-in refused: '{user.Username}' is not in the directory '{dir.Name}' any more.",
+                        found.NotAllowed ? $"Sign-in refused: '{user.AccountName}' is not in the group of the directory '{dir.Name}'." : $"Sign-in refused: '{user.AccountName}' is not in the directory '{dir.Name}' any more.",
                         tenantId: user.TenantId, userId: user.Id);
                     return false;
                 }
@@ -113,7 +116,7 @@ public sealed class DirectoryProvisioner
 
             if (entry.Disabled)
             {
-                await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in refused: the account of '{user.Username}' is disabled in the directory '{dir.Name}'.", tenantId: user.TenantId, userId: user.Id);
+                await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in refused: the account of '{user.AccountName}' is disabled in the directory '{dir.Name}'.", tenantId: user.TenantId, userId: user.Id);
                 return false;
             }
 
@@ -137,7 +140,7 @@ public sealed class DirectoryProvisioner
         }
         catch (DirectoryException ex)
         {
-            await _log.ErrorAsync(ActivityCategory.Auth, $"The directory '{dir.Name}' could not check the sign-in of '{user.Username}'.", ex.Message, user.TenantId, user.Id);
+            await _log.ErrorAsync(ActivityCategory.Auth, $"The directory '{dir.Name}' could not check the sign-in of '{user.AccountName}'.", ex.Message, user.TenantId, user.Id);
             return false;
         }
     }
@@ -189,7 +192,7 @@ public sealed class DirectoryProvisioner
                 User? known = await FindLinkedAsync(dir, entry, cancel);
                 if (known is not null)
                 {
-                    if (!await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Username == entry.Login && u.Id != known.Id, cancel))
+                    if (!await _db.Users.IgnoreQueryFilters().AnyAsync(u => (u.Username == entry.Login || u.Email == entry.Login) && u.Id != known.Id, cancel))
                     {
                         known.Username = entry.Login;
                     }
@@ -263,7 +266,7 @@ public sealed class DirectoryProvisioner
             return (null, "The login name of the entry is empty or too long.");
         }
 
-        if (await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Username == login, cancel))
+        if (await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Username == login || u.Email == login, cancel))
         {
             return (null, $"The login name “{login}” is already in use.");
         }
@@ -314,22 +317,23 @@ public sealed class DirectoryProvisioner
     {
         if (user.DirectoryId is not null)
         {
-            return $"“{user.Username}” signs in through a directory already.";
+            return $"“{user.AccountName}” signs in through a directory already.";
         }
 
         if (user.TenantId != dir.TenantId)
         {
-            return $"“{user.Username}” belongs to another tenant.";
+            return $"“{user.AccountName}” belongs to another tenant.";
         }
 
         Apply(dir, entry, user);
+        user.Username ??= SignInService.NormalizeLoginName(entry.Login);   // an account known by its address alone: the directory finds it by the login
         user.DirectoryId = dir.Id;
         user.DirectoryDisabledDate = null;
         user.MustChangePassword = false;
         user.PasswordHash = _hasher.HashPassword(user, Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)));
         await _db.SaveChangesAsync(cancel);
         await EndSessionsAsync(user, cancel);
-        await _log.InfoAsync(ActivityCategory.Admin, $"User '{user.Username}' signs in through the directory '{dir.Name}' from now on.", tenantId: dir.TenantId, userId: user.Id);
+        await _log.InfoAsync(ActivityCategory.Admin, $"User '{user.AccountName}' signs in through the directory '{dir.Name}' from now on.", tenantId: dir.TenantId, userId: user.Id);
         return null;
     }
 
@@ -359,14 +363,14 @@ public sealed class DirectoryProvisioner
         string domain = address[(address.LastIndexOf('@') + 1)..];
         if (!await _db.Domains.IgnoreQueryFilters().AnyAsync(d => d.TenantId == dir.TenantId && d.Name == domain, cancel))
         {
-            await _log.InfoAsync(ActivityCategory.Admin, $"The mailbox of '{user.Username}' has no address: {domain} is not a domain of the tenant.", tenantId: dir.TenantId, userId: user.Id);
+            await _log.InfoAsync(ActivityCategory.Admin, $"The mailbox of '{user.AccountName}' has no address: {domain} is not a domain of the tenant.", tenantId: dir.TenantId, userId: user.Id);
             return;
         }
 
         string? error = await _mailboxes.AddAddressAsync(mailbox, address, isPrimary: true);
         if (error is not null)
         {
-            await _log.WarnAsync(ActivityCategory.Admin, $"The mailbox of '{user.Username}' has no address: {error}", tenantId: dir.TenantId, userId: user.Id);
+            await _log.WarnAsync(ActivityCategory.Admin, $"The mailbox of '{user.AccountName}' has no address: {error}", tenantId: dir.TenantId, userId: user.Id);
         }
     }
 
@@ -446,7 +450,7 @@ public sealed class DirectoryProvisioner
             {
                 cancel.ThrowIfCancellationRequested();
                 DirectoryUser? entry = !string.IsNullOrWhiteSpace(user.DirectoryDn) ? await _directories.ReadUserAsync(dir, user.DirectoryDn, cancel) : null;
-                entry ??= (await _directories.FindUserAsync(dir, user.Username, cancel)).User;
+                entry ??= (await _directories.FindUserAsync(dir, LoginOf(user), cancel)).User;
 
                 bool allowed = entry is { Disabled: false };
                 if (!allowed)
@@ -455,9 +459,9 @@ public sealed class DirectoryProvisioner
                     {
                         user.DirectoryDisabledDate = DateTime.UtcNow;
                         blocked++;
-                        notes.Add($"{user.Username} cannot sign in any more.");
+                        notes.Add($"{user.AccountName} cannot sign in any more.");
                         await EndSessionsAsync(user, cancel);
-                        await _log.WarnAsync(ActivityCategory.Admin, $"User '{user.Username}' was blocked: the directory '{dir.Name}' has them gone, disabled or outside the group.", tenantId: user.TenantId, userId: user.Id);
+                        await _log.WarnAsync(ActivityCategory.Admin, $"User '{user.AccountName}' was blocked: the directory '{dir.Name}' has them gone, disabled or outside the group.", tenantId: user.TenantId, userId: user.Id);
                     }
 
                     continue;
@@ -467,7 +471,7 @@ public sealed class DirectoryProvisioner
                 {
                     user.DirectoryDisabledDate = null;
                     unblocked++;
-                    notes.Add($"{user.Username} can sign in again.");
+                    notes.Add($"{user.AccountName} can sign in again.");
                 }
 
                 if (Apply(dir, entry!, user))

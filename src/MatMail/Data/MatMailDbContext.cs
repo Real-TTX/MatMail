@@ -104,10 +104,13 @@ public class MatMailDbContext : DbContext
 
         model.Entity<User>(e =>
         {
+            e.HasIndex(x => x.Email).IsUnique();
             e.HasIndex(x => x.Username).IsUnique();
             e.HasIndex(x => x.TenantId);
-            e.Property(x => x.Username).HasColumnName("LoginName").HasMaxLength(320);
-            e.Property(x => x.ContactEmail).HasColumnName("Email");
+            e.Property(x => x.Email).HasMaxLength(320);
+            e.Property(x => x.PendingEmail).HasMaxLength(320);
+            e.Property(x => x.Username).HasMaxLength(320);
+            e.ToTable(t => t.HasCheckConstraint("CK_User_Name", "\"Email\" IS NOT NULL OR \"Username\" IS NOT NULL"));   // an account always has a name
             e.Property(x => x.DisplayName).HasMaxLength(200);
             e.Property(x => x.Salutation).HasMaxLength(50);
             e.Property(x => x.Title).HasMaxLength(100);
@@ -251,6 +254,7 @@ public class MatMailDbContext : DbContext
         {
             e.HasIndex(x => x.Name).IsUnique();
             e.Property(x => x.Name).HasMaxLength(253);
+            e.Property(x => x.TakesNewPeople).HasDefaultValue(false);
             e.HasOne(x => x.CatchAllMailbox).WithMany().HasForeignKey(x => x.CatchAllMailboxId).OnDelete(DeleteBehavior.SetNull);
         });
 

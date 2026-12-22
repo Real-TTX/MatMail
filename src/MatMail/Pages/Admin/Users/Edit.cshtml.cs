@@ -75,7 +75,7 @@ public class EditModel(MatMailDbContext db, UserService users, TwoFactorService 
 
         Input = new InputModel
         {
-            Username = user.Username,
+            Username = user.Username ?? user.AccountName,
             DisplayName = user.DisplayName,
             ContactEmail = user.ContactEmail,
             Phone = user.Phone,

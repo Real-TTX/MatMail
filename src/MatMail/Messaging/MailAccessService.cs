@@ -129,8 +129,8 @@ public sealed class MailAccessService
         return new MailUser(
             user.Id,
             user.TenantId,
-            user.Username,
-            string.IsNullOrWhiteSpace(user.DisplayName) ? user.Username : user.DisplayName,
+            user.AccountName,
+            string.IsNullOrWhiteSpace(user.DisplayName) ? user.AccountName : user.DisplayName,
             user.IsSystemAdmin,
             permissions.SelectMany(p => p).ToHashSet(StringComparer.Ordinal));
     }

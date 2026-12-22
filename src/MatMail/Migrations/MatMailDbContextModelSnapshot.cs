@@ -17,7 +17,7 @@ namespace MatMail.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -590,6 +590,11 @@ namespace MatMail.Migrations
                     b.Property<string>("Notes")
                         .HasColumnType("text");
 
+                    b.Property<bool>("TakesNewPeople")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<long>("TenantId")
                         .HasColumnType("bigint");
 
@@ -598,6 +603,9 @@ namespace MatMail.Migrations
 
                     b.Property<long?>("UpdateUserId")
                         .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("VerifiedDate")
+                        .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
@@ -2136,6 +2144,9 @@ namespace MatMail.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("ContactEmail")
+                        .HasColumnType("text");
+
                     b.Property<bool>("ConversationView")
                         .HasColumnType("boolean");
 
@@ -2176,7 +2187,11 @@ namespace MatMail.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.Property<string>("Email")
-                        .HasColumnType("text");
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)");
+
+                    b.Property<DateTime?>("EmailConfirmedDate")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("ExternalSubject")
                         .HasMaxLength(200)
@@ -2212,11 +2227,6 @@ namespace MatMail.Migrations
                     b.Property<DateTime?>("LockedUntilDate")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("LoginName")
-                        .IsRequired()
-                        .HasMaxLength(320)
-                        .HasColumnType("character varying(320)");
-
                     b.Property<string>("Mobile")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
@@ -2227,6 +2237,10 @@ namespace MatMail.Migrations
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("PendingEmail")
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)");
 
                     b.Property<string>("Phone")
                         .HasColumnType("text");
@@ -2271,19 +2285,29 @@ namespace MatMail.Migrations
                     b.Property<long?>("UpdateUserId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("Username")
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
 
                     b.HasIndex("ExternalSubject")
                         .IsUnique();
 
-                    b.HasIndex("LoginName")
-                        .IsUnique();
-
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("Username")
+                        .IsUnique();
 
                     b.HasIndex("DirectoryId", "DirectoryUid");
 
-                    b.ToTable("User");
+                    b.ToTable("User", t =>
+                        {
+                            t.HasCheckConstraint("CK_User_Name", "\"Email\" IS NOT NULL OR \"Username\" IS NOT NULL");
+                        });
                 });
 
             modelBuilder.Entity("MatMail.Data.UserRecoveryCode", b =>

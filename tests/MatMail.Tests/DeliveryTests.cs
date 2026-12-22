@@ -363,7 +363,7 @@ public class AccessTests : IAsyncLifetime
     private async Task<MailUser> UserAsync(IServiceScope scope, User user, params string[] permissions)
     {
         var access = scope.ServiceProvider.GetRequiredService<MailAccessService>();
-        var user2 = new MailUser(user.Id, user.TenantId, user.Username, user.DisplayName, false, permissions.Length == 0 ? new HashSet<string> { Permissions.MailUse } : permissions.ToHashSet());
+        var user2 = new MailUser(user.Id, user.TenantId, user.AccountName, user.DisplayName, false, permissions.Length == 0 ? new HashSet<string> { Permissions.MailUse } : permissions.ToHashSet());
         access.Apply(user2);
         await Task.CompletedTask;
         return user2;

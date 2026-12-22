@@ -19,6 +19,15 @@ public static class SystemSettings
     /// <summary>When and from which backup this database was restored last (JSON); only informational.</summary>
     public const string LastRestore = "LastRestore";
 
+    /// <summary>The tenant new people of MatIdentity go to: its id, <c>0</c> = nobody comes in; no row = the only tenant while there is exactly one and it is active.</summary>
+    public const string NewPeopleTenant = "NewPeopleTenant";
+
+    /// <summary>The id of the connected account that messages of MatMail itself leave through; no row = chosen automatically.</summary>
+    public const string SystemMailAccount = "SystemMailAccount";
+
+    /// <summary>The last five web addresses platform administrators have opened MatMail under (JSON): only these may stand in a link that is mailed.</summary>
+    public const string WebAddresses = "WebAddresses";
+
     public static async Task<string?> GetAsync(MatMailDbContext db, string key, CancellationToken cancel = default)
         => await db.SystemSettings.AsNoTracking().Where(s => s.Key == key).Select(s => s.Value).FirstOrDefaultAsync(cancel);
 

@@ -132,7 +132,7 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
         long[] userIds = memberships.Select(m => m.UserId).ToArray();
         Dictionary<long, (string AccountName, string DisplayName)> people = await db.Users.IgnoreQueryFilters().AsNoTracking()
             .Where(u => userIds.Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, u => (u.Username, u.DisplayName));
+            .ToDictionaryAsync(u => u.Id, u => (u.AccountName, u.DisplayName));
         return memberships
             .Where(m => people.ContainsKey(m.UserId))
             .Select(m => new TenantMember(m.UserId, people[m.UserId].AccountName, people[m.UserId].DisplayName, m.CreateDate))
@@ -294,7 +294,7 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
         }
 
         cache.InvalidateUser(userId);
-        await log.InfoAsync(ActivityCategory.Auth, $"'{user.Username}' joined the tenant.", tenantId: invitation.TenantId, userId: userId);
+        await log.InfoAsync(ActivityCategory.Auth, $"'{user.AccountName}' joined the tenant.", tenantId: invitation.TenantId, userId: userId);
         return null;
     }
 
@@ -321,7 +321,7 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
         invitation.ClosedDate = DateTime.UtcNow;
         invitation.UserId = userId;
         await inner.SaveChangesAsync();
-        await log.InfoAsync(ActivityCategory.Auth, $"'{user.Username}' declined the invitation to join the tenant.", tenantId: invitation.TenantId, userId: userId);
+        await log.InfoAsync(ActivityCategory.Auth, $"'{user.AccountName}' declined the invitation to join the tenant.", tenantId: invitation.TenantId, userId: userId);
         return null;
     }
 
@@ -344,7 +344,7 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
         scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAs(current.UserId, null, true, Permissions.All);
         var inner = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
 
-        string? login = await inner.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => u.Username).FirstOrDefaultAsync();
+        string? login = await inner.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => u.Email ?? u.Username).FirstOrDefaultAsync();
         if (login is null || !await inner.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => m.TenantId == tenantId && m.UserId == userId))
         {
             return "That person is not a member of this tenant.";
@@ -376,7 +376,7 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
     }
 
     /// <summary>
-    /// The logins and addresses an invitation can be addressed to for this person: their login name and the addresses of the personal
+    /// The logins and addresses an invitation can be addressed to for this person: their names and the addresses of the personal
     /// mailboxes they own in their home tenant. Never the contact address of the profile: the person types that themselves, so
     /// anybody could read other people's invitations by entering their address there.
     /// </summary>
@@ -386,7 +386,7 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
             .Where(a => a.Mailbox!.OwnerUserId == user.Id && a.Mailbox.Type == MailboxType.Personal && a.Mailbox.TenantId == user.TenantId)
             .Select(a => a.Address)
             .ToListAsync();
-        return addresses.Append(user.Username).Select(a => a.ToLowerInvariant()).Distinct().ToArray();
+        return addresses.Concat(new[] { user.Email, user.Username }.OfType<string>()).Select(a => a.ToLowerInvariant()).Distinct().ToArray();
     }
 
     /// <summary>The invitation, if it is open, not expired, meant for this person and for a tenant that is on and that they do not belong to yet.</summary>
@@ -417,7 +417,7 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
     /// <summary>Whether somebody with this login or address already belongs to the tenant (as a home user or as a member).</summary>
     private async Task<bool> BelongsToAsync(string identifier, long tenantId)
     {
-        long? userId = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Username == identifier).Select(u => (long?)u.Id).FirstOrDefaultAsync()
+        long? userId = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Email == identifier || u.Username == identifier).Select(u => (long?)u.Id).FirstOrDefaultAsync()
             ?? await db.MailboxAliases.IgnoreQueryFilters().AsNoTracking()
                 .Where(a => a.Address == identifier && a.Mailbox!.Type == MailboxType.Personal && a.Mailbox.OwnerUserId != null && a.Mailbox.TenantId == a.Mailbox.OwnerUser!.TenantId)
                 .Select(a => a.Mailbox!.OwnerUserId).FirstOrDefaultAsync();

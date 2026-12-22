@@ -169,6 +169,6 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
         MailboxItems = await db.Mailboxes.AsNoTracking().Where(m => m.Type != MailboxType.Unassigned).OrderBy(m => m.Name)
             .Select(m => new SelectListItem(m.Name, m.Id.ToString())).ToListAsync();
         UserItems = await db.Users.AsNoTracking().Where(u => u.IsActive).OrderBy(u => u.DisplayName)
-            .Select(u => new SelectListItem(u.DisplayName + " (" + u.Username + ")", u.Id.ToString())).ToListAsync();
+            .Select(u => new SelectListItem(u.DisplayName + " (" + (u.Email ?? u.Username) + ")", u.Id.ToString())).ToListAsync();
     }
 }

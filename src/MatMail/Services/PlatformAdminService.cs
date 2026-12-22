@@ -21,8 +21,8 @@ public sealed class PlatformAdminService(IServiceScopeFactory scopes, CurrentUse
             ? Array.Empty<PlatformAdministrator>()
             : await db.Users.IgnoreQueryFilters().AsNoTracking()
                 .Where(u => u.IsSystemAdmin)
-                .OrderBy(u => u.DisplayName).ThenBy(u => u.Username)
-                .Select(u => new PlatformAdministrator(u.Id, u.TenantId, u.Username, u.DisplayName, u.IsActive, u.LastLoginDate))
+                .OrderBy(u => u.DisplayName).ThenBy(u => u.Email ?? u.Username)
+                .Select(u => new PlatformAdministrator(u.Id, u.TenantId, u.Email ?? u.Username ?? string.Empty, u.DisplayName, u.IsActive, u.LastLoginDate))
                 .ToListAsync();
 
     /// <summary>Makes the user with this login name a platform administrator. Returns an English error text or null.</summary>
@@ -39,7 +39,7 @@ public sealed class PlatformAdminService(IServiceScopeFactory scopes, CurrentUse
             return "Enter the login name of the person.";
         }
 
-        return await ChangeAsync(u => u.Username == login, true);
+        return await ChangeAsync(u => u.Email == login || u.Username == login, true);
     }
 
     /// <summary>Takes the platform away from a user (they keep their tenant and their roles there). At least one active platform administrator stays.</summary>
@@ -79,7 +79,7 @@ public sealed class PlatformAdminService(IServiceScopeFactory scopes, CurrentUse
         await inner.SaveChangesAsync();
         cache.InvalidateUser(user.Id);
         await log.InfoAsync(
-            ActivityCategory.Admin, administrator ? $"'{user.Username}' became a platform administrator." : $"'{user.Username}' is no longer a platform administrator.",
+            ActivityCategory.Admin, administrator ? $"'{user.AccountName}' became a platform administrator." : $"'{user.AccountName}' is no longer a platform administrator.",
             userId: current.UserId);
         return null;
     }

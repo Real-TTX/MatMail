@@ -52,6 +52,8 @@ html[data-density="compact"] .mail-app { --mail-row-height: 2.15rem; }
 .mail-search { display: flex; align-items: center; gap: var(--mat-space-1); width: 100%; max-width: 40rem; margin: 0; }
 .mail-search__field { flex: 1 1 auto; min-width: 0; }
 .mail-search__field .mat-input { width: 100%; }
+.mail-search__field .mat-input::-webkit-search-cancel-button { display: none; }   /* the cross beside the field does it */
+.mail-search[hidden], .mail-search-open, .mail-search-open[hidden] { display: none; }
 
 /* ---- "Select everything that matches" (like Gmail): the strip under the list toolbar ---- */
 .mail-selectbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px var(--mat-space-3); padding: var(--mat-space-2) var(--mat-space-4); border-bottom: 1px solid var(--mat-border); background: var(--mat-accent-soft); font-size: var(--mat-fs-sm); text-align: center; flex: none; }
@@ -72,14 +74,23 @@ html[data-density="compact"] .mail-app { --mail-row-height: 2.15rem; }
   display: flex; align-items: center; gap: var(--mat-space-2);
   padding: var(--mat-space-2) var(--mat-space-2) var(--mat-space-2) var(--mat-space-1);
   border: 0; border-radius: var(--mat-radius);
-  background: transparent; color: var(--mat-text-muted);
-  font: inherit; font-size: var(--mat-fs-sm); font-weight: 600; text-align: left;
+  background: transparent; color: var(--mat-text);
+  font: inherit; font-weight: 650; text-align: left;
   cursor: pointer;
 }
-.folder-group__title:hover { background: var(--mat-surface-3); color: var(--mat-text); }
+.folder-group__title:hover { background: var(--mat-surface-3); }
+.folder-group__text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.folder-group__line { display: flex; align-items: center; gap: var(--mat-space-2); min-width: 0; }
+.folder-group__address { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mat-fs-xs); font-weight: 400; color: var(--mat-text-muted); }
+.folder-group--apart { margin-top: var(--mat-space-3); }
+.folder-group--none { gap: var(--mat-space-1); padding: var(--mat-space-2) var(--mat-space-3); }
+.folder-group--none strong { font-weight: 650; }
+.folder-group--none :is(p, a) { margin: 0; font-size: var(--mat-fs-sm); }
+.folder-group--none p { color: var(--mat-text-muted); }
+.mail-readonly { flex: none; font-weight: 400; white-space: nowrap; }
 .folder-group__head.is-drop, .folder-item.is-drop { background: var(--mat-accent-soft-strong); outline: 2px dashed var(--mat-accent); outline-offset: -2px; }
 @media (hover: none) { .folder-item__more { opacity: 1; } }
-.folder-group__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-group__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The depth of a folder (a property of the element, set by the script) moves it to the right; the fold arrow sits in the gutter. */
 .folder-item { padding-left: calc(var(--mat-space-3) + var(--mm-depth, 0) * var(--mat-space-4) + 1.3rem); padding-right: var(--mat-space-2); border: 0; background: transparent; font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
 .folder-item:hover { background: var(--mat-surface-3); }
@@ -125,6 +136,26 @@ html[data-density="compact"] .mail-app { --mail-row-height: 2.15rem; }
 .folder-bars__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .folder-bars__size { text-align: right; color: var(--mat-text-muted); }
 
+/* ---- The line above the list: the folder and whose mailbox it is; it opens what there is to know about the mailbox ---- */
+.mail-title { flex: none; display: flex; align-items: baseline; gap: var(--mat-space-2); width: 100%; min-width: 0; padding: var(--mat-space-2) var(--mat-space-4) 0; border: 0; background: transparent; color: var(--mat-text); font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+.mail-title:hover .mail-title__address { color: var(--mat-text); text-decoration: underline; }
+.mail-title:focus-visible { outline: 2px solid var(--mat-accent); outline-offset: -2px; }
+.mail-title__name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--mat-fs-lg); font-weight: 650; }
+.mail-title__address { flex: 0 20 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--mat-fs-sm); color: var(--mat-text-muted); }
+
+/* ---- Another window has opened another company: this page still shows the old one, and what to do about it ---- */
+.mail-company { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-2) var(--mat-space-3); padding: var(--mat-space-2) var(--mat-space-4); border-bottom: 1px solid var(--mat-border); background: var(--mat-warning-bg); color: var(--mat-warning-text); font-size: var(--mat-fs-sm); }
+.mail-company[hidden] { display: none; }
+.mail-company p { flex: 1 1 14rem; min-width: 0; margin: 0; color: var(--mat-text); overflow-wrap: anywhere; }
+.mail-company__actions { display: flex; flex-wrap: wrap; gap: var(--mat-space-2); }
+
+/* ---- Instead of the list: no mailbox here, or a message of another company ---- */
+.mail-app.is-without-mailbox :is(.mail-title, .mail-pane--list > .mail-toolbar, .mail-selectbar, .mail-list, .mail-empty) { display: none; }
+.mail-nomailbox, .mail-elsewhere { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.mail-nomailbox[hidden] { display: none; }
+.mail-elsewhere { background: var(--mat-surface); }
+.mail-elsewhere .mat-btn-row { justify-content: center; }
+
 /* ---- Toolbar above list and reader ---- */
 .mail-toolbar { display: flex; align-items: center; gap: 2px; min-height: 3rem; padding: var(--mat-space-1) var(--mat-space-3); border-bottom: 1px solid var(--mat-border); background: var(--mat-surface); flex: none; }
 .mail-toolbar__select { display: inline-flex; align-items: center; margin-right: var(--mat-space-1); }
@@ -165,6 +196,8 @@ html[data-density="compact"] .mail-app { --mail-row-height: 2.15rem; }
 .mail-row__star:hover { color: var(--mat-text-muted); background: var(--mat-surface-3); }
 .mail-row__star.is-on { color: var(--mat-accent); }
 .mail-row__star.is-on .mat-icon { fill: currentColor; }
+.mail-row__star.is-fixed, .mail-row .mail-row__star.is-fixed { cursor: inherit; }   /* read only: it shows, but does nothing */
+.mail-row__star.is-fixed:hover { background: transparent; }
 .mail-row__from, .mail-row__main { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* A conversation: the people who wrote and, in grey, how many messages it has. */
 .mail-row__from { display: flex; align-items: baseline; gap: var(--mat-space-2); }
@@ -192,8 +225,13 @@ html[data-previews="off"] .mail-row__snippet { display: none; }
 .outbox__item:last-child { border-bottom: 0; }
 .outbox__main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .outbox__main b, .outbox__main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.outbox__main .outbox__company { white-space: normal; font-size: var(--mat-fs-sm); }
 .outbox__error { color: var(--mat-danger-text); white-space: normal !important; font-size: var(--mat-fs-sm); }
 .outbox__actions { display: inline-flex; flex: none; gap: var(--mat-space-1); }
+.outbox__item--elsewhere { flex-wrap: wrap; }                          /* the button names a company: it stands below the text */
+.outbox__item--elsewhere .outbox__main { flex-basis: 100%; }
+.outbox__item--elsewhere .outbox__actions { flex: 0 1 auto; max-width: 100%; }
+.outbox__item--elsewhere .outbox__actions > .mat-btn:first-child:not(.mat-btn--icon) { min-width: 0; white-space: normal; height: auto; min-height: var(--mat-control-h-sm); }
 .attachment.is-pending { border-style: dashed; }
 .mail-notice-host { flex: none; }
 .mail-notice-host[hidden] { display: none; }
@@ -399,7 +437,13 @@ a.attachment:hover { background: var(--mat-surface-3); text-decoration: none; }
   .mail-menu .mat-menu__item { min-height: var(--mat-control-h-lg); font-size: var(--mat-fs-lg); }
 }
 
-/* On a phone the search takes the whole top bar; the breadcrumb of the client says nothing the page does not. */
+/* On a phone the top bar is one row: the menu, the company, and the search as an icon that opens its field over the whole row. */
 @media (max-width: 720px) {
   .mat-app[data-area="mail"] .mat-crumbs { display: none; }
+  .mat-app[data-area="mail"] .mm-topbar-tools { flex: none; }
+  .mat-app[data-area="mail"] .mm-topbar-company { flex: 1 1 auto; max-width: none; justify-content: flex-start; }
+  .mail-search-open { display: inline-flex; }
+  .mail-search { display: none; }
+  .mail-search.is-open { position: absolute; inset: 0; z-index: 1; display: flex; max-width: none; padding: 0 var(--mat-space-3); background: var(--mat-surface); }
+  .mail-title { padding-inline: var(--mat-space-3); }
 }

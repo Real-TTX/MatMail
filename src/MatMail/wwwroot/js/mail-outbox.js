@@ -1,7 +1,8 @@
 // MatMail web client – the outbox on the device: mail that is written without a connection is kept here (IndexedDB) and sent as
 // soon as the connection is back. A message either waits to be sent ("send") or only to be saved as a draft ("draft", when the window
 // was closed offline). Attachments added offline are kept as files and uploaded when the message goes out.
-// The items belong to the user who wrote them: another user of the same browser neither sees nor sends them.
+// The items belong to the user who wrote them: another user of the same browser neither sees nor sends them. And they belong to the company they were
+// written in: they go out while that one is open, never in another one.
 (function () {
   "use strict";
 
@@ -11,10 +12,10 @@
   var database = null;
   var flushing = null;
 
-  /** Items waiting for the signed-in user (kept up to date for the folder list). */
-  var state = { count: 0, failed: 0 };
+  /** Items waiting for the signed-in user (kept up to date for the folder list). here: those of the company this page shows. */
+  var state = { count: 0, here: 0, failed: 0 };
 
-  App.outbox = { add: add, list: list, take: take, remove: remove, flush: flush, state: state, refresh: refresh, isOffline: isOffline, isNetworkError: isNetworkError, open: openDialog };
+  App.outbox = { add: add, list: list, edit: edit, remove: remove, flush: flush, state: state, refresh: refresh, isOffline: isOffline, isNetworkError: isNetworkError, open: openDialog };
 
   function isOffline() { return navigator.onLine === false; }
 
@@ -22,6 +23,13 @@
   function isNetworkError(error) { return !!error && error.status === undefined; }
 
   function userId() { return App.boot && App.boot.user ? App.boot.user.id : 0; }
+
+  /** The company an item was written in. Items of earlier versions do not say: they are taken for ones of the home company. */
+  function companyOf(item) {
+    if (item.companyId) { return { id: item.companyId, name: item.companyName || "" }; }
+    return { id: App.boot.user.homeCompanyId || App.companyId, name: App.boot.user.homeCompanyName || App.companyName };
+  }
+  function isHere(item) { return companyOf(item).id === App.companyId; }
 
   function openDatabase() {
     if (database) { return Promise.resolve(database); }
@@ -56,7 +64,10 @@
    * attachments that are (their names, for when the message is opened again).
    */
   function add(kind, model, files, uploaded) {
-    var item = { userId: userId(), kind: kind, created: new Date().toISOString(), model: model, files: files || [], uploaded: uploaded || [], error: null };
+    var item = {
+      userId: userId(), companyId: App.companyId, companyName: App.companyName, kind: kind, created: new Date().toISOString(),
+      model: model, files: files || [], uploaded: uploaded || [], error: null
+    };
     return run("readwrite", function (store, done) {
       var request = store.add(item);
       request.onsuccess = function () { done(request.result); };
@@ -76,12 +87,23 @@
     return run("readwrite", function (store) { store.delete(id); }).then(changed);
   }
 
-  /** Takes an item out of the outbox (to write it again): it is gone from here and returned. */
-  function take(id) {
-    return run("readwrite", function (store, done) {
-      var request = store.get(id);
-      request.onsuccess = function () { done(request.result); store.delete(id); };
-    }).then(function (item) { return changed().then(function () { return item; }); });
+  /** Opens an item in a window to write it again. It leaves the outbox only when its window is there: with too many of them open it stays. */
+  function edit(id) {
+    return exclusively(function () {
+      return run("readonly", function (store, done) {
+        var request = store.get(id);
+        request.onsuccess = function () { done(request.result); };
+      }).then(function (item) { return item && App.compose.openFromOutbox(item) ? remove(id) : null; });
+    });
+  }
+
+  /** One after the other, over all windows of the browser: an item is sent, or opened to be written again, once and never both. */
+  var turn = Promise.resolve();
+  function exclusively(work) {
+    var start = function () { return navigator.locks ? navigator.locks.request("matmail-outbox", work) : work(); };
+    var result = turn.then(start);
+    turn = result.catch(function () { /* the next one starts all the same */ });
+    return result;
   }
 
   function update(item) {
@@ -91,8 +113,9 @@
   function refresh() {
     return list().then(function (items) {
       state.count = items.length;
+      state.here = items.filter(isHere).length;
       state.failed = items.filter(function (i) { return i.error; }).length;
-    }, function () { state.count = 0; state.failed = 0; });
+    }, function () { state.count = 0; state.here = 0; state.failed = 0; });
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -124,12 +147,16 @@
     });
   }
 
-  /** Sends everything that waits, oldest first. Stops at the first lost connection; what the server refuses stays, with its reason. */
+  /**
+   * Sends everything that waits for the company of this page, oldest first. Stops at the first lost connection and when another company is open by now;
+   * what the server refuses stays, with its reason.
+   */
   function flush() {
     if (flushing) { return flushing; }
-    if (isOffline() || !App.boot) { return Promise.resolve({ sent: 0, saved: 0, remaining: state.count }); }
+    if (isOffline() || !App.boot || App.other) { return Promise.resolve({ sent: 0, saved: 0, remaining: state.count }); }
     var summary = { sent: 0, saved: 0, remaining: 0, signIn: false };
-    flushing = list().then(function (items) {
+    flushing = exclusively(function () { return list().then(function (all) {
+      var items = all.filter(isHere);
       if (!items.length) { return summary; }
       return token().then(function () {
         return items.reduce(function (previous, item) {
@@ -139,7 +166,7 @@
               if (item.kind === "send") { summary.sent++; } else { summary.saved++; }
               return remove(item.id).then(function () { return false; });
             }, function (error) {
-              if (isNetworkError(error)) { return true; }                    // offline again: the rest stays
+              if (isNetworkError(error) || error.wrongCompany) { return true; }   // offline again, or another company is open: the rest stays
               if (error.status === 401 || error.message === "unauthorized") { summary.signIn = true; return true; }   // the session ended: it goes on after signing in
               item.error = error.message || String(error.status);            // the server said no: the person decides
               return update(item).then(function () { return false; });
@@ -147,7 +174,7 @@
           });
         }, Promise.resolve(false)).then(function () { return summary; });
       });
-    }).catch(function () { return summary; }).then(function (result) {
+    }); }).catch(function () { return summary; }).then(function (result) {
       return refresh().then(function () {
         result.remaining = state.count;
         window.dispatchEvent(new CustomEvent("matmail:outbox", { detail: result }));
@@ -176,19 +203,28 @@
         if (!current.length) { body.appendChild(App.el("p", { class: "mat-muted", text: App.T("outboxEmpty") })); }
         current.forEach(function (item) {
           var recipients = (item.model.to || []).concat(item.model.cc || []).join(", ");
-          var row = App.el("div", { class: "outbox__item" }, [
+          var company = companyOf(item), here = isHere(item);
+          var waits = here ? null : App.text(!App.company.belongs(company.id) ? "belongsNoLonger" : item.kind === "draft" ? "savedWhenIn" : "sentWhenIn", company.name);
+          var row = App.el("div", { class: "outbox__item" + (here ? "" : " outbox__item--elsewhere") }, [
             App.el("div", { class: "outbox__main" }, [
               App.el("b", { text: item.model.subject || App.T("noSubject") }),
               App.el("span", { class: "mat-muted", text: (item.kind === "draft" ? App.T("outboxDraft") : recipients || App.T("noRecipient")) + " · " + App.formatListDate(item.created) }),
+              waits ? App.el("span", { class: "outbox__company", text: waits }) : null,
               item.error ? App.el("span", { class: "outbox__error", text: item.error }) : null
             ])
           ]);
-          var edit = App.iconButton("edit", App.T("outboxEdit"), function () { dialog.close(); take(item.id).then(function (taken) { App.compose.openFromOutbox(taken); }); });
-          var discard = App.iconButton("trash", App.T("delete"), function () { remove(item.id).then(list).then(render); }, "mat-btn--danger");
-          row.appendChild(App.el("div", { class: "outbox__actions" }, [edit, discard]));
+          var actions = App.el("div", { class: "outbox__actions" });
+          if (here) {
+            actions.appendChild(App.iconButton("edit", App.T("outboxEdit"), function () { dialog.close(); edit(item.id); }));
+          } else if (App.company.belongs(company.id)) {
+            // Written in another company: it can only be sent there, and its addresses are not known here.
+            actions.appendChild(App.el("button", { type: "button", class: "mat-btn mat-btn--secondary mat-btn--sm", text: App.text("switchTo", company.name), onclick: function () { dialog.close(); App.company.open(company.id); } }));
+          }
+          actions.appendChild(App.iconButton("trash", App.T("delete"), function () { remove(item.id).then(list).then(render); }, "mat-btn--danger"));
+          row.appendChild(actions);
           body.appendChild(row);
         });
-        send.disabled = !current.length || isOffline();
+        send.disabled = !current.some(isHere) || isOffline() || !!App.other;
       }
 
       send.addEventListener("click", function () {
@@ -216,5 +252,5 @@
   // The connection comes and goes
   // ---------------------------------------------------------------------------------------------
   window.addEventListener("online", function () { flush(); });
-  setInterval(function () { if (state.count && !isOffline()) { flush(); } }, 30000);   // a lost connection that the browser did not announce
+  setInterval(function () { if (state.here && !isOffline()) { flush(); } }, 30000);   // a lost connection that the browser did not announce
 })();

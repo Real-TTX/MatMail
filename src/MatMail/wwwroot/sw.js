@@ -1,7 +1,8 @@
 // MatMail service worker – the web client as an app.
 //   • Styles, scripts and icons are kept (their addresses carry a version, so a new release brings new ones).
 //   • The last mail page and the start-up data of the client are kept: it opens without a connection, and mail can be written
-//     (mail-outbox.js holds it on the device until the connection is back).
+//     (mail-outbox.js holds it on the device until the connection is back). They are of one company: whoever asks for another one
+//     (/Mail?company=<id> of a notification, the header of the client) gets the page that says there is no connection.
 //   • Push notifications (Web Push): shown here, a tap opens the message.
 // Nothing else is touched: mail, attachments and every change go to the server as always. Registered by pwa.js as /sw.js?v=<version>:
 // a new release is a new address, so the browser installs it and the old caches go.
@@ -83,7 +84,8 @@ async function page(request, url) {
   } catch (error) {
     if (isMail) {
       const hit = await (await caches.open(PAGES)).match(MAIL_PAGE);
-      if (hit) { return hit; }
+      const wanted = url.searchParams.get("company");
+      if (hit && (!wanted || (await hit.clone().text()).includes('data-company="' + wanted + '"'))) { return hit; }
     }
     return offlinePage();
   }
@@ -99,6 +101,9 @@ async function startupData(request) {
   } catch (error) {
     const hit = await cache.match(request.url);
     if (!hit) { throw error; }
+    const wanted = request.headers.get("X-MatMail-Company");
+    const kept = (await hit.clone().json()).company;
+    if (wanted && kept && String(kept.id) !== wanted) { throw error; }
     const headers = new Headers(hit.headers);
     headers.set("X-MatMail-Offline", "1");   // the client knows these are the last ones, not the current ones
     return new Response(await hit.blob(), { status: 200, headers });

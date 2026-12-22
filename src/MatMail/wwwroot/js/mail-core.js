@@ -7,6 +7,9 @@
 
   var App = (window.MailApp = {
     boot: null,                 // /api/mail/bootstrap
+    companyId: parseInt(doc.documentElement.getAttribute("data-company"), 10) || 0,   // the company this page shows
+    companyName: "",
+    other: null,                // the company the session has open instead: { id, name, text } (mail-company.js)
     state: {
       mailboxId: 0, folderId: 0, query: "", page: 1, messageId: 0, previewId: "", preview: null,
       items: [], total: 0, pageSize: 50, selected: new Set(), allMatching: false, cursor: -1, loading: false
@@ -18,6 +21,11 @@
   var i18n = {};
   try { i18n = JSON.parse(doc.getElementById("mail-i18n").textContent); } catch (e) { /* keys are shown instead */ }
   App.T = function (key) { return i18n[key] !== undefined ? i18n[key] : key; };
+  /** A text with values for its placeholders: text("switchTo", "Example Ltd"). */
+  App.text = function (key) {
+    var values = Array.prototype.slice.call(arguments, 1);
+    return App.T(key).replace(/\{(\d)\}/g, function (all, index) { return values[index] !== undefined ? String(values[index]) : all; });
+  };
   App.labels = { Inbox: App.T("inbox"), Drafts: App.T("drafts"), Sent: App.T("sent"), Archive: App.T("archive"), Junk: App.T("spam"), Trash: App.T("trash") };
 
   // ---- API -----------------------------------------------------------------------------------
@@ -26,9 +34,29 @@
     return meta ? meta.getAttribute("content") : "";
   }
 
+  /**
+   * The headers of every request. The number says which company this page shows: a session has one open for all windows, and when it is another one by now
+   * the server refuses (409) instead of reading or writing in the wrong company.
+   */
+  App.headers = function () {
+    var headers = { "Accept": "application/json", "X-CSRF-TOKEN": csrf() };
+    if (App.companyId) { headers["X-MatMail-Company"] = String(App.companyId); }
+    return headers;
+  };
+
+  /** What a refused request says, whether the server refused it or it was not sent at all because the answer is known. */
+  App.wrongCompany = function (text) {
+    var error = new Error(text);
+    error.status = 409;
+    error.wrongCompany = true;
+    return error;
+  };
+
+  /** options.probe: asks although another company is open (to find out whether it still is) and never leads to the sign-in page. */
   App.api = function (method, url, body, options) {
     options = options || {};
-    var headers = { "Accept": "application/json", "X-CSRF-TOKEN": csrf() };
+    if (App.other && !options.probe) { return Promise.reject(App.wrongCompany(App.other.text)); }
+    var headers = App.headers();
     var init = { method: method, headers: headers, credentials: "same-origin" };
     if (body instanceof FormData) {
       init.body = body;
@@ -42,12 +70,13 @@
       init.body = JSON.stringify(body);
     }
     return fetch(url, init).then(function (response) {
-      if (response.status === 401) { window.location.href = "/Account/Login?returnUrl=" + encodeURIComponent("/Mail"); throw new Error("unauthorized"); }
+      if (response.status === 401 && !options.probe) { window.location.href = "/Account/Login?returnUrl=" + encodeURIComponent("/Mail"); throw new Error("unauthorized"); }
       var type = response.headers.get("content-type") || "";
       var parse = type.indexOf("json") >= 0 ? response.json() : Promise.resolve(null);
       return parse.then(function (data) {
+        if (response.status === 409 && data && data.company) { App.company.changed(data); throw App.wrongCompany(data.error); }
         if (!response.ok) {
-          var error = new Error((data && (data.error || data.title)) || ("HTTP " + response.status));
+          var error = new Error((data && data.error) || App.T("somethingWrong"));
           error.status = response.status;
           error.data = data;
           throw error;
@@ -129,7 +158,8 @@
   App.formatSize = function (bytes) {
     var units = ["B", "KB", "MB", "GB"], value = bytes, unit = 0;
     while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-    return (unit === 0 ? value : value.toFixed(value >= 100 ? 0 : 1)) + " " + units[unit];
+    var digits = unit === 0 || value >= 100 ? 0 : 1;
+    return value.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false }) + " " + units[unit];
   };
 
   var locale = (doc.documentElement.lang || "en");
@@ -259,8 +289,8 @@
     return window.MatUi.confirm(message, { danger: !!options.danger, ok: options.ok });
   };
 
-  /** A dialog that only shows something: the Close button, Escape and a click outside close it. body: a node. */
-  App.infoDialog = function (title, subtitle, body) {
+  /** A dialog that only shows something: the Close button, Escape and a click outside close it. body: a node. link: { href, text } beside the button. */
+  App.infoDialog = function (title, subtitle, body, link) {
     var dialog = App.el("dialog", { class: "mat-dialog mat-dialog--sm", "aria-label": title }, [
       App.el("div", { class: "mat-dialog__form" }, [
         App.el("div", { class: "mat-dialog__head" }, [
@@ -268,7 +298,10 @@
           App.el("button", { type: "button", class: "mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close", "data-dialog-close": "", "aria-label": App.T("close") }, [App.icon("x")])
         ]),
         App.el("div", { class: "mat-dialog__body" }, [body]),
-        App.el("div", { class: "mat-dialog__foot" }, [App.el("div", { class: "mat-btn-row mat-btn-row--plain" }, [App.el("button", { type: "button", class: "mat-btn mat-btn--secondary", "data-dialog-close": "", text: App.T("close") })])])
+        App.el("div", { class: "mat-dialog__foot" }, [App.el("div", { class: "mat-btn-row mat-btn-row--plain" }, [
+          App.el("button", { type: "button", class: "mat-btn mat-btn--secondary", "data-dialog-close": "", text: App.T("close") }),
+          link ? App.el("a", { class: "mat-btn mat-btn--ghost", href: link.href, text: link.text }) : null
+        ])])
       ])
     ]);
     doc.body.appendChild(dialog);

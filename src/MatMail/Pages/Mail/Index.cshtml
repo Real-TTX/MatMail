@@ -7,6 +7,26 @@
     var token = Antiforgery.GetAndStoreTokens(HttpContext).RequestToken;
 }
 
+@* The address is about another company (a notification, a link): the client does not start, the page asks where to work. *@
+@if (Model.Other is { } other)
+{
+    <div class="mat-empty mail-elsewhere">
+        <span class="mat-empty__icon"><mm-icon name="building" /></span>
+        <h1 class="mat-empty__title">@string.Format(L["This belongs to {0}."].Value, other.Name)</h1>
+        <div class="mat-btn-row mat-btn-row--plain">
+            @* data-keep-hash: what the address asks for stands behind the #, which the server never sees (matmail.js) *@
+            <form method="post" action="/Account/SwitchTenant" data-keep-hash>
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="tenantId" value="@other.Id" />
+                <input type="hidden" name="returnUrl" value="/Mail" />
+                <button type="submit" class="mat-btn mat-btn--primary">@string.Format(L["Switch to {0}"].Value, other.Name)</button>
+            </form>
+            <a class="mat-btn mat-btn--secondary" href="/Mail">@L["Stay here"]</a>
+        </div>
+    </div>
+    return;
+}
+
 @section Head {
     <meta name="csrf-token" content="@token" />
 }
@@ -21,6 +41,8 @@
 }
 
 @section HeaderCenter {
+    @* On a phone the icon opens the field over the whole bar (mail-ui.js). *@
+    <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mail-search-open" id="mail-search-open" aria-label="@L["Search mail"]"><mm-icon name="search" /></button>
     <form class="mail-search" id="mail-search" role="search" autocomplete="off">
         <div class="mat-input-icon mail-search__field">
             <mm-icon name="search" />
@@ -32,16 +54,21 @@
 }
 
 <script type="application/json" id="mail-i18n">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Texts))</script>
-<div class="mail-app" id="mail-app">
+<div class="mail-app" id="mail-app" data-company-name="@Model.CompanyName">
     <div class="mail-offline" id="mail-offline" role="status" hidden></div>
+    @* Another window has opened another company (mail-company.js). *@
+    <div class="mail-company" id="mail-company" role="alert" hidden></div>
     @* The two panes: one at a time, or – with the reading pane of the appearance settings, on wide screens – side by side or one above the other. *@
     <div class="mail-panes" id="mail-panes">
     <section class="mail-pane mail-pane--list" id="mail-list-pane">
+        @* The folder, whose mailbox it is, and whether one may only read: always in sight, also where the folders are a drawer. *@
+        <button type="button" class="mail-title" id="mail-list-title" aria-haspopup="dialog"></button>
         <div class="mail-toolbar" id="mail-list-toolbar" role="toolbar"></div>
         @* "All 50 on this page are selected. Select all 1,234 that match": offered when the selection fills the page and there are more hits. *@
         <div class="mail-selectbar" id="mail-selectbar" hidden></div>
         <div class="mail-notice-host" id="mail-notice" hidden></div>
         <div class="mail-list" id="mail-list" role="list"></div>
+        <div class="mail-nomailbox" id="mail-nomailbox" hidden></div>
         <div class="mail-empty" id="mail-empty" hidden>
             <mm-icon name="inbox" class="mail-empty__icon" />
             <p id="mail-empty-text">@L["Nothing here."]</p>
@@ -71,6 +98,7 @@
 
 @section Scripts {
     <script src="~/js/mail-core.js" asp-append-version="true"></script>
+    <script src="~/js/mail-company.js" asp-append-version="true"></script>
     <script src="~/js/mail-outbox.js" asp-append-version="true"></script>
     <script src="~/js/mail-colours.js" asp-append-version="true"></script>
     <script src="~/js/mail-compose.js" asp-append-version="true"></script>

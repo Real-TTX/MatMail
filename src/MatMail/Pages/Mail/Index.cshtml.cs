@@ -1,17 +1,44 @@
+using MatMail.Services;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Mail;
 
 /// <summary>The shell of the web mail client. Everything else is done by the scripts through <c>/api/mail</c>.</summary>
-public class IndexModel(IStringLocalizer<SharedResource> l) : PageModel
+public class IndexModel(CurrentUser current, IStringLocalizer<SharedResource> l) : PageModel
 {
+    /// <summary>The company the address belongs to when another one is open: the page asks where to work instead of starting the client.</summary>
+    public CompanyChoice? Other { get; private set; }
+
+    public string? CompanyName => current.TenantName;
+
     /// <summary>The texts the scripts show (handed over as JSON, so the scripts need no translation files of their own).</summary>
     public IReadOnlyDictionary<string, string> Texts { get; private set; } = new Dictionary<string, string>();
 
-    public void OnGet()
+    /// <param name="company">The company the address is about (notifications name it); without one it is the open one.</param>
+    public IActionResult OnGet(long? company)
     {
-        Texts = new Dictionary<string, string>
+        if (company is null || company == current.TenantId)
+        {
+            Texts = ClientTexts();
+            return Page();
+        }
+
+        Other = current.Companies.FirstOrDefault(c => c.Id == company);
+        if (Other is null)
+        {
+            this.Notify(l["You no longer belong to this company."].Value, NoticeKind.Warn);
+            return Redirect("/Mail#");   // the empty fragment: a browser would take the old one along, and its mailbox is not here
+        }
+
+        // Not the page that was asked for: neither the service worker nor the browser may keep it as the mail page.
+        Response.StatusCode = StatusCodes.Status409Conflict;
+        return Page();
+    }
+
+    private Dictionary<string, string> ClientTexts()
+        => new()
         {
             ["mail"] = l["Mail"],
             ["inbox"] = l["Inbox"],
@@ -37,8 +64,12 @@ public class IndexModel(IStringLocalizer<SharedResource> l) : PageModel
             ["storageUsed"] = l["{0} used"],
             ["storageMessages"] = l["{0} messages"],
             ["storageRemote"] = l["{0} stay at the provider"],
-            ["mailboxInfo"] = l["Info…"],
-            ["mailboxInfoTitle"] = l["Mailbox info"],
+            ["sharedMailboxes"] = l["Shared mailboxes"],
+            ["otherMailboxes"] = l["Other people’s mailboxes"],
+            ["unassigned"] = l["Unassigned"],
+            ["readOnly"] = l["Read only"],
+            ["aboutMailbox"] = l["About this mailbox"],
+            ["manageAccess"] = l["Manage access"],
             ["mailboxType"] = l["Type"],
             ["mailboxOwner"] = l["Owner"],
             ["mailboxAddresses"] = l["Addresses"],
@@ -62,8 +93,21 @@ public class IndexModel(IStringLocalizer<SharedResource> l) : PageModel
             ["emptyTrash"] = l["Empty trash now"],
             ["emptySpam"] = l["Delete all spam now"],
             ["confirmEmpty"] = l["Delete all messages in this folder for good?"],
-            ["loadFailed"] = l["The mail could not be loaded."],
-            ["noMailbox"] = l["You have no mailbox yet. Ask an administrator to create one for you."],
+            ["loadFailed"] = l["The messages could not be loaded. Try again."],
+            ["somethingWrong"] = l["Something went wrong"],
+            ["mailboxGone"] = l["This mailbox is no longer available."],
+            ["noOwnMailbox"] = l["You have no mailbox of your own here yet."],
+            ["noMailboxIn"] = l["You have no mailbox in {0} yet."],
+            ["createMailbox"] = l["Create a mailbox"],
+            ["askAdministrator"] = l["Ask your administrator for one."],
+            ["switchTo"] = l["Switch to {0}"],
+            ["openCompany"] = l["Open {0}"],
+            ["companyChanged"] = l["You are working in {0} now. This page still shows {1}."],
+            ["cannotOpenCompany"] = l[MembershipService.CannotBeOpened],
+            ["draftNotKept"] = l["The draft could not be kept. Switch to {0} first."],
+            ["sentWhenIn"] = l["Will be sent when you work in {0}."],
+            ["savedWhenIn"] = l["Will be saved when you work in {0}."],
+            ["belongsNoLonger"] = l["You no longer belong to {0}."],
             ["noResults"] = l["No messages match your search."],
             ["nothingHere"] = l["Nothing here."],
             ["emptyInbox"] = l["Your inbox is empty."],
@@ -224,5 +268,4 @@ public class IndexModel(IStringLocalizer<SharedResource> l) : PageModel
             ["ok"] = l["OK"],
             ["close"] = l["Close"],
         };
-    }
 }

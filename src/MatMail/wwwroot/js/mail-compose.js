@@ -9,7 +9,7 @@
   var windows = [];
   var EMAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
 
-  App.compose = { setup: setup, open: open, openDraft: openDraft, reply: reply, openFromOutbox: openFromOutbox };
+  App.compose = { setup: setup, open: open, openDraft: openDraft, reply: reply, openFromOutbox: openFromOutbox, isOpen: function () { return windows.length > 0; }, keepAll: keepAll, resume: resume };
 
   function setup() { /* identities and signatures come with the bootstrap data */ }
 
@@ -50,7 +50,11 @@
     if (!identities.length) { App.toast(T("noIdentity"), { error: true }); return null; }
 
     var win = { model: model, draftId: model.draftId || null, attachments: [], dirty: false, sending: false, saving: null, timer: null, uploading: 0 };
-    var defaultIdentity = identities.filter(function (i) { return i.address === model.from; })[0] || identities.filter(function (i) { return i.isOwn && i.isPrimary; })[0] || identities[0];
+    // A new mail starts with the address of the mailbox that is open, when one may send from it.
+    var first = function (test) { return identities.filter(test)[0]; };
+    var ofMailbox = function (i) { return i.mailboxId === App.state.mailboxId; };
+    var defaultIdentity = first(function (i) { return i.address === model.from; }) || first(function (i) { return ofMailbox(i) && i.isPrimary; }) || first(ofMailbox)
+      || first(function (i) { return i.isOwn && i.isPrimary; }) || identities[0];
 
     var title = App.el("span", { class: "compose__title", text: model.subject ? model.subject : T("newMessage") });
     var minimize = App.iconButton("minus", T("minimize"), function () { root.classList.toggle("is-minimized"); });
@@ -62,7 +66,6 @@
     var from = App.el("select", { class: "compose__from", "aria-label": T("from") });
     identities.forEach(function (i) { from.appendChild(App.el("option", { value: i.address, text: i.label, selected: i.address === defaultIdentity.address })); });
     var fromRow = App.el("div", { class: "compose__row compose__row--from" }, [App.el("label", { text: T("from") }), from]);
-    fromRow.hidden = identities.length < 2;
 
     var to = chips(win, model.to || [], T("to"));
     var cc = chips(win, model.cc || [], T("cc"));
@@ -343,12 +346,12 @@
       if (file.size > App.boot.settings.maxUploadMb * 1024 * 1024) { App.toast(T("fileTooLarge").replace("{0}", file.name).replace("{1}", App.boot.settings.maxUploadMb), { error: true }); return; }
       var entry = { id: null, name: file.name, size: file.size, done: false, progress: 0, file: file, pending: false };
       win.attachments.push(entry);
-      if (App.outbox.isOffline()) { keepForLater(entry); renderAttachments(win); markDirty(win); return; }
+      if (App.outbox.isOffline() || App.other) { keepForLater(entry); renderAttachments(win); markDirty(win); return; }
       win.uploading++;
       renderAttachments(win);
-      uploadEntry(win, entry).then(function () { markDirty(win); }, function (error) {
-        // No connection (or it went): the file is kept and goes up with the message. Anything else is the server saying no.
-        if (App.outbox.isNetworkError(error)) { keepForLater(entry); markDirty(win); }
+      entry.finished = uploadEntry(win, entry).then(function () { markDirty(win); }, function (error) {
+        // No connection (or it went), or another company is open by now: the file is kept and goes up with the message. Anything else is the server saying no.
+        if (App.outbox.isNetworkError(error) || error.wrongCompany) { keepForLater(entry); markDirty(win); }
         else { win.attachments.splice(win.attachments.indexOf(entry), 1); App.toast(file.name + ": " + error.message, { error: true }); }
       }).then(function () { win.uploading--; renderAttachments(win); });
     });
@@ -364,9 +367,10 @@
     return new Promise(function (resolve, reject) {
       var form = new FormData();
       form.append("file", entry.file, entry.name);
-      var xhr = new XMLHttpRequest();
+      var xhr = entry.request = new XMLHttpRequest();
+      var headers = App.headers();
       xhr.open("POST", "/api/mail/attachments");
-      xhr.setRequestHeader("X-CSRF-TOKEN", doc.querySelector('meta[name="csrf-token"]').getAttribute("content"));
+      Object.keys(headers).forEach(function (name) { xhr.setRequestHeader(name, headers[name]); });
       xhr.upload.onprogress = function (e) { if (e.lengthComputable) { entry.progress = e.loaded / e.total; renderAttachments(win); } };
       xhr.onload = function () {
         if (xhr.status === 200) {
@@ -374,14 +378,15 @@
           entry.id = data.id; entry.done = true; entry.pending = false; entry.size = data.size; entry.file = null;
           resolve();
         } else {
-          var message = T("uploadFailed");
-          try { message = JSON.parse(xhr.responseText).error || message; } catch (e) { /* default */ }
+          var message = T("uploadFailed"), answer = null;
+          try { answer = JSON.parse(xhr.responseText); message = answer.error || message; } catch (e) { /* default */ }
+          if (xhr.status === 409 && answer && answer.company) { App.company.changed(answer); reject(App.wrongCompany(message)); return; }
           var error = new Error(message);
           error.status = xhr.status;
           reject(error);
         }
       };
-      xhr.onerror = function () { reject(new Error(T("uploadFailed"))); };
+      xhr.onerror = xhr.onabort = function () { reject(new Error(T("uploadFailed"))); };
       xhr.send(form);
     });
   }
@@ -400,7 +405,8 @@
   function renderAttachments(win) {
     win.attachmentsBox.innerHTML = "";
     win.attachments.forEach(function (entry) {
-      var chip = App.el("span", { class: "attachment" + (entry.done ? "" : " is-uploading") + (entry.pending ? " is-pending" : ""), title: entry.pending ? T("attachmentWaiting") : null }, [
+      var waitsFor = App.other ? App.text("sentWhenIn", App.companyName) : T("attachmentWaiting");
+      var chip = App.el("span", { class: "attachment" + (entry.done ? "" : " is-uploading") + (entry.pending ? " is-pending" : ""), title: entry.pending ? waitsFor : null }, [
         App.icon("paperclip"),
         App.el("span", { class: "attachment__name", text: entry.name }),
         App.el("span", { class: "attachment__size", text: entry.done ? App.formatSize(entry.size) : Math.round((entry.progress || 0) * 100) + " %" })
@@ -459,7 +465,7 @@
   }
 
   function autosave(win) {
-    if (!win.dirty || win.sending || win.uploading || win.saving) { return Promise.resolve(); }
+    if (!win.dirty || win.sending || win.uploading || win.saving || App.other) { return Promise.resolve(); }
     if (!hasContent(win)) { return Promise.resolve(); }
     win.dirty = false;
     win.status.textContent = T("saving");
@@ -483,8 +489,9 @@
       win.send.disabled = true;
       win.status.textContent = T("sending");
       win.status.classList.remove("is-error");
-      Promise.resolve(win.saving).then(function () {
+      win.sent = Promise.resolve(win.saving).then(function () {
         if (App.outbox.isOffline()) { throw new Error("offline"); }   // no status: the connection is gone
+        if (App.other) { throw App.wrongCompany(App.other.text); }
         return uploadPending(win);
       }).then(function () {
         return App.post("/api/mail/send", buildModel(win));
@@ -497,28 +504,65 @@
         win.sending = false; win.send.disabled = false;
         win.status.textContent = e.message;
         win.status.classList.add("is-error");
+        if (e.wrongCompany) { App.toast(e.message, { error: true }); }   // on a phone the window covers the bar that says so
       });
     };
 
     if (!win.subject.value.trim()) { App.confirm(T("sendWithoutSubject")).then(function (ok) { if (ok) { proceed(); } }); } else { proceed(); }
   }
 
-  /** Keeps the message on the device (the outbox) instead of on the server: it is sent, or saved as a draft, when the connection is back. */
-  function queueWindow(win, kind) {
-    var files = pendingEntries(win).map(function (a) { return { name: a.name, type: a.file.type, blob: a.file }; });
+  /**
+   * Keeps the message on the device (the outbox) instead of on the server: it is sent, or saved as a draft, when the connection is back and its company is
+   * open. Resolves with false when it cannot be kept; the window stays then.
+   */
+  function queueWindow(win, kind, quiet) {
+    var files = win.attachments.filter(function (a) { return a.file && !a.id; }).map(function (a) { return { name: a.name, type: a.file.type, blob: a.file }; });
     var uploaded = win.attachments.filter(function (a) { return a.id; }).map(function (a) { return { id: a.id, fileName: a.name, size: a.size }; });
     return App.outbox.add(kind, buildModel(win), files, uploaded).then(function () {
       closeWindow(win, false);
-      App.toast(kind === "send" ? T("queuedToSend") : T("savedOnDevice"));
+      if (!quiet) { App.toast(App.other ? App.text(kind === "send" ? "sentWhenIn" : "savedWhenIn", App.companyName) : kind === "send" ? T("queuedToSend") : T("savedOnDevice")); }
+      return true;
     }, function () {
       win.sending = false; win.send.disabled = false;
       win.status.textContent = T("queueFailed");
       win.status.classList.add("is-error");
+      return false;
+    });
+  }
+
+  /**
+   * Before the page leaves its company: every open message goes to the outbox of the device, with the files that are still on their way. What the server
+   * has as a draft already is safe there. Resolves with false when one of them could not be kept.
+   */
+  function keepAll() {
+    return windows.slice().reduce(function (previous, win) {
+      return previous.then(function (kept) { return kept && keepWindow(win); });
+    }, Promise.resolve(true));
+  }
+
+  function keepWindow(win) {
+    win.attachments.forEach(function (a) { if (!a.done && a.request) { a.request.abort(); } });
+    var running = win.attachments.map(function (a) { return a.finished; }).concat(win.saving, win.sent, win.resumed);
+    return Promise.all(running).then(function () {
+      if (windows.indexOf(win) < 0 || !hasContent(win)) { return true; }   // it was sent just now, or there is nothing in it
+      if (win.draftId && !win.dirty && !pendingEntries(win).length) { return true; }
+      return queueWindow(win, "draft", true);
+    });
+  }
+
+  /** The company of the page is open again: files that wait go up, drafts are saved. */
+  function resume() {
+    windows.slice().forEach(function (win) {
+      win.status.textContent = "";
+      win.status.classList.remove("is-error");
+      if (!pendingEntries(win).length || win.sending) { autosave(win); return; }
+      win.uploading++;
+      win.resumed = uploadPending(win).catch(function () { /* they stay with the message */ }).then(function () { win.uploading--; renderAttachments(win); return autosave(win); });
     });
   }
 
   function closeWindow(win, saveFirst) {
-    var finish = function () { clearInterval(win.timer); win.root.remove(); windows.splice(windows.indexOf(win), 1); };
+    var finish = function () { clearInterval(win.timer); win.root.remove(); windows = windows.filter(function (w) { return w !== win; }); };
     if (saveFirst && win.dirty && hasContent(win) && !win.sending) {
       autosave(win).then(function () {
         if (win.dirty) { return queueWindow(win, "draft"); }   // the server could not be reached: the draft stays on this device

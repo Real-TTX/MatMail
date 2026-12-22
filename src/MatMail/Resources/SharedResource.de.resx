@@ -172,6 +172,7 @@
   <data name="A tenant with that name already exists." xml:space="preserve"><value>Ein Mandant mit diesem Namen existiert bereits.</value></data>
   <data name="A test notification was sent." xml:space="preserve"><value>Eine Testbenachrichtigung wurde gesendet.</value></data>
   <data name="A username has only letters, digits, dots, dashes and underscores." xml:space="preserve"><value>Ein Benutzername hat nur Buchstaben, Ziffern, Punkte, Binde- und Unterstriche.</value></data>
+  <data name="About this mailbox" xml:space="preserve"><value>Über dieses Postfach</value></data>
   <data name="Accent colour" xml:space="preserve"><value>Akzentfarbe</value></data>
   <data name="Accept" xml:space="preserve"><value>Annehmen</value></data>
   <data name="Accept a self-signed or mismatching certificate (servers in your own network only)" xml:space="preserve"><value>Selbstsigniertes oder nicht passendes Zertifikat akzeptieren (nur für Server im eigenen Netzwerk)</value></data>
@@ -259,6 +260,7 @@
   <data name="Archive" xml:space="preserve"><value>Archiv</value></data>
   <data name="Area" xml:space="preserve"><value>Bereich</value></data>
   <data name="As platform administrator" xml:space="preserve"><value>Als Plattform-Administrator</value></data>
+  <data name="Ask your administrator for one." xml:space="preserve"><value>Bitten Sie Ihren Administrator darum.</value></data>
   <data name="Asked again because an app password signs in without a code." xml:space="preserve"><value>Wird erneut abgefragt, weil sich ein App-Passwort ohne Code anmelden kann.</value></data>
   <data name="Asked once more, so that nobody who only holds your open session can set up a second factor of their own." xml:space="preserve"><value>Wird noch einmal abgefragt, damit niemand, der nur Ihre offene Sitzung in der Hand hat, einen zweiten Faktor einrichten kann.</value></data>
   <data name="At" xml:space="preserve"><value>Um</value></data>
@@ -379,6 +381,7 @@
   <data name="copies" xml:space="preserve"><value>Kopien</value></data>
   <data name="Copy" xml:space="preserve"><value>Kopieren</value></data>
   <data name="Copy the key" xml:space="preserve"><value>Schlüssel kopieren</value></data>
+  <data name="Create a mailbox" xml:space="preserve"><value>Postfach anlegen</value></data>
   <data name="Create a mailbox with this address" xml:space="preserve"><value>Postfach mit dieser Adresse anlegen</value></data>
   <data name="Create a personal mailbox" xml:space="preserve"><value>Persönliches Postfach anlegen</value></data>
   <data name="Create a personal mailbox when saving" xml:space="preserve"><value>Beim Speichern ein persönliches Postfach anlegen</value></data>
@@ -768,6 +771,7 @@
   <data name="Make primary" xml:space="preserve"><value>Als primär festlegen</value></data>
   <data name="Make the backup" xml:space="preserve"><value>Backup erstellen</value></data>
   <data name="Makes a complete backup now – database and files – and offers it for download. Use it to keep a copy somewhere else, or to move to another server." xml:space="preserve"><value>Erstellt jetzt ein vollständiges Backup – Datenbank und Dateien – und bietet es zum Download an. So behalten Sie eine Kopie an anderer Stelle oder ziehen auf einen anderen Server um.</value></data>
+  <data name="Manage access" xml:space="preserve"><value>Zugriff verwalten</value></data>
   <data name="Manage connected provider accounts" xml:space="preserve"><value>Verbundene Anbieter-Konten verwalten</value></data>
   <data name="Manage domains" xml:space="preserve"><value>Domänen verwalten</value></data>
   <data name="Manage mailboxes, addresses and delegation" xml:space="preserve"><value>Postfächer, Adressen und Vertretungen verwalten</value></data>
@@ -998,6 +1002,7 @@
   <data name="Only the trash and the spam folder can be emptied." xml:space="preserve"><value>Nur der Papierkorb und der Spam-Ordner können geleert werden.</value></data>
   <data name="Only with a domain of your own." xml:space="preserve"><value>Nur mit einer eigenen Domäne.</value></data>
   <data name="Open" xml:space="preserve"><value>Öffnen</value></data>
+  <data name="Open {0}" xml:space="preserve"><value>{0} öffnen</value></data>
   <data name="Open a message file (.eml, .msg)" xml:space="preserve"><value>Nachrichtendatei öffnen (.eml, .msg)</value></data>
   <data name="Open in its tenant" xml:space="preserve"><value>Im Mandanten öffnen</value></data>
   <data name="Open in the app on this device" xml:space="preserve"><value>In der App auf diesem Gerät öffnen</value></data>
@@ -1016,6 +1021,7 @@
   <data name="Order" xml:space="preserve"><value>Reihenfolge</value></data>
   <data name="Order of use" xml:space="preserve"><value>Reihenfolge</value></data>
   <data name="Original size" xml:space="preserve"><value>Originalgröße</value></data>
+  <data name="Other people’s mailboxes" xml:space="preserve"><value>Postfächer anderer</value></data>
   <data name="Outbox" xml:space="preserve"><value>Postausgang</value></data>
   <data name="Outgoing" xml:space="preserve"><value>Ausgehend</value></data>
   <data name="Outgoing mail (SMTP)" xml:space="preserve"><value>Postausgangsserver (SMTP)</value></data>
@@ -1093,6 +1099,7 @@
   <data name="Read" xml:space="preserve"><value>Lesen</value></data>
   <data name="Read and edit" xml:space="preserve"><value>Lesen und bearbeiten</value></data>
   <data name="Read every backup back and compare it with its checksums before it counts" xml:space="preserve"><value>Jedes Backup zurücklesen und mit seinen Prüfsummen vergleichen, bevor es zählt</value></data>
+  <data name="Read only" xml:space="preserve"><value>Nur lesen</value></data>
   <data name="Read the message" xml:space="preserve"><value>Nachricht lesen</value></data>
   <data name="Read the whole backup first and check it against its checksums" xml:space="preserve"><value>Das ganze Backup zuerst lesen und gegen seine Prüfsummen prüfen</value></data>
   <data name="Read, edit and send" xml:space="preserve"><value>Lesen, bearbeiten und senden</value></data>
@@ -1245,6 +1252,7 @@
   <data name="Shared (public folder)" xml:space="preserve"><value>Gemeinsam (öffentlicher Ordner)</value></data>
   <data name="Shared mailbox" xml:space="preserve"><value>Gemeinsames Postfach</value></data>
   <data name="Shared mailbox (public folder)" xml:space="preserve"><value>Gemeinsames Postfach (öffentlicher Ordner)</value></data>
+  <data name="Shared mailboxes" xml:space="preserve"><value>Gemeinsame Postfächer</value></data>
   <data name="Shared mailboxes that were given to you appear below the folder “Shared”. To send as a shared address, choose it as the sender; the right to send must have been granted for the mailbox." xml:space="preserve"><value>Gemeinsame Postfächer, die Ihnen zugewiesen wurden, erscheinen unter dem Ordner „Shared“. Um mit einer gemeinsamen Adresse zu senden, wählen Sie sie als Absender; dafür muss am Postfach das Senderecht vergeben sein.</value></data>
   <data name="Shares of {0}: {1}" xml:space="preserve"><value>Freigaben von {0}: {1}</value></data>
   <data name="Show" xml:space="preserve"><value>Anzeigen</value></data>
@@ -1315,6 +1323,7 @@
   <data name="STARTTLS (port 389, switched to encryption before anything is sent)" xml:space="preserve"><value>STARTTLS (Port 389, wird vor dem Senden von Daten auf Verschlüsselung umgestellt)</value></data>
   <data name="STARTTLS (upgraded to encryption)" xml:space="preserve"><value>STARTTLS (nachträglich verschlüsselt)</value></data>
   <data name="Status" xml:space="preserve"><value>Status</value></data>
+  <data name="Stay here" xml:space="preserve"><value>Hier bleiben</value></data>
   <data name="Stay signed in" xml:space="preserve"><value>Angemeldet bleiben</value></data>
   <data name="Stays at the provider" xml:space="preserve"><value>Bleibt beim Anbieter</value></data>
   <data name="Storage" xml:space="preserve"><value>Speicherplatz</value></data>
@@ -1325,6 +1334,7 @@
   <data name="Succeeded" xml:space="preserve"><value>Erfolgreich</value></data>
   <data name="Sunset" xml:space="preserve"><value>Abendrot</value></data>
   <data name="Switch this off if administrators are to see who wrote to whom, but not what about." xml:space="preserve"><value>Schalten Sie das aus, wenn Administratoren sehen sollen, wer wem geschrieben hat, aber nicht worüber.</value></data>
+  <data name="Switch to {0}" xml:space="preserve"><value>Zu {0} wechseln</value></data>
   <data name="Synchronisation" xml:space="preserve"><value>Synchronisierung</value></data>
   <data name="Synchronise now" xml:space="preserve"><value>Jetzt synchronisieren</value></data>
   <data name="Synchronised: {0} new message(s)." xml:space="preserve"><value>Synchronisiert: {0} neue Nachricht(en).</value></data>
@@ -1407,6 +1417,7 @@
   <data name="The domain was created." xml:space="preserve"><value>Die Domäne wurde angelegt.</value></data>
   <data name="The domain was deleted." xml:space="preserve"><value>Die Domäne wurde gelöscht.</value></data>
   <data name="The domain was saved." xml:space="preserve"><value>Die Domäne wurde gespeichert.</value></data>
+  <data name="The draft could not be kept. Switch to {0} first." xml:space="preserve"><value>Der Entwurf ließ sich nicht aufbewahren. Wechseln Sie zuerst zu {0}.</value></data>
   <data name="The e-mail address comes from the directory." xml:space="preserve"><value>Die E-Mail-Adresse kommt aus dem Verzeichnis.</value></data>
   <data name="The e-mail address is not valid." xml:space="preserve"><value>Die E-Mail-Adresse ist ungültig.</value></data>
   <data name="The entry was removed." xml:space="preserve"><value>Der Eintrag wurde entfernt.</value></data>
@@ -1466,6 +1477,7 @@
   <data name="The message is too large." xml:space="preserve"><value>Die Nachricht ist zu groß.</value></data>
   <data name="The message is tried again now." xml:space="preserve"><value>Die Nachricht wird jetzt erneut versucht.</value></data>
   <data name="The message was deleted." xml:space="preserve"><value>Die Nachricht wurde gelöscht.</value></data>
+  <data name="The messages could not be loaded. Try again." xml:space="preserve"><value>Die Nachrichten konnten nicht geladen werden. Versuchen Sie es noch einmal.</value></data>
   <data name="The name cannot be changed while the domain has addresses." xml:space="preserve"><value>Der Name kann nicht geändert werden, solange die Domäne Adressen hat.</value></data>
   <data name="The name is too long." xml:space="preserve"><value>Der Name ist zu lang.</value></data>
   <data name="The name mail programs connect to and other mail servers see (greeting, HELO, the generated certificate). It holds at once." xml:space="preserve"><value>Der Name, mit dem sich Mailprogramme verbinden und den andere Mailserver sehen (Begrüßung, HELO, das erzeugte Zertifikat). Gilt sofort.</value></data>
@@ -1525,6 +1537,7 @@
   <data name="The search and the sort order in effect are kept." xml:space="preserve"><value>Die aktive Suche und Sortierung bleiben erhalten.</value></data>
   <data name="The security settings were saved." xml:space="preserve"><value>Die Sicherheitseinstellungen wurden gespeichert.</value></data>
   <data name="The sender: everybody of the tenant, one mailbox or one user. A more specific template wins." xml:space="preserve"><value>Der Absender: alle im Mandanten, ein Postfach oder ein Benutzer. Die genauere Vorlage gewinnt.</value></data>
+  <data name="The server does not answer. Check your connection." xml:space="preserve"><value>Der Server antwortet nicht. Prüfen Sie Ihre Verbindung.</value></data>
   <data name="The server has no public name yet. Mail programs, the certificate and other mail servers need one – probably {0}, the name you opened this page under." xml:space="preserve"><value>Der Server hat noch keinen öffentlichen Namen. Mailprogramme, das Zertifikat und andere Mailserver brauchen einen – vermutlich {0}, der Name, unter dem du diese Seite geöffnet hast.</value></data>
   <data name="The server has no public name yet. Mail programs, the certificate and other mail servers need one: enter the name it is reached under, e.g. mail.example.com." xml:space="preserve"><value>Der Server hat noch keinen öffentlichen Namen. Mailprogramme, das Zertifikat und andere Mailserver brauchen einen: Gib den Namen ein, unter dem er erreichbar ist, z. B. mail.example.com.</value></data>
   <data name="The server is required." xml:space="preserve"><value>Der Server ist erforderlich.</value></data>
@@ -1611,6 +1624,7 @@
   <data name="They set a password of their own at the first sign-in." xml:space="preserve"><value>Bei der ersten Anmeldung wird ein eigenes Passwort gesetzt.</value></data>
   <data name="They set it up at their next sign-in" xml:space="preserve"><value>Sie richten sie bei der nächsten Anmeldung ein</value></data>
   <data name="This address is already in use." xml:space="preserve"><value>Diese Adresse wird bereits verwendet.</value></data>
+  <data name="This belongs to {0}." xml:space="preserve"><value>Das gehört zu {0}.</value></data>
   <data name="This company cannot be opened." xml:space="preserve"><value>Diese Firma lässt sich nicht öffnen.</value></data>
   <data name="This device is not registered for notifications." xml:space="preserve"><value>Dieses Gerät ist nicht für Benachrichtigungen angemeldet.</value></data>
   <data name="This domain belongs to another company." xml:space="preserve"><value>Diese Domäne gehört zu einer anderen Firma.</value></data>
@@ -1623,6 +1637,7 @@
   <data name="This login name is already in use." xml:space="preserve"><value>Dieser Anmeldename wird bereits verwendet.</value></data>
   <data name="This mailbox has no address yet." xml:space="preserve"><value>Dieses Postfach hat noch keine Adresse.</value></data>
   <data name="This mailbox is full: it takes no new mail until something is deleted." xml:space="preserve"><value>Dieses Postfach ist voll: Es nimmt keine neue Post an, bis etwas gelöscht wird.</value></data>
+  <data name="This mailbox is no longer available." xml:space="preserve"><value>Dieses Postfach steht Ihnen nicht mehr zur Verfügung.</value></data>
   <data name="This mailbox may send as this address" xml:space="preserve"><value>Dieses Postfach darf mit dieser Adresse senden</value></data>
   <data name="This message comes from a file. It is not in your mailbox." xml:space="preserve"><value>Diese Nachricht stammt aus einer Datei. Sie liegt nicht in Ihrem Postfach.</value></data>
   <data name="This message no longer exists." xml:space="preserve"><value>Diese Nachricht gibt es nicht mehr.</value></data>
@@ -1759,6 +1774,8 @@
   <data name="Who uses it" xml:space="preserve"><value>Wer sie verwendet</value></data>
   <data name="Why" xml:space="preserve"><value>Warum</value></data>
   <data name="Width in pixels" xml:space="preserve"><value>Breite in Pixel</value></data>
+  <data name="Will be saved when you work in {0}." xml:space="preserve"><value>Wird gespeichert, sobald Sie in {0} arbeiten.</value></data>
+  <data name="Will be sent when you work in {0}." xml:space="preserve"><value>Wird gesendet, sobald Sie in {0} arbeiten.</value></data>
   <data name="With a rule chosen, the template is only for the messages that came in through it, whatever the boxes above say." xml:space="preserve"><value>Ist eine Regel gewählt, gilt die Vorlage nur für Nachrichten, die über sie hereingekommen sind – gleich, was oben angehakt ist.</value></data>
   <data name="With errors" xml:space="preserve"><value>Mit Fehlern</value></data>
   <data name="Work in this tenant" xml:space="preserve"><value>In diesem Mandanten arbeiten</value></data>
@@ -1777,6 +1794,7 @@
   <data name="You are offline. Messages you write are kept on this device and sent as soon as you are back online." xml:space="preserve"><value>Sie sind offline. Nachrichten, die Sie schreiben, werden auf diesem Gerät aufbewahrt und gesendet, sobald Sie wieder online sind.</value></data>
   <data name="You are using the app." xml:space="preserve"><value>Sie nutzen die App.</value></data>
   <data name="You are working in {0} now. Nothing was changed." xml:space="preserve"><value>Sie arbeiten jetzt in {0}. Es wurde nichts geändert.</value></data>
+  <data name="You are working in {0} now. This page still shows {1}." xml:space="preserve"><value>Sie arbeiten inzwischen in {0}. Diese Seite zeigt noch {1}.</value></data>
   <data name="You are working in the tenant {0} as a platform administrator. What you change here is recorded in its activity log." xml:space="preserve"><value>Du arbeitest als Plattform-Admin im Mandanten {0}. Was du hier änderst, wird in seinem Aktivitätslog festgehalten.</value></data>
   <data name="You belong to {0} now." xml:space="preserve"><value>Sie gehören jetzt zu {0}.</value></data>
   <data name="You can have at most 20 app passwords. Revoke one you no longer need." xml:space="preserve"><value>Sie können höchstens 20 App-Passwörter haben. Widerrufen Sie eines, das Sie nicht mehr brauchen.</value></data>
@@ -1791,6 +1809,8 @@
   <data name="You have looked up many people. Try again later." xml:space="preserve"><value>Sie haben viele Personen abgefragt. Versuchen Sie es später noch einmal.</value></data>
   <data name="You have no drafts." xml:space="preserve"><value>Sie haben keine Entwürfe.</value></data>
   <data name="You have no mailbox here yet." xml:space="preserve"><value>Sie haben hier noch kein Postfach.</value></data>
+  <data name="You have no mailbox in {0} yet." xml:space="preserve"><value>Sie haben noch kein Postfach in {0}.</value></data>
+  <data name="You have no mailbox of your own here yet." xml:space="preserve"><value>Sie haben hier noch kein eigenes Postfach.</value></data>
   <data name="You have no mailbox whose rules you may change." xml:space="preserve"><value>Sie haben kein Postfach, dessen Regeln Sie ändern dürfen.</value></data>
   <data name="You have no mailbox yet. Ask an administrator to create one for you." xml:space="preserve"><value>Sie haben noch kein Postfach. Bitten Sie einen Administrator, eines für Sie anzulegen.</value></data>
   <data name="You have no password here yet. An administrator can give you one." xml:space="preserve"><value>Sie haben hier noch kein Passwort. Ein Administrator kann eines festlegen.</value></data>
@@ -1798,6 +1818,8 @@
   <data name="You have the backup of another MatMail (or of this one)? Restore it instead of setting up: users, mailboxes, settings and keys come back." xml:space="preserve"><value>Sie haben das Backup eines anderen MatMail (oder dieses)? Stellen Sie es statt der Einrichtung wieder her: Benutzer, Postfächer, Einstellungen und Schlüssel kommen zurück.</value></data>
   <data name="You have to choose a new password before you continue." xml:space="preserve"><value>Sie müssen ein neues Passwort wählen, bevor Sie fortfahren.</value></data>
   <data name="You left {0}." xml:space="preserve"><value>Sie haben {0} verlassen.</value></data>
+  <data name="You no longer belong to {0}." xml:space="preserve"><value>Sie gehören nicht mehr zu {0}.</value></data>
+  <data name="You no longer belong to this company." xml:space="preserve"><value>Sie gehören nicht mehr zu dieser Firma.</value></data>
   <data name="You sign in through the directory “{0}”. Your password is the one of that directory: change it there, in the way your organisation does it. For mail programs you can still make app passwords under Security." xml:space="preserve"><value>Sie melden sich über das Verzeichnis „{0}“ an. Ihr Passwort ist das dieses Verzeichnisses: Ändern Sie es dort, so wie es Ihre Organisation vorsieht. Für Mailprogramme können Sie unter Sicherheit weiterhin App-Passwörter anlegen.</value></data>
   <data name="You sign in to MatMail with {0} now. If this was not you, tell your administrator." xml:space="preserve"><value>Sie melden sich bei MatMail jetzt mit {0} an. Waren Sie das nicht, sagen Sie Ihrem Administrator Bescheid.</value></data>
   <data name="You sign in with it." xml:space="preserve"><value>Damit melden Sie sich an.</value></data>

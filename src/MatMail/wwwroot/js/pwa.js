@@ -27,12 +27,17 @@
       if (doc.readyState === "complete") { start(); } else { window.addEventListener("load", start); }
     });
 
-    // A tap on a notification: the page that is open changes its view instead of being loaded again.
+    // A tap on a notification: the client changes its view instead of being loaded again, when the message is of the company it shows. Else the page of
+    // the other company asks first; what is being written is kept before this one goes.
     navigator.serviceWorker.addEventListener("message", function (event) {
       var data = event.data || {};
       if (data.type !== "open" || !data.url) { return; }
       var target = new URL(data.url, location.href);
-      if (target.pathname.toLowerCase().replace(/\/$/, "") === location.pathname.toLowerCase().replace(/\/$/, "")) { location.hash = target.hash; }
+      var client = window.MailApp && window.MailApp.boot ? window.MailApp : null;
+      var company = target.searchParams.get("company");
+      var isMail = target.pathname.toLowerCase().replace(/\/$/, "") === "/mail";
+      if (client && isMail && (!company || company === doc.documentElement.getAttribute("data-company"))) { location.hash = target.hash; }
+      else if (client) { client.company.leaveTo(target.href); }
       else { location.href = target.href; }
     });
   }

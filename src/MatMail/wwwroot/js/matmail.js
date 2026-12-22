@@ -79,13 +79,17 @@
       button.disabled = true;
       if (label) { label.textContent = t("busy") || original; }
 
+      // The mailboxes of the company this page shows are meant: when another one is open by now, the server refuses.
       fetch("/api/mail/csrf", { credentials: "same-origin", headers: { "Accept": "application/json" } })
         .then(function (r) { return r.json(); })
         .then(function (csrf) {
-          return fetch("/api/mail/sync", { method: "POST", credentials: "same-origin", headers: { "Accept": "application/json", "X-CSRF-TOKEN": csrf.token } });
+          var headers = { "Accept": "application/json", "X-CSRF-TOKEN": csrf.token };
+          if (root.getAttribute("data-company")) { headers["X-MatMail-Company"] = root.getAttribute("data-company"); }
+          return fetch("/api/mail/sync", { method: "POST", credentials: "same-origin", headers: headers });
         })
         .then(function (response) { return response.json().then(function (data) { return { ok: response.ok, data: data }; }); })
         .then(function (result) {
+          if (!result.ok && result.data && result.data.company && window.MailApp) { window.MailApp.company.changed(result.data); }
           if (!result.ok) { say((result.data && result.data.error) || t("error"), true); return; }
           var r = result.data, parts = [];
           if (r.accounts === 0) { say(t("none")); return; }
@@ -100,6 +104,24 @@
           button.disabled = false;
           if (label) { label.textContent = original; }
         });
+    });
+  }
+
+  // ---- What stands behind the # of the address ------------------------------------------------------------
+  // It never reaches the server. A form that comes back to the same page (data-keep-hash, its field returnUrl) takes it along.
+  function initKeepHash() {
+    doc.addEventListener("submit", function (e) {
+      var target = e.target.hasAttribute("data-keep-hash") ? e.target.querySelector('input[name="returnUrl"]') : null;
+      if (target) { target.value = target.value.split("#")[0] + window.location.hash; }
+    });
+  }
+
+  // ---- A row of tabs that is wider than the screen starts at the open one -----------------------------------
+  function showOpenTab() {
+    $$(".mat-tabs").forEach(function (row) {
+      var tab = $('.mat-tab.is-active, .mat-tab[aria-selected="true"], .mat-tab[aria-current="page"]', row);
+      if (!tab || row.scrollWidth <= row.clientWidth) { return; }
+      row.scrollLeft += tab.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - tab.offsetWidth) / 2;
     });
   }
 
@@ -147,8 +169,10 @@
     initBusy();
     initSyncNow();
     initLiveChoices();
+    initKeepHash();
     labelThemeButton();
     openTabWithError();
+    showOpenTab();
     root.addEventListener("mat:theme", labelThemeButton);
   });
 })();

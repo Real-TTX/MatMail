@@ -210,7 +210,7 @@ public class SecurityModel(
         {
             // The account name and the issuer are what the authenticator app shows next to the code.
             Brand brand = await branding.GetAsync(currentUser.HomeTenantId);
-            string account = currentUser.Username ?? string.Empty;
+            string account = currentUser.AccountName ?? string.Empty;
             SetupUri = Totp.BuildUri(brand.Name ?? "MatMail", account, Overview.PendingSecret);
             SetupQr = QrCodes.ToSvg(SetupUri);
         }

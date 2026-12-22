@@ -60,7 +60,7 @@ internal sealed class SmtpMessageHandler
             SenderUserId = transaction.User?.UserId,
             Rule = transaction.Rule,
             Source = transaction.User is null ? SubmissionSource.SmartHost : SubmissionSource.MailProgram,
-            Peer = transaction.User?.LoginName ?? transaction.Rule?.Name,
+            Peer = transaction.User?.AccountName ?? transaction.Rule?.Name,
             RemoteIp = remoteIp,
 
             // Mail clients keep their own copy in "Sent".

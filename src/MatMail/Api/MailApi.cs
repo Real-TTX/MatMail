@@ -209,7 +209,7 @@ public static class MailApi
         }
 
         return Results.Ok(new BootstrapDto(
-            new UserDto(user.UserId, user.DisplayName, user.LoginName, current.CanAdminister),
+            new UserDto(user.UserId, user.DisplayName, user.AccountName, current.CanAdminister),
             mailboxes,
             identityDtos,
             signatureDtos,

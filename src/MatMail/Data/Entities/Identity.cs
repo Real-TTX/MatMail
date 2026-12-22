@@ -41,11 +41,11 @@ public class User : AuditedEntity, ITenantEntity
     public long TenantId { get; set; }
 
     /// <summary>Lower-case, globally unique. May be an e-mail address (hosting customers sign in with their mail address).</summary>
-    public string LoginName { get; set; } = string.Empty;
+    public string Username { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;
 
     /// <summary>Contact address for notifications; not used for sign-in.</summary>
-    public string? Email { get; set; }
+    public string? ContactEmail { get; set; }
     public string PasswordHash { get; set; } = string.Empty;
 
     public bool IsActive { get; set; } = true;

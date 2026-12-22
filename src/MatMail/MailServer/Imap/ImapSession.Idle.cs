@@ -73,7 +73,7 @@ internal sealed partial class ImapSession
         }
         catch (Exception ex) when (!IsConnectionError(ex) && ex is not OperationCanceledException)
         {
-            _context.Logger.LogWarning(ex, "IMAP IDLE could not check the selected folder of {User}.", _user?.LoginName);
+            _context.Logger.LogWarning(ex, "IMAP IDLE could not check the selected folder of {User}.", _user?.AccountName);
         }
     }
 

@@ -237,7 +237,7 @@ public sealed class SetupService
         (User? user, string? error) = await _users.CreateAsync(
             new UserInput
             {
-                LoginName = loginName,
+                Username = loginName,
                 DisplayName = displayName,
                 Password = password,
                 IsSystemAdmin = true,

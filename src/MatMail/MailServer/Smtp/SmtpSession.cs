@@ -766,7 +766,7 @@ internal sealed class SmtpSession
                 {
                     await _context.Activity.WarnAsync(
                         $"from-not-owned:{user.UserId}:{_remoteText}",
-                        $"SMTP: '{user.LoginName}' sent a message with a From: address they may not use ({_remoteText}).",
+                        $"SMTP: '{user.AccountName}' sent a message with a From: address they may not use ({_remoteText}).",
                         user.TenantId,
                         user.UserId,
                         _remoteText);
@@ -861,7 +861,7 @@ internal sealed class SmtpSession
         {
             return _context.Activity.WarnAsync(
                 $"sender-not-owned:{_user.UserId}:{_remoteText}",
-                $"SMTP: '{_user.LoginName}' may not send as {Show(sender)} ({_remoteText}).",
+                $"SMTP: '{_user.AccountName}' may not send as {Show(sender)} ({_remoteText}).",
                 _user.TenantId,
                 _user.UserId,
                 _remoteText);

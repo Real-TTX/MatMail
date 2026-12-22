@@ -272,7 +272,7 @@ public class BackupRestoreTests : IAsyncLifetime
         // the installation works with what it got: the people of the backup can be found by the application
         using IServiceScope scope = fresh.Scope();
         var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
-        Assert.Equal(new[] { "alice", "bob" }, await db.Users.IgnoreQueryFilters().Select(u => u.LoginName).OrderBy(n => n).ToArrayAsync());
+        Assert.Equal(new[] { "alice", "bob" }, await db.Users.IgnoreQueryFilters().Select(u => u.Username).OrderBy(n => n).ToArrayAsync());
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
     }
 

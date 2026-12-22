@@ -15,9 +15,9 @@
             <div class="mat-stack">
                 <mm-form-section title='@L["User"]' icon="user" columns="2">
                     <mm-field asp-for="Input.DisplayName" label='@L["Name"]' autocomplete="off" autofocus="autofocus" />
-                    <mm-field asp-for="Input.LoginName" label='@L["Login name"]' autocomplete="off"
+                    <mm-field asp-for="Input.Username" label='@L["Login name"]' autocomplete="off"
                               help='@L["Lower case. Customers can use their e-mail address."]' />
-                    <mm-field asp-for="Input.Email" kind="email" label='@L["E-mail address"]' help='@L["Contact address for notifications; not used to sign in."]' />
+                    <mm-field asp-for="Input.ContactEmail" kind="email" label='@L["E-mail address"]' help='@L["Contact address for notifications; not used to sign in."]' />
                     <mm-field asp-for="Input.JobTitle" label='@L["Job title"]' />
                 </mm-form-section>
                 <partial name="_PersonFields" for="Input" />

@@ -11,7 +11,7 @@ public class MailProgramsModel(AppConfig config, MatMailDbContext db, CurrentUse
 {
     /// <summary>The name of the server, or – while none is set – the one this page was opened under (never "localhost" for a phone).</summary>
     public string Host => serverName.ForRequest(Request);
-    public string LoginName => currentUser.Username ?? string.Empty;
+    public string AccountName => currentUser.AccountName ?? string.Empty;
     public string? PrimaryAddress { get; private set; }
 
     /// <summary>Two-factor authentication is on or required: mail programs cannot ask for a code, so they need an app password instead of the password.</summary>

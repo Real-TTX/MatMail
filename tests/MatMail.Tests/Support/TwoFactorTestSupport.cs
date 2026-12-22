@@ -64,7 +64,7 @@ public static class TwoFactorTestExtensions
         using IServiceScope scope = host.Scope();
         var users = scope.ServiceProvider.GetRequiredService<UserService>();
         (User? user, string? error) = await users.CreateAsync(
-            new UserInput { LoginName = login, DisplayName = login, Password = Password, IsSystemAdmin = isSystemAdmin, RoleIds = roleIds, CreateMailbox = false },
+            new UserInput { Username = login, DisplayName = login, Password = Password, IsSystemAdmin = isSystemAdmin, RoleIds = roleIds, CreateMailbox = false },
             tenantId);
         Assert.Null(error);
         return user!;

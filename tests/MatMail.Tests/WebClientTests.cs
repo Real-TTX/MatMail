@@ -120,7 +120,7 @@ public class ComposeTests : IAsyncLifetime
     {
         IServiceScope scope = _host.ScopeAs(user);
         var access = scope.ServiceProvider.GetRequiredService<MailAccessService>();
-        MailUser? mailUser = await access.AuthenticateAsync(user.LoginName, "Test-Passw0rd!", "127.0.0.1");
+        MailUser? mailUser = await access.AuthenticateAsync(user.Username, "Test-Passw0rd!", "127.0.0.1");
         Assert.NotNull(mailUser);
         return (mailUser, scope);
     }

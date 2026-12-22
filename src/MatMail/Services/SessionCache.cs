@@ -8,7 +8,7 @@ public sealed record SessionSnapshot(
     long TenantId,
     string TenantName,
     long HomeTenantId,
-    string LoginName,
+    string AccountName,
     string DisplayName,
     bool IsSystemAdmin,
     bool MustChangePassword,

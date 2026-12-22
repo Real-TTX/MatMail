@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MatMail.Services;
 
 /// <summary>The first administrator of a new tenant: a user with the built-in Administrator role, who sets a password of their own at the first sign-in.</summary>
-public sealed record FirstAdministrator(string LoginName, string DisplayName, string Password);
+public sealed record FirstAdministrator(string Username, string DisplayName, string Password);
 
 /// <summary>Creating and removing tenants. A new tenant gets its built-in roles, its "Unassigned" mailbox and, from the platform, its first administrator.</summary>
 public sealed class TenantService
@@ -72,7 +72,7 @@ public sealed class TenantService
             (User? administrator, string? userError) = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(
                 new UserInput
                 {
-                    LoginName = firstAdministrator.LoginName,
+                    Username = firstAdministrator.Username,
                     DisplayName = firstAdministrator.DisplayName,
                     Password = firstAdministrator.Password,
                     MustChangePassword = true,

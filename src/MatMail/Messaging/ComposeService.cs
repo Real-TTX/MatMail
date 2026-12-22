@@ -127,7 +127,7 @@ public sealed partial class ComposeService
             SenderUserId = user.UserId,
             SaveToSent = true,
             Source = SubmissionSource.Web,
-            Peer = user.LoginName,
+            Peer = user.AccountName,
         }, cancel);
 
         if (!result.Accepted)

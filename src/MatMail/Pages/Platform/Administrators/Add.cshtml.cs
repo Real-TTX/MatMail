@@ -9,7 +9,7 @@ namespace MatMail.Pages.Platform.Administrators;
 public class AddModel(PlatformAdminService admins, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty]
-    public string? LoginName { get; set; }
+    public string? Username { get; set; }
 
     public void OnGet()
     {
@@ -17,10 +17,10 @@ public class AddModel(PlatformAdminService admins, IStringLocalizer<SharedResour
 
     public async Task<IActionResult> OnPostAsync()
     {
-        string? error = await admins.GrantAsync(LoginName);
+        string? error = await admins.GrantAsync(Username);
         if (error is not null)
         {
-            ModelState.AddModelError(nameof(LoginName), l[error]);
+            ModelState.AddModelError(nameof(Username), l[error]);
             return Page();
         }
 

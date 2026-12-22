@@ -242,7 +242,7 @@ public class SubmissionTests : IAsyncLifetime
             await db.SaveChangesAsync();
             long role = await db.Roles.Where(r => r.TenantId == other.Id && r.Name == TenantService.UserRoleName).Select(r => r.Id).FirstAsync();
             (User? carol, string? userError) = await setup.ServiceProvider.GetRequiredService<UserService>().CreateAsync(
-                new UserInput { LoginName = "carol", DisplayName = "Carol", Password = "Test-Passw0rd!", RoleIds = new[] { role }, CreateMailbox = true, PrimaryAddress = "carol@other.test" }, other.Id);
+                new UserInput { Username = "carol", DisplayName = "Carol", Password = "Test-Passw0rd!", RoleIds = new[] { role }, CreateMailbox = true, PrimaryAddress = "carol@other.test" }, other.Id);
             Assert.Null(userError);
             otherMailbox = await db.Mailboxes.IgnoreQueryFilters().FirstAsync(m => m.OwnerUserId == carol!.Id);
         }
@@ -363,7 +363,7 @@ public class AccessTests : IAsyncLifetime
     private async Task<MailUser> UserAsync(IServiceScope scope, User user, params string[] permissions)
     {
         var access = scope.ServiceProvider.GetRequiredService<MailAccessService>();
-        var user2 = new MailUser(user.Id, user.TenantId, user.LoginName, user.DisplayName, false, permissions.Length == 0 ? new HashSet<string> { Permissions.MailUse } : permissions.ToHashSet());
+        var user2 = new MailUser(user.Id, user.TenantId, user.Username, user.DisplayName, false, permissions.Length == 0 ? new HashSet<string> { Permissions.MailUse } : permissions.ToHashSet());
         access.Apply(user2);
         await Task.CompletedTask;
         return user2;

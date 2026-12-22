@@ -104,9 +104,10 @@ public class MatMailDbContext : DbContext
 
         model.Entity<User>(e =>
         {
-            e.HasIndex(x => x.LoginName).IsUnique();
+            e.HasIndex(x => x.Username).IsUnique();
             e.HasIndex(x => x.TenantId);
-            e.Property(x => x.LoginName).HasMaxLength(320);
+            e.Property(x => x.Username).HasColumnName("LoginName").HasMaxLength(320);
+            e.Property(x => x.ContactEmail).HasColumnName("Email");
             e.Property(x => x.DisplayName).HasMaxLength(200);
             e.Property(x => x.Salutation).HasMaxLength(50);
             e.Property(x => x.Title).HasMaxLength(100);

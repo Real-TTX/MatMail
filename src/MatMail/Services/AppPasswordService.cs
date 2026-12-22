@@ -24,7 +24,7 @@ public sealed class AppPasswordService
     private static readonly TimeSpan UsedWriteInterval = TimeSpan.FromMinutes(1);
 
     // Verified against when no app password matches, so a guess that hits a stored prefix costs what any other guess costs.
-    private static readonly User TimingUser = new() { LoginName = "timing" };
+    private static readonly User TimingUser = new() { Username = "timing" };
     private static readonly Lazy<string> TimingHash = new(() => new PasswordHasher<User>().HashPassword(TimingUser, "timing-only-app-password"));
 
     private readonly MatMailDbContext _db;
@@ -127,7 +127,7 @@ public sealed class AppPasswordService
         });
         await _db.SaveChangesAsync(cancel);
 
-        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.LoginName}' created the app password '{Shorten(label)}'.", tenantId: user.TenantId, userId: user.Id);
+        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.Username}' created the app password '{Shorten(label)}'.", tenantId: user.TenantId, userId: user.Id);
         return (null, Format(password));
     }
 
@@ -142,7 +142,7 @@ public sealed class AppPasswordService
 
         _db.AppPasswords.Remove(row);
         await _db.SaveChangesAsync(cancel);
-        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.LoginName}' revoked the app password '{Shorten(row.Name)}'.", tenantId: user.TenantId, userId: user.Id);
+        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.Username}' revoked the app password '{Shorten(row.Name)}'.", tenantId: user.TenantId, userId: user.Id);
         return null;
     }
 

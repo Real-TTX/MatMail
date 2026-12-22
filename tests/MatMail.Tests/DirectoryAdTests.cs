@@ -207,9 +207,9 @@ public class DirectoryAdSignInTests : IAsyncLifetime
         Assert.False((await SignInAsync("fry", "Leela-Passw0rd!1")).Succeeded);
         Assert.True((await SignInAsync("FRY", "Fry-Passw0rd!1")).Succeeded);
 
-        User fry = await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.LoginName == "fry"));
+        User fry = await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Username == "fry"));
         Assert.Equal("Philip Fry", fry.DisplayName);
-        Assert.Equal("fry@example.test", fry.Email);
+        Assert.Equal("fry@example.test", fry.ContactEmail);
         Assert.Equal("Delivery boy", fry.JobTitle);
         Assert.Equal("Delivery", fry.Department);
         Assert.True(Guid.TryParse(fry.DirectoryUid, out _));
@@ -223,7 +223,7 @@ public class DirectoryAdSignInTests : IAsyncLifetime
         await AddConnectionAsync();
 
         Assert.False((await SignInAsync("bender", "Bender-Passw0rd!1")).Succeeded);
-        Assert.Equal(0, await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().CountAsync(u => u.LoginName == "bender")));
+        Assert.Equal(0, await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().CountAsync(u => u.Username == "bender")));
     }
 
     [AdDbFact]
@@ -233,7 +233,7 @@ public class DirectoryAdSignInTests : IAsyncLifetime
 
         Assert.True((await SignInAsync("leela", "Leela-Passw0rd!1")).Succeeded);
         Assert.False((await SignInAsync("zoidberg", "Zoidberg-Passw0rd!1")).Succeeded);
-        Assert.Equal(0, await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().CountAsync(u => u.LoginName == "zoidberg")));
+        Assert.Equal(0, await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().CountAsync(u => u.Username == "zoidberg")));
     }
 
     [AdDbFact]

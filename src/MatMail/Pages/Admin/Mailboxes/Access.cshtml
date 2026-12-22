@@ -29,7 +29,7 @@
             {
                 <tr data-row-href="/Admin/Mailboxes/Delegate?mailboxId=@Model.Id&id=@permission.Id">
                     <td>
-                        <div class="mat-table__name"><span><a href="/Admin/Mailboxes/Delegate?mailboxId=@Model.Id&id=@permission.Id">@permission.UserName</a><small>@permission.LoginName</small></span></div>
+                        <div class="mat-table__name"><span><a href="/Admin/Mailboxes/Delegate?mailboxId=@Model.Id&id=@permission.Id">@permission.UserName</a><small>@permission.AccountName</small></span></div>
                     </td>
                     <td><mm-badge kind="@(permission.Access >= MailboxAccess.Send ? "warn" : "info")">@Model.AccessLabel(permission.Access)</mm-badge></td>
                     <td class="mat-table__cell-actions">

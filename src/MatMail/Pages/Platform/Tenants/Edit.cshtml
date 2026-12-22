@@ -20,7 +20,7 @@
     {
         <mm-form-section title='@L["First administrator"]' icon="user-plus"
                          description='@L["The person who administers the tenant: users, mailboxes, domains, accounts. A platform administrator is not needed for that."]'>
-            <mm-field asp-for="Input.AdminLoginName" label='@L["Login name"]' />
+            <mm-field asp-for="Input.AdminUsername" label='@L["Login name"]' />
             <mm-field asp-for="Input.AdminDisplayName" label='@L["Name"]' />
             <mm-field asp-for="Input.AdminPassword" kind="password" label='@L["Initial password"]' help='@L["They set a password of their own at the first sign-in."]' />
         </mm-form-section>

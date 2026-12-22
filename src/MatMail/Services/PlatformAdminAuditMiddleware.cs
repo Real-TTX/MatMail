@@ -26,7 +26,7 @@ public sealed class PlatformAdminAuditMiddleware(RequestDelegate next)
 
         await log.InfoAsync(
             ActivityCategory.Admin,
-            $"Platform administrator '{current.Username}' in this tenant: {http.Request.Method} {path}{http.Request.QueryString} ({http.Response.StatusCode}).",
+            $"Platform administrator '{current.AccountName}' in this tenant: {http.Request.Method} {path}{http.Request.QueryString} ({http.Response.StatusCode}).",
             tenantId: tenantId,
             userId: current.UserId,
             remoteIp: http.ClientAddress());

@@ -232,7 +232,7 @@ public sealed class TwoFactorService
         await _db.UserSessions.Where(s => s.UserId == userId && (keepSession == null || s.Token != keepSession)).ExecuteDeleteAsync(cancel);
         _cache.InvalidateUser(userId);
 
-        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.LoginName}' turned on two-factor authentication.", tenantId: user.TenantId, userId: userId, remoteIp: remoteIp);
+        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.Username}' turned on two-factor authentication.", tenantId: user.TenantId, userId: userId, remoteIp: remoteIp);
         return (null, recoveryCodes);
     }
 
@@ -260,7 +260,7 @@ public sealed class TwoFactorService
 
         if (!await _signIn.CanSignInAsync(user))
         {
-            await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in refused: '{user.LoginName}' is disabled.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
+            await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in refused: '{user.Username}' is disabled.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
             return new SecondStepOutcome(new SecondFactorResult(SecondFactorStatus.Wrong), null);
         }
 
@@ -277,7 +277,7 @@ public sealed class TwoFactorService
         DateTimeOffset now = Now;
         if (SignInService.IsLocked(user, now.UtcDateTime))
         {
-            await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in refused: '{user.LoginName}' is locked.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
+            await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in refused: '{user.Username}' is locked.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
             return new SecondFactorResult(SecondFactorStatus.LockedOut);
         }
 
@@ -297,14 +297,14 @@ public sealed class TwoFactorService
         if (!accepted)
         {
             await _signIn.RegisterFailureAsync(user.Id, now.UtcDateTime);
-            await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in failed: wrong second factor for '{user.LoginName}'.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
+            await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in failed: wrong second factor for '{user.Username}'.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
             return new SecondFactorResult(SecondFactorStatus.Wrong);
         }
 
         if (recovery)
         {
             await _log.WarnAsync(
-                ActivityCategory.Auth, $"'{user.LoginName}' used a recovery code ({left} left).", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
+                ActivityCategory.Auth, $"'{user.Username}' used a recovery code ({left} left).", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
         }
 
         return new SecondFactorResult(SecondFactorStatus.Accepted, recovery, left);
@@ -364,7 +364,7 @@ public sealed class TwoFactorService
         }
 
         IReadOnlyList<string> codes = await ReplaceRecoveryCodesAsync(user, cancel);
-        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.LoginName}' created new recovery codes.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
+        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.Username}' created new recovery codes.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
         return (null, codes);
     }
 
@@ -379,7 +379,7 @@ public sealed class TwoFactorService
 
         await RemoveAsync(userId, cancel);
         _cache.InvalidateUser(userId);
-        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.LoginName}' turned off two-factor authentication.", tenantId: user.TenantId, userId: userId, remoteIp: remoteIp);
+        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.Username}' turned off two-factor authentication.", tenantId: user.TenantId, userId: userId, remoteIp: remoteIp);
         return null;
     }
 
@@ -423,7 +423,7 @@ public sealed class TwoFactorService
 
         await _log.InfoAsync(
             ActivityCategory.Admin,
-            $"Two-factor authentication of '{user.LoginName}' was reset by '{_current.DisplayName ?? _current.Username ?? "the system"}'.",
+            $"Two-factor authentication of '{user.Username}' was reset by '{_current.DisplayName ?? _current.AccountName ?? "the system"}'.",
             tenantId: user.TenantId,
             userId: _current.UserId);
         return null;

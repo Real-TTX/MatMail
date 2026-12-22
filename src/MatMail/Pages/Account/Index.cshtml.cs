@@ -12,13 +12,13 @@ public class IndexModel(MatMailDbContext db, CurrentUser currentUser, SessionCac
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
-    public string LoginName { get; private set; } = string.Empty;
+    public string AccountName { get; private set; } = string.Empty;
     public string TenantName { get; private set; } = string.Empty;
 
     public class InputModel : IPersonFields
     {
         public string DisplayName { get; set; } = string.Empty;
-        public string? Email { get; set; }
+        public string? ContactEmail { get; set; }
         public string? JobTitle { get; set; }
         public string? Phone { get; set; }
         public string? Salutation { get; set; }
@@ -40,7 +40,7 @@ public class IndexModel(MatMailDbContext db, CurrentUser currentUser, SessionCac
 
         Input = new InputModel
         {
-            DisplayName = user.DisplayName, Email = user.Email, JobTitle = user.JobTitle, Phone = user.Phone,
+            DisplayName = user.DisplayName, ContactEmail = user.ContactEmail, JobTitle = user.JobTitle, Phone = user.Phone,
             Salutation = user.Salutation,
             Title = user.Title,
             FirstName = user.FirstName,
@@ -65,9 +65,9 @@ public class IndexModel(MatMailDbContext db, CurrentUser currentUser, SessionCac
             ModelState.AddModelError("Input.DisplayName", l["Name is required."]);
         }
 
-        if (!string.IsNullOrWhiteSpace(Input.Email) && !MailAddresses.IsValid(Input.Email))
+        if (!string.IsNullOrWhiteSpace(Input.ContactEmail) && !MailAddresses.IsValid(Input.ContactEmail))
         {
-            ModelState.AddModelError("Input.Email", l["The e-mail address is not valid."]);
+            ModelState.AddModelError("Input.ContactEmail", l["The e-mail address is not valid."]);
         }
 
         if (!ModelState.IsValid)
@@ -76,7 +76,7 @@ public class IndexModel(MatMailDbContext db, CurrentUser currentUser, SessionCac
         }
 
         user.DisplayName = Input.DisplayName.Trim();
-        user.Email = string.IsNullOrWhiteSpace(Input.Email) ? null : Input.Email.Trim();
+        user.ContactEmail = string.IsNullOrWhiteSpace(Input.ContactEmail) ? null : Input.ContactEmail.Trim();
         user.JobTitle = string.IsNullOrWhiteSpace(Input.JobTitle) ? null : Input.JobTitle.Trim();
         user.Phone = string.IsNullOrWhiteSpace(Input.Phone) ? null : Input.Phone.Trim();
         user.Salutation = string.IsNullOrWhiteSpace(Input.Salutation) ? null : Input.Salutation.Trim();
@@ -99,7 +99,7 @@ public class IndexModel(MatMailDbContext db, CurrentUser currentUser, SessionCac
         User? user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == id);
         if (user is not null)
         {
-            LoginName = user.LoginName;
+            AccountName = user.Username;
             TenantName = await db.Tenants.Where(t => t.Id == user.TenantId).Select(t => t.Name).FirstOrDefaultAsync() ?? string.Empty;
         }
 

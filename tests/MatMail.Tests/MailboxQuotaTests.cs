@@ -331,7 +331,7 @@ public class MailboxQuotaTests : IAsyncLifetime
             await db.SaveChangesAsync();
             long role = await db.Roles.Where(r => r.TenantId == other.Id && r.Name == TenantService.UserRoleName).Select(r => r.Id).FirstAsync();
             (User? carol, string? userError) = await setup.ServiceProvider.GetRequiredService<UserService>().CreateAsync(
-                new UserInput { LoginName = "carol", DisplayName = "Carol", Password = "Test-Passw0rd!", RoleIds = new[] { role }, CreateMailbox = true, PrimaryAddress = "carol@other.test" }, other.Id);
+                new UserInput { Username = "carol", DisplayName = "Carol", Password = "Test-Passw0rd!", RoleIds = new[] { role }, CreateMailbox = true, PrimaryAddress = "carol@other.test" }, other.Id);
             Assert.Null(userError);
             carolBox = await db.Mailboxes.IgnoreQueryFilters().FirstAsync(m => m.OwnerUserId == carol!.Id);
         }

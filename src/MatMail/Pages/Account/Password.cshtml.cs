@@ -33,7 +33,7 @@ public class PasswordModel(MatMailDbContext db, SignInService signIn, UserServic
             return Page();
         }
 
-        string? loginName = currentUser.Username;
+        string? loginName = currentUser.AccountName;
         SignInOutcome check = await signIn.ValidateCredentialsAsync(loginName, Input.Current, HttpContext.ClientAddress());
         if (!check.Succeeded)
         {

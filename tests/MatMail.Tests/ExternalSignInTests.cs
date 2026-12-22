@@ -77,8 +77,8 @@ public sealed class ExternalSignInTests : IAsyncLifetime
         Assert.True(first.Succeeded, first.Error);
         User nora = await LoadAsync(first.User!.Id);
         Assert.Equal("sub-1", nora.ExternalSubject);
-        Assert.Equal("nora@elsewhere.example", nora.LoginName);
-        Assert.Equal("nora@elsewhere.example", nora.Email);
+        Assert.Equal("nora@elsewhere.example", nora.Username);
+        Assert.Equal("nora@elsewhere.example", nora.ContactEmail);
         Assert.Equal("Nora Neu", nora.DisplayName);
         Assert.Equal(_seed.Tenant.Id, nora.TenantId);
         Assert.False(nora.IsSystemAdmin);
@@ -98,9 +98,9 @@ public sealed class ExternalSignInTests : IAsyncLifetime
         ExternalSignInResult first = await SignInAsync("sub-a", null, null, "Alice");
         ExternalSignInResult second = await SignInAsync("sub-b", null, null, null);
 
-        Assert.Equal("alice-2", (await LoadAsync(first.User!.Id)).LoginName);   // "alice" is the user of the seed
+        Assert.Equal("alice-2", (await LoadAsync(first.User!.Id)).Username);   // "alice" is the user of the seed
         Assert.Equal("Alice", first.User!.DisplayName);
-        Assert.StartsWith("matidentity-sub", (await LoadAsync(second.User!.Id)).LoginName);
+        Assert.StartsWith("matidentity-sub", (await LoadAsync(second.User!.Id)).Username);
     }
 
     [DbFact]
@@ -122,7 +122,7 @@ public sealed class ExternalSignInTests : IAsyncLifetime
         Assert.True(linked.Succeeded, linked.Error);
         User alice = await LoadAsync(_seed.Alice.Id);
         Assert.Equal("sub-alice", alice.ExternalSubject);
-        Assert.Equal("alice", alice.LoginName);
+        Assert.Equal("alice", alice.Username);
         Assert.Equal("Alice", alice.DisplayName);
         Assert.Equal(hashBefore, alice.PasswordHash);
         Assert.Contains(TenantService.AdministratorRoleName, await RoleNamesAsync(alice.Id));
@@ -149,7 +149,7 @@ public sealed class ExternalSignInTests : IAsyncLifetime
         {
             var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
             User bob = await db.Users.SingleAsync(u => u.Id == _seed.Bob.Id);
-            bob.Email = $"alice@{TestHost.Domain}";
+            bob.ContactEmail = $"alice@{TestHost.Domain}";
             await db.SaveChangesAsync();
         }
 

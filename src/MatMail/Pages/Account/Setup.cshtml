@@ -85,7 +85,7 @@ else
             <mm-field asp-for="Input.TenantName" label='@L["Tenant"]' help='@L["A tenant keeps users, mailboxes and settings apart, e.g. “Home” for your family or the name of a company."]' />
             <div class="mat-form__grid">
                 <mm-field asp-for="Input.DisplayName" label='@L["Your name"]' autocomplete="name" />
-                <mm-field asp-for="Input.LoginName" label='@L["Login name"]' autocomplete="username" />
+                <mm-field asp-for="Input.Username" label='@L["Login name"]' autocomplete="username" />
             </div>
             <mm-field asp-for="Input.MailAddress" kind="email" label='@L["Your e-mail address (optional)"]'
                       help='@L["Creates your personal mailbox with this address. Leave empty to add it later."]' />

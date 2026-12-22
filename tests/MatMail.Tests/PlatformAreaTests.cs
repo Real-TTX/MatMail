@@ -35,7 +35,7 @@ public sealed class PlatformAreaTests(PlatformFactory site) : IClassFixture<Plat
             // somebody who administers the first tenant and is no system administrator
             long role = await db.Roles.Where(r => r.TenantId == first && r.Name == TenantService.AdministratorRoleName).Select(r => r.Id).FirstAsync();
             (User? user, string? userError) = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(
-                new UserInput { LoginName = "tenant-admin", DisplayName = "Tenant admin", Password = PlatformFactory.AdminPassword, RoleIds = new[] { role }, CreateMailbox = false }, first);
+                new UserInput { Username = "tenant-admin", DisplayName = "Tenant admin", Password = PlatformFactory.AdminPassword, RoleIds = new[] { role }, CreateMailbox = false }, first);
             Assert.Null(userError);
             Assert.NotNull(user);
         }

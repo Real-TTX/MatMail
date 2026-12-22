@@ -21,7 +21,7 @@
         @foreach (var admin in Model.Rows)
         {
             <tr>
-                <td><div class="mat-table__name"><span>@admin.DisplayName @if (admin.UserId == Model.Self) { <mm-badge kind="info">@L["You"]</mm-badge> }<small>@admin.LoginName</small></span></div></td>
+                <td><div class="mat-table__name"><span>@admin.DisplayName @if (admin.UserId == Model.Self) { <mm-badge kind="info">@L["You"]</mm-badge> }<small>@admin.AccountName</small></span></div></td>
                 <td>@Model.TenantName(admin.TenantId)</td>
                 <td class="mat-hide-sm">@Fmt.Ago(admin.LastLoginDate)</td>
                 <td>@if (admin.IsActive) { <mm-badge kind="ok">@L["Active"]</mm-badge> } else { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</td>

@@ -15,7 +15,7 @@ public class AccessModel(MatMailDbContext db, IStringLocalizer<SharedResource> l
     public bool IsShared { get; private set; }
     public IReadOnlyList<PermissionRow> Permissions { get; private set; } = Array.Empty<PermissionRow>();
 
-    public sealed record PermissionRow(long Id, string UserName, string LoginName, MailboxAccess Access);
+    public sealed record PermissionRow(long Id, string UserName, string AccountName, MailboxAccess Access);
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -30,7 +30,7 @@ public class AccessModel(MatMailDbContext db, IStringLocalizer<SharedResource> l
         Permissions = await db.MailboxPermissions.AsNoTracking()
             .Where(p => p.MailboxId == Id)
             .OrderBy(p => p.User!.DisplayName)
-            .Select(p => new PermissionRow(p.Id, p.User!.DisplayName, p.User.LoginName, p.Access))
+            .Select(p => new PermissionRow(p.Id, p.User!.DisplayName, p.User.Username, p.Access))
             .ToListAsync();
         return Page();
     }

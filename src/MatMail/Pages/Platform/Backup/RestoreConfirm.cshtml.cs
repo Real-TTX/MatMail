@@ -111,7 +111,7 @@ public class RestoreConfirmModel(
             Input.SafetyBackup,
             Input.HoldQueue,
             Input.VerifyFirst,
-            currentUser.DisplayName ?? currentUser.Username ?? "?");
+            currentUser.DisplayName ?? currentUser.AccountName ?? "?");
         if (!preparation.Start(request))
         {
             this.Notify(l["Something else is running (a backup or another restore). Wait until it is done."].Value, NoticeKind.Warn);

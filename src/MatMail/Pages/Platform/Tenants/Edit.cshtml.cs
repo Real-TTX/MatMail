@@ -25,7 +25,7 @@ public class EditModel(MatMailDbContext db, TenantService tenants, CurrentUser c
         public bool IsActive { get; set; } = true;
 
         /// <summary>The first administrator of a new tenant.</summary>
-        public string? AdminLoginName { get; set; }
+        public string? AdminUsername { get; set; }
         public string? AdminDisplayName { get; set; }
         public string? AdminPassword { get; set; }
     }
@@ -58,14 +58,14 @@ public class EditModel(MatMailDbContext db, TenantService tenants, CurrentUser c
 
         if (!IsEdit)
         {
-            if (string.IsNullOrWhiteSpace(Input.AdminLoginName) || string.IsNullOrWhiteSpace(Input.AdminPassword))
+            if (string.IsNullOrWhiteSpace(Input.AdminUsername) || string.IsNullOrWhiteSpace(Input.AdminPassword))
             {
-                ModelState.AddModelError("Input.AdminLoginName", l["A new tenant needs its first administrator: a login name and a password."]);
+                ModelState.AddModelError("Input.AdminUsername", l["A new tenant needs its first administrator: a login name and a password."]);
                 return Page();
             }
 
             var first = new FirstAdministrator(
-                Input.AdminLoginName.Trim(), string.IsNullOrWhiteSpace(Input.AdminDisplayName) ? Input.AdminLoginName.Trim() : Input.AdminDisplayName.Trim(), Input.AdminPassword);
+                Input.AdminUsername.Trim(), string.IsNullOrWhiteSpace(Input.AdminDisplayName) ? Input.AdminUsername.Trim() : Input.AdminDisplayName.Trim(), Input.AdminPassword);
             (Tenant? created, string? createError) = await tenants.CreateAsync(name, Input.Description, firstAdministrator: first);
             if (created is null)
             {

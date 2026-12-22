@@ -258,7 +258,7 @@ internal sealed partial class ImapSession
         }
         catch (Exception ex) when (!IsConnectionError(ex) && ex is not ImapLineTooLongException && !(ex is OperationCanceledException && _shutdown.IsCancellationRequested))
         {
-            _context.Logger.LogError(ex, "IMAP command {Command} of {User} failed.", command.DisplayName, _user?.LoginName ?? "(not signed in)");
+            _context.Logger.LogError(ex, "IMAP command {Command} of {User} failed.", command.DisplayName, _user?.AccountName ?? "(not signed in)");
             Tagged(command, "NO", "[SERVERBUG] The command failed on the server");
         }
     }

@@ -8,7 +8,7 @@ namespace MatMail.Messaging;
 public sealed record MailUser(
     long UserId,
     long TenantId,
-    string LoginName,
+    string AccountName,
     string DisplayName,
     bool IsSystemAdmin,
     IReadOnlySet<string> Permissions)
@@ -112,7 +112,7 @@ public sealed class MailAccessService
     /// <summary>The signed-in web user (from the session principal), or null when nobody is signed in.</summary>
     public MailUser? GetCurrentUser()
         => _current.UserId is long userId && _current.TenantId is long tenantId && tenantId > 0
-            ? new MailUser(userId, tenantId, _current.Username ?? string.Empty, _current.DisplayName ?? _current.Username ?? string.Empty, _current.IsSystemAdmin, _current.PermissionSet)
+            ? new MailUser(userId, tenantId, _current.AccountName ?? string.Empty, _current.DisplayName ?? _current.AccountName ?? string.Empty, _current.IsSystemAdmin, _current.PermissionSet)
             : null;
 
     /// <summary>Makes the current scope act as this user.</summary>
@@ -129,8 +129,8 @@ public sealed class MailAccessService
         return new MailUser(
             user.Id,
             user.TenantId,
-            user.LoginName,
-            string.IsNullOrWhiteSpace(user.DisplayName) ? user.LoginName : user.DisplayName,
+            user.Username,
+            string.IsNullOrWhiteSpace(user.DisplayName) ? user.Username : user.DisplayName,
             user.IsSystemAdmin,
             permissions.SelectMany(p => p).ToHashSet(StringComparer.Ordinal));
     }

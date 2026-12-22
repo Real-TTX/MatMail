@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MatMail.Services;
 
 /// <summary>A member of a tenant whose home is another tenant, as the administrators of this tenant may see them: nothing but who they are.</summary>
-public sealed record TenantMember(long UserId, string LoginName, string DisplayName, DateTime JoinedDate);
+public sealed record TenantMember(long UserId, string AccountName, string DisplayName, DateTime JoinedDate);
 
 /// <summary>An invitation for the person who is signed in.</summary>
 public sealed record InvitationOffer(long Id, long TenantId, string TenantName, string InvitedBy, IReadOnlyList<string> Roles, DateTime ExpiresDate);
@@ -130,13 +130,13 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
         // tenant filter of the memberships and show the members of every tenant.
         var memberships = await db.TenantMemberships.AsNoTracking().Select(m => new { m.UserId, m.CreateDate }).ToListAsync();
         long[] userIds = memberships.Select(m => m.UserId).ToArray();
-        Dictionary<long, (string LoginName, string DisplayName)> people = await db.Users.IgnoreQueryFilters().AsNoTracking()
+        Dictionary<long, (string AccountName, string DisplayName)> people = await db.Users.IgnoreQueryFilters().AsNoTracking()
             .Where(u => userIds.Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, u => (u.LoginName, u.DisplayName));
+            .ToDictionaryAsync(u => u.Id, u => (u.Username, u.DisplayName));
         return memberships
             .Where(m => people.ContainsKey(m.UserId))
-            .Select(m => new TenantMember(m.UserId, people[m.UserId].LoginName, people[m.UserId].DisplayName, m.CreateDate))
-            .OrderBy(m => m.DisplayName, StringComparer.CurrentCultureIgnoreCase).ThenBy(m => m.LoginName, StringComparer.Ordinal)
+            .Select(m => new TenantMember(m.UserId, people[m.UserId].AccountName, people[m.UserId].DisplayName, m.CreateDate))
+            .OrderBy(m => m.DisplayName, StringComparer.CurrentCultureIgnoreCase).ThenBy(m => m.AccountName, StringComparer.Ordinal)
             .ToList();
     }
 
@@ -294,7 +294,7 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
         }
 
         cache.InvalidateUser(userId);
-        await log.InfoAsync(ActivityCategory.Auth, $"'{user.LoginName}' joined the tenant.", tenantId: invitation.TenantId, userId: userId);
+        await log.InfoAsync(ActivityCategory.Auth, $"'{user.Username}' joined the tenant.", tenantId: invitation.TenantId, userId: userId);
         return null;
     }
 
@@ -321,7 +321,7 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
         invitation.ClosedDate = DateTime.UtcNow;
         invitation.UserId = userId;
         await inner.SaveChangesAsync();
-        await log.InfoAsync(ActivityCategory.Auth, $"'{user.LoginName}' declined the invitation to join the tenant.", tenantId: invitation.TenantId, userId: userId);
+        await log.InfoAsync(ActivityCategory.Auth, $"'{user.Username}' declined the invitation to join the tenant.", tenantId: invitation.TenantId, userId: userId);
         return null;
     }
 
@@ -344,7 +344,7 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
         scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAs(current.UserId, null, true, Permissions.All);
         var inner = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
 
-        string? login = await inner.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => u.LoginName).FirstOrDefaultAsync();
+        string? login = await inner.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => u.Username).FirstOrDefaultAsync();
         if (login is null || !await inner.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => m.TenantId == tenantId && m.UserId == userId))
         {
             return "That person is not a member of this tenant.";
@@ -386,7 +386,7 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
             .Where(a => a.Mailbox!.OwnerUserId == user.Id && a.Mailbox.Type == MailboxType.Personal && a.Mailbox.TenantId == user.TenantId)
             .Select(a => a.Address)
             .ToListAsync();
-        return addresses.Append(user.LoginName).Select(a => a.ToLowerInvariant()).Distinct().ToArray();
+        return addresses.Append(user.Username).Select(a => a.ToLowerInvariant()).Distinct().ToArray();
     }
 
     /// <summary>The invitation, if it is open, not expired, meant for this person and for a tenant that is on and that they do not belong to yet.</summary>
@@ -417,7 +417,7 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
     /// <summary>Whether somebody with this login or address already belongs to the tenant (as a home user or as a member).</summary>
     private async Task<bool> BelongsToAsync(string identifier, long tenantId)
     {
-        long? userId = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.LoginName == identifier).Select(u => (long?)u.Id).FirstOrDefaultAsync()
+        long? userId = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Username == identifier).Select(u => (long?)u.Id).FirstOrDefaultAsync()
             ?? await db.MailboxAliases.IgnoreQueryFilters().AsNoTracking()
                 .Where(a => a.Address == identifier && a.Mailbox!.Type == MailboxType.Personal && a.Mailbox.OwnerUserId != null && a.Mailbox.TenantId == a.Mailbox.OwnerUser!.TenantId)
                 .Select(a => a.Mailbox!.OwnerUserId).FirstOrDefaultAsync();

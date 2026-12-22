@@ -192,7 +192,7 @@ public sealed class PendingLinkTests(IdentityPlatformFactory site) : IClassFixtu
         var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
         long tenantId = await db.Tenants.IgnoreQueryFilters().OrderBy(t => t.Id).Select(t => t.Id).FirstAsync();
         (User? user, string? error) = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(
-            new UserInput { LoginName = login, DisplayName = login, Email = email, Password = Password, CreateMailbox = false },
+            new UserInput { Username = login, DisplayName = login, ContactEmail = email, Password = Password, CreateMailbox = false },
             tenantId);
         Assert.Null(error);
         return user!;

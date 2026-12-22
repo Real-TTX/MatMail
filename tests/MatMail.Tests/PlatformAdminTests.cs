@@ -47,7 +47,7 @@ public class PlatformAdminTests : IAsyncLifetime
             Assert.Null(await admins.GrantAsync("  OUTSIDE "));                 // a user of another tenant, by login name
             Assert.NotNull(await admins.GrantAsync("outside"));                  // already one
             Assert.NotNull(await admins.GrantAsync("nobody-here"));
-            Assert.Equal(new[] { "outside", "root" }, (await admins.ListAsync()).Select(a => a.LoginName).OrderBy(n => n));
+            Assert.Equal(new[] { "outside", "root" }, (await admins.ListAsync()).Select(a => a.AccountName).OrderBy(n => n));
         }
 
         Assert.True(await IsPlatformAdminAsync(outside.Id));
@@ -88,7 +88,7 @@ public class PlatformAdminTests : IAsyncLifetime
             Assert.Null(error);
 
             var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
-            User boss = await db.Users.IgnoreQueryFilters().FirstAsync(u => u.LoginName == "boss");
+            User boss = await db.Users.IgnoreQueryFilters().FirstAsync(u => u.Username == "boss");
             Assert.Equal(created!.Id, boss.TenantId);
             Assert.True(boss.MustChangePassword);
             Assert.False(boss.IsSystemAdmin);

@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MatMail.Services;
 
 /// <summary>A platform administrator (<see cref="User.IsSystemAdmin"/>) as the platform lists them, with the tenant they belong to.</summary>
-public sealed record PlatformAdministrator(long UserId, long TenantId, string LoginName, string DisplayName, bool IsActive, DateTime? LastLoginDate);
+public sealed record PlatformAdministrator(long UserId, long TenantId, string AccountName, string DisplayName, bool IsActive, DateTime? LastLoginDate);
 
 /// <summary>
 /// Who administers the platform. That is decided here, on the platform, by a platform administrator – never on the user page of a tenant.
@@ -21,8 +21,8 @@ public sealed class PlatformAdminService(IServiceScopeFactory scopes, CurrentUse
             ? Array.Empty<PlatformAdministrator>()
             : await db.Users.IgnoreQueryFilters().AsNoTracking()
                 .Where(u => u.IsSystemAdmin)
-                .OrderBy(u => u.DisplayName).ThenBy(u => u.LoginName)
-                .Select(u => new PlatformAdministrator(u.Id, u.TenantId, u.LoginName, u.DisplayName, u.IsActive, u.LastLoginDate))
+                .OrderBy(u => u.DisplayName).ThenBy(u => u.Username)
+                .Select(u => new PlatformAdministrator(u.Id, u.TenantId, u.Username, u.DisplayName, u.IsActive, u.LastLoginDate))
                 .ToListAsync();
 
     /// <summary>Makes the user with this login name a platform administrator. Returns an English error text or null.</summary>
@@ -39,7 +39,7 @@ public sealed class PlatformAdminService(IServiceScopeFactory scopes, CurrentUse
             return "Enter the login name of the person.";
         }
 
-        return await ChangeAsync(u => u.LoginName == login, true);
+        return await ChangeAsync(u => u.Username == login, true);
     }
 
     /// <summary>Takes the platform away from a user (they keep their tenant and their roles there). At least one active platform administrator stays.</summary>
@@ -79,7 +79,7 @@ public sealed class PlatformAdminService(IServiceScopeFactory scopes, CurrentUse
         await inner.SaveChangesAsync();
         cache.InvalidateUser(user.Id);
         await log.InfoAsync(
-            ActivityCategory.Admin, administrator ? $"'{user.LoginName}' became a platform administrator." : $"'{user.LoginName}' is no longer a platform administrator.",
+            ActivityCategory.Admin, administrator ? $"'{user.Username}' became a platform administrator." : $"'{user.Username}' is no longer a platform administrator.",
             userId: current.UserId);
         return null;
     }

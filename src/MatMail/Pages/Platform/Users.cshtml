@@ -47,7 +47,7 @@
             string target = "/Admin/Users/Edit?id=" + user.Id;
             <tr data-row-submit>
                 <td>
-                    <div class="mat-table__name"><span><partial name="_OpenInTenant" model="new OpenInTenant(user.TenantId, target, user.DisplayName)" /> @if (user.IsSystemAdmin) { <mm-badge kind="info" icon="shield">@L["System administrator"]</mm-badge> }<small>@user.LoginName</small></span></div>
+                    <div class="mat-table__name"><span><partial name="_OpenInTenant" model="new OpenInTenant(user.TenantId, target, user.DisplayName)" /> @if (user.IsSystemAdmin) { <mm-badge kind="info" icon="shield">@L["System administrator"]</mm-badge> }<small>@user.AccountName</small></span></div>
                 </td>
                 <td>@Model.TenantName(user.TenantId)</td>
                 <td class="mat-hide-sm">@if (user.Memberships == 0) { <span class="mat-muted">–</span> } else { <span>@L["{0} more tenants", user.Memberships]</span> }</td>

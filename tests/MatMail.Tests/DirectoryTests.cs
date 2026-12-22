@@ -204,7 +204,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
     }
 
     private Task<User?> UserAsync(string login)
-        => _host.ReadAsync(db => db.Users.IgnoreQueryFilters().AsNoTracking().Include(u => u.UserRoles).FirstOrDefaultAsync(u => u.LoginName == login));
+        => _host.ReadAsync(db => db.Users.IgnoreQueryFilters().AsNoTracking().Include(u => u.UserRoles).FirstOrDefaultAsync(u => u.Username == login));
 
     private Task UpdateConnectionAsync(Action<DirectoryConnection> change)
         => _host.WriteAsync(async db => change(await db.DirectoryConnections.IgnoreQueryFilters().SingleAsync(d => d.Id == _connectionId)));
@@ -223,7 +223,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         Assert.Equal(_seed.Tenant.Id, user.TenantId);
         Assert.Equal("Philip Fry", user.DisplayName);
         Assert.Equal("Philip", user.FirstName);
-        Assert.Equal("fry@example.test", user.Email);
+        Assert.Equal("fry@example.test", user.ContactEmail);
         Assert.Equal("+49 1", user.Phone);
         Assert.Equal(_connectionId, user.DirectoryId);
         Assert.Equal("cn=Philip Fry," + FakeDirectory.People, user.DirectoryDn);
@@ -238,7 +238,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
 
         // the second time it is the same user, and the same password
         Assert.True((await SignInAsync("fry", "fry")).Succeeded);
-        Assert.Equal(1, await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().CountAsync(u => u.LoginName == "fry")));
+        Assert.Equal(1, await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().CountAsync(u => u.Username == "fry")));
     }
 
     [DbFact]
@@ -249,7 +249,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         SignInOutcome[] outcomes = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => SignInAsync("fry", "fry")));
 
         Assert.All(outcomes, outcome => Assert.True(outcome.Succeeded));
-        Assert.Equal(1, await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().CountAsync(u => u.LoginName == "fry")));
+        Assert.Equal(1, await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().CountAsync(u => u.Username == "fry")));
         Assert.Equal(1, await _host.ReadAsync(db => db.Mailboxes.IgnoreQueryFilters().CountAsync(m => m.Type == MailboxType.Personal && m.Name == "Philip Fry")));
     }
 
@@ -370,7 +370,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
 
         Assert.Equal(1, await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().CountAsync(u => u.DirectoryId == _connectionId)));
         User user = (await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Id == id)));
-        Assert.Equal("pfry", user.LoginName);
+        Assert.Equal("pfry", user.Username);
         Assert.Equal(renamed.Dn, user.DirectoryDn);
     }
 
@@ -379,7 +379,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
     {
         DirectoryEntry fry = _directory.AddPerson("fry", "Philip Fry", "fry@example.test", phone: "+49 1");
         Assert.True((await SignInAsync("fry", "fry")).Succeeded);
-        await _host.WriteAsync(async db => (await db.Users.IgnoreQueryFilters().SingleAsync(u => u.LoginName == "fry")).Department = "Delivery");   // an administrator wrote it
+        await _host.WriteAsync(async db => (await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Username == "fry")).Department = "Delivery");   // an administrator wrote it
         _directory.Replace(fry, DirectoryEntry.Of(fry.Dn, ("objectClass", ["inetOrgPerson"]), ("uid", ["fry"]), ("cn", ["Philip J. Fry"]), ("mail", ["fry@example.test"]), ("telephoneNumber", ["+49 2"])));
 
         Assert.True((await SignInAsync("fry", "fry")).Succeeded);
@@ -555,7 +555,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         using IServiceScope scope = _host.Scope();
         var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
         DirectoryConnection dir = await db.DirectoryConnections.IgnoreQueryFilters().SingleAsync();
-        User fry = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.LoginName == "fry");
+        User fry = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Username == "fry");
         string? error = await scope.ServiceProvider.GetRequiredService<DirectoryProvisioner>().LinkAsync(dir, DirectoryService.MapUser(dir, _directory.Entries.Single(e => e.First("uid") == "fry"))!, fry);
 
         Assert.Contains("already", error);
@@ -573,7 +573,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         using IServiceScope scope = _host.Scope();
         var users = scope.ServiceProvider.GetRequiredService<UserService>();
         string? changed = await users.ChangePasswordAsync(fry.Id, "A-Very-Long-Passw0rd");
-        string? updated = await users.UpdateAsync(fry.Id, new UserInput { LoginName = "fry", DisplayName = "Philip Fry", Password = "A-Very-Long-Passw0rd", MustChangePassword = true });
+        string? updated = await users.UpdateAsync(fry.Id, new UserInput { Username = "fry", DisplayName = "Philip Fry", Password = "A-Very-Long-Passw0rd", MustChangePassword = true });
 
         Assert.Equal(UserService.DirectoryPasswordMessage, changed);
         Assert.Equal(UserService.DirectoryPasswordMessage, updated);
@@ -581,7 +581,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         Assert.True((await SignInAsync("fry", "fry")).Succeeded);
 
         // a save without a password is fine, and a user of a directory never has to choose a new password
-        Assert.Null(await users.UpdateAsync(fry.Id, new UserInput { LoginName = "fry", DisplayName = "Philip J. Fry", MustChangePassword = true }));
+        Assert.Null(await users.UpdateAsync(fry.Id, new UserInput { Username = "fry", DisplayName = "Philip J. Fry", MustChangePassword = true }));
         Assert.False((await UserAsync("fry"))!.MustChangePassword);
     }
 
@@ -599,7 +599,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
 
         using (IServiceScope scope = _host.Scope())
         {
-            Assert.Null(await scope.ServiceProvider.GetRequiredService<UserService>().UpdateAsync(fry.Id, new UserInput { LoginName = "fry", DisplayName = "Philip Fry", Password = "A-Very-Long-Passw0rd" }));
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<UserService>().UpdateAsync(fry.Id, new UserInput { Username = "fry", DisplayName = "Philip Fry", Password = "A-Very-Long-Passw0rd" }));
         }
 
         Assert.True((await SignInAsync("fry", "A-Very-Long-Passw0rd")).Succeeded);
@@ -728,7 +728,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
             dir.IsActive = false;
         });
         _directory.AddPerson("fry", "Philip Fry", "fry@example.test");
-        await _host.WriteAsync(async db => (await db.Users.IgnoreQueryFilters().SingleAsync(u => u.LoginName == "fry")).DirectoryDisabledDate = null);
+        await _host.WriteAsync(async db => (await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Username == "fry")).DirectoryDisabledDate = null);
         await service.RunDueAsync(CancellationToken.None);
         Assert.Null((await UserAsync("fry"))!.DirectoryDisabledDate);
         Assert.Null((await _host.ReadAsync(db => db.DirectoryConnections.IgnoreQueryFilters().AsNoTracking().SingleAsync())).LastSyncDate);

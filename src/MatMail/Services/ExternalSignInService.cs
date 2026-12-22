@@ -81,12 +81,12 @@ public sealed class ExternalSignInService(MatMailDbContext db, SignInService sig
             {
                 if (!await signIn.CanSignInAsync(match))
                 {
-                    await log.WarnAsync(ActivityCategory.Auth, $"Sign-in through MatIdentity refused: '{match.LoginName}' is disabled.", tenantId: match.TenantId, userId: match.Id, remoteIp: remoteIp);
+                    await log.WarnAsync(ActivityCategory.Auth, $"Sign-in through MatIdentity refused: '{match.Username}' is disabled.", tenantId: match.TenantId, userId: match.Id, remoteIp: remoteIp);
                     return new ExternalSignInResult(null, "The user is disabled.");
                 }
 
                 // The address proves nothing: the account is linked once somebody has signed in to it here (LinkAsync).
-                await log.InfoAsync(ActivityCategory.Auth, $"A person of MatIdentity has the address {email} of '{match.LoginName}': it is linked after its own sign-in.", tenantId: match.TenantId, userId: match.Id, remoteIp: remoteIp);
+                await log.InfoAsync(ActivityCategory.Auth, $"A person of MatIdentity has the address {email} of '{match.Username}': it is linked after its own sign-in.", tenantId: match.TenantId, userId: match.Id, remoteIp: remoteIp);
                 return new ExternalSignInResult(null, null) { LinkTo = match };
             }
 
@@ -101,7 +101,7 @@ public sealed class ExternalSignInService(MatMailDbContext db, SignInService sig
 
         if (!await signIn.CanSignInAsync(user))
         {
-            await log.WarnAsync(ActivityCategory.Auth, $"Sign-in through MatIdentity refused: '{user.LoginName}' is disabled.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
+            await log.WarnAsync(ActivityCategory.Auth, $"Sign-in through MatIdentity refused: '{user.Username}' is disabled.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
             return new ExternalSignInResult(null, "The user is disabled.");
         }
 
@@ -133,7 +133,7 @@ public sealed class ExternalSignInService(MatMailDbContext db, SignInService sig
 
         if (user.ExternalSubject is not null || await db.Users.IgnoreQueryFilters().AnyAsync(u => u.ExternalSubject == subject, cancel))
         {
-            await log.WarnAsync(ActivityCategory.Auth, $"'{user.LoginName}' was not linked with MatIdentity: it or the person is linked already.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
+            await log.WarnAsync(ActivityCategory.Auth, $"'{user.Username}' was not linked with MatIdentity: it or the person is linked already.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
             return new ExternalSignInResult(null, "The user or the person is linked already.");
         }
 
@@ -141,7 +141,7 @@ public sealed class ExternalSignInService(MatMailDbContext db, SignInService sig
         await ApplyRoleAsync(user, person.Role, cancel);
         await db.SaveChangesAsync(cancel);
         cache.InvalidateUser(user.Id);
-        await log.InfoAsync(ActivityCategory.Auth, $"'{user.LoginName}' was linked with MatIdentity after its own sign-in.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
+        await log.InfoAsync(ActivityCategory.Auth, $"'{user.Username}' was linked with MatIdentity after its own sign-in.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
         return new ExternalSignInResult(user, null);
     }
 
@@ -158,7 +158,7 @@ public sealed class ExternalSignInService(MatMailDbContext db, SignInService sig
         }
 
         List<long> ids = await db.Users.IgnoreQueryFilters()
-            .Where(u => u.LoginName == email || (u.Email != null && u.Email.ToLower() == email))
+            .Where(u => u.Username == email || (u.ContactEmail != null && u.ContactEmail.ToLower() == email))
             .Select(u => u.Id)
             .ToListAsync(cancel);
         ids.AddRange(await db.MailboxAliases.IgnoreQueryFilters()
@@ -180,7 +180,7 @@ public sealed class ExternalSignInService(MatMailDbContext db, SignInService sig
         User user = await db.Users.IgnoreQueryFilters().FirstAsync(u => u.Id == ids[0], cancel);
         if (user.ExternalSubject is not null)
         {
-            return new ExternalSignInResult(null, $"the user '{user.LoginName}' belongs to another person of MatIdentity.");
+            return new ExternalSignInResult(null, $"the user '{user.Username}' belongs to another person of MatIdentity.");
         }
 
         return new ExternalSignInResult(user, null);
@@ -200,9 +200,9 @@ public sealed class ExternalSignInService(MatMailDbContext db, SignInService sig
         var user = new User
         {
             TenantId = tenant.Id,
-            LoginName = loginName,
+            Username = loginName,
             DisplayName = displayName.Length <= 200 ? displayName : displayName[..200],
-            Email = email,
+            ContactEmail = email,
             ExternalSubject = subject,
         };
 
@@ -285,7 +285,7 @@ public sealed class ExternalSignInService(MatMailDbContext db, SignInService sig
         for (int n = 1; ; n++)
         {
             string candidate = n == 1 ? baseName : $"{baseName}-{n}";
-            if (!await db.Users.IgnoreQueryFilters().AnyAsync(u => u.LoginName == candidate, cancel))
+            if (!await db.Users.IgnoreQueryFilters().AnyAsync(u => u.Username == candidate, cancel))
             {
                 return candidate;
             }

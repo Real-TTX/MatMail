@@ -40,7 +40,7 @@
     var hasSwitcher = menus.Count > 1;
 
     var head = new HeadModel(pageTitle == productName ? productName : pageTitle + " · " + productName, productName, brandColor, isMail);
-    var displayName = CurrentUser.DisplayName ?? CurrentUser.Username ?? "?";
+    var displayName = CurrentUser.DisplayName ?? CurrentUser.AccountName ?? "?";
     var switchableTenants = await Memberships.ListTenantsAsync();
     var culture = global::System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
 
@@ -271,7 +271,7 @@
     <div class="mat-menu" id="user-menu" role="menu" aria-label="@displayName" hidden>
         <div class="mat-menu__head">
             <span class="mat-avatar" aria-hidden="true">@Ui.Initials(displayName)</span>
-            <div><strong>@displayName</strong><small>@CurrentUser.Username@(string.IsNullOrEmpty(CurrentUser.TenantName) ? "" : " · " + CurrentUser.TenantName)</small></div>
+            <div><strong>@displayName</strong><small>@CurrentUser.AccountName@(string.IsNullOrEmpty(CurrentUser.TenantName) ? "" : " · " + CurrentUser.TenantName)</small></div>
         </div>
         <a class="mat-menu__item" role="menuitem" href="/Account">@Toolkit.Icon("user")<span>@L["My account"]</span></a>
         <a class="mat-menu__item" role="menuitem" href="/Account/Appearance">@Toolkit.Icon("sliders")<span>@L["Appearance and language"]</span></a>

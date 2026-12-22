@@ -163,7 +163,7 @@ public class EditModel(MatMailDbContext db, MailboxService mailboxes, MailboxUsa
     private async Task LoadListsAsync()
     {
         UserItems = await db.Users.AsNoTracking().Where(u => u.IsActive).OrderBy(u => u.DisplayName)
-            .Select(u => new SelectListItem(u.DisplayName + " (" + u.LoginName + ")", u.Id.ToString()))
+            .Select(u => new SelectListItem(u.DisplayName + " (" + u.Username + ")", u.Id.ToString()))
             .ToListAsync();
 
         if (IsEdit)

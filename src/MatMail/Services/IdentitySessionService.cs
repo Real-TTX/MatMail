@@ -68,10 +68,10 @@ public sealed class IdentitySessionService(MatMailDbContext db, SessionCache cac
 
         foreach (long user in gone.Select(s => s.UserId).Append(userId ?? 0).Where(id => id != 0).Distinct())
         {
-            var who = await db.Users.IgnoreQueryFilters().Where(u => u.Id == user).Select(u => new { u.LoginName, u.TenantId }).FirstAsync(cancel);
+            var who = await db.Users.IgnoreQueryFilters().Where(u => u.Id == user).Select(u => new { u.Username, u.TenantId }).FirstAsync(cancel);
             int count = gone.Count(s => s.UserId == user);
             string what = sessionId is null ? "signed out everywhere" : "signed out";
-            await log.InfoAsync(ActivityCategory.Auth, $"MatIdentity: '{who.LoginName}' {what}; {count} session(s) here ended.", tenantId: who.TenantId, userId: user);
+            await log.InfoAsync(ActivityCategory.Auth, $"MatIdentity: '{who.Username}' {what}; {count} session(s) here ended.", tenantId: who.TenantId, userId: user);
         }
 
         return gone.Count;

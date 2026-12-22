@@ -45,7 +45,7 @@ public sealed class CurrentUser
     }
 
     public long? HomeTenantId => ReadLong(AppClaims.HomeTenantId);
-    public string? Username => Principal?.FindFirstValue(ClaimTypes.Name);
+    public string? AccountName => Principal?.FindFirstValue(ClaimTypes.Name);
     public string? DisplayName => _actor is { } a ? a.DisplayName : Principal?.FindFirstValue(AppClaims.DisplayName);
     public string? TenantName => Principal?.FindFirstValue(AppClaims.TenantName);
     public bool MustChangePassword => Principal?.FindFirstValue(AppClaims.MustChangePassword) == "1";

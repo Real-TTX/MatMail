@@ -151,7 +151,7 @@ public sealed class TestHost : IAsyncDisposable
         async Task<(User, Mailbox)> CreateUserAsync(string login, string name)
         {
             (User? user, string? userError) = await users.CreateAsync(
-                new UserInput { LoginName = login, DisplayName = name, Password = "Test-Passw0rd!", RoleIds = new[] { userRole }, CreateMailbox = true, PrimaryAddress = $"{login}@{Domain}" },
+                new UserInput { Username = login, DisplayName = name, Password = "Test-Passw0rd!", RoleIds = new[] { userRole }, CreateMailbox = true, PrimaryAddress = $"{login}@{Domain}" },
                 tenant.Id);
             Assert.Null(userError);
             Mailbox mailbox = await db.Mailboxes.FirstAsync(m => m.OwnerUserId == user!.Id);

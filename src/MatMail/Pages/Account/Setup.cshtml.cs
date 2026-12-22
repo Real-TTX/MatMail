@@ -47,7 +47,7 @@ public class SetupModel(
     {
         public string TenantName { get; set; } = string.Empty;
         public string DisplayName { get; set; } = string.Empty;
-        public string LoginName { get; set; } = string.Empty;
+        public string Username { get; set; } = string.Empty;
         public string? MailAddress { get; set; }
         public string Password { get; set; } = string.Empty;
         public string PasswordRepeat { get; set; } = string.Empty;
@@ -169,9 +169,9 @@ public class SetupModel(
             ModelState.AddModelError("Input.DisplayName", l["Name is required."]);
         }
 
-        if (string.IsNullOrWhiteSpace(Input.LoginName))
+        if (string.IsNullOrWhiteSpace(Input.Username))
         {
-            ModelState.AddModelError("Input.LoginName", l["Login name is required."]);
+            ModelState.AddModelError("Input.Username", l["Login name is required."]);
         }
 
         if (!string.IsNullOrWhiteSpace(Input.MailAddress) && !MailAddresses.IsValid(Input.MailAddress))
@@ -194,14 +194,14 @@ public class SetupModel(
             return Page();
         }
 
-        string? error = await setup.CreateFirstAdministratorAsync(Input.TenantName, Input.DisplayName, Input.LoginName, Input.MailAddress, Input.Password);
+        string? error = await setup.CreateFirstAdministratorAsync(Input.TenantName, Input.DisplayName, Input.Username, Input.MailAddress, Input.Password);
         if (error is not null)
         {
             ModelState.AddModelError(string.Empty, l[error]);
             return Page();
         }
 
-        User user = await db.Users.IgnoreQueryFilters().FirstAsync(u => u.LoginName == SignInService.NormalizeLoginName(Input.LoginName));
+        User user = await db.Users.IgnoreQueryFilters().FirstAsync(u => u.Username == SignInService.NormalizeLoginName(Input.Username));
         await signIn.SignInAsync(user);
         await serverName.LearnFromAsync(Request, user.Id);
         return Redirect("/");

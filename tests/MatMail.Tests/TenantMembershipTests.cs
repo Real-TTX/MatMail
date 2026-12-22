@@ -67,7 +67,7 @@ public class TenantMembershipTests : IAsyncLifetime
     {
         using IServiceScope scope = _host.Scope();
         (User? user, string? error) = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(
-            new UserInput { LoginName = login, DisplayName = login, Password = TwoFactorTestExtensions.Password, RoleIds = new[] { roleId }, CreateMailbox = true, PrimaryAddress = $"{login}@{TestHost.Domain}" },
+            new UserInput { Username = login, DisplayName = login, Password = TwoFactorTestExtensions.Password, RoleIds = new[] { roleId }, CreateMailbox = true, PrimaryAddress = $"{login}@{TestHost.Domain}" },
             _a);
         Assert.Null(error);
         return user!;
@@ -95,7 +95,7 @@ public class TenantMembershipTests : IAsyncLifetime
 
     private async Task JoinAsync(User user, params long[] roleIds)
     {
-        TenantInvitation invitation = await InviteAsync(user.LoginName, roleIds);
+        TenantInvitation invitation = await InviteAsync(user.Username, roleIds);
         Assert.Null(await AcceptAsync(user, invitation.Id));
     }
 
@@ -302,7 +302,7 @@ public class TenantMembershipTests : IAsyncLifetime
     public async Task An_invitation_is_for_the_login_or_an_address_of_an_owned_mailbox_and_never_for_the_contact_address_of_the_profile()
     {
         // dave types somebody else's address into his own profile
-        await ChangeAsync(async db => await db.Users.Where(u => u.Id == _dave.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.Email, $"carol@{TestHost.Domain}")));
+        await ChangeAsync(async db => await db.Users.Where(u => u.Id == _dave.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.ContactEmail, $"carol@{TestHost.Domain}")));
 
         TenantInvitation byAddress = await InviteAsync($"carol@{TestHost.Domain}");
 
@@ -550,7 +550,7 @@ public class TenantMembershipTests : IAsyncLifetime
         using (IServiceScope scope = AdminOfB())
         {
             TenantMember member = Assert.Single(await scope.ServiceProvider.GetRequiredService<MembershipService>().ListMembersAsync());
-            Assert.Equal(("carol", "carol"), (member.LoginName, member.DisplayName));
+            Assert.Equal(("carol", "carol"), (member.AccountName, member.DisplayName));
         }
 
         // the home tenant sees no members of B, and somebody without the permission sees nothing at all

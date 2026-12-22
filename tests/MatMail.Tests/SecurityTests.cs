@@ -22,7 +22,7 @@ public class UserAdministrationSecurityTests : IAsyncLifetime
         using IServiceScope scope = _host.Scope();
         var users = scope.ServiceProvider.GetRequiredService<UserService>();
         (User? admin, string? error) = await users.CreateAsync(
-            new UserInput { LoginName = "root", DisplayName = "Root", Password = "Test-Passw0rd!", IsSystemAdmin = true, CreateMailbox = false }, _seed.Tenant.Id);
+            new UserInput { Username = "root", DisplayName = "Root", Password = "Test-Passw0rd!", IsSystemAdmin = true, CreateMailbox = false }, _seed.Tenant.Id);
         Assert.Null(error);
         _systemAdmin = admin!;
     }
@@ -31,7 +31,7 @@ public class UserAdministrationSecurityTests : IAsyncLifetime
 
     private static UserInput InputOf(User user, string? password = null, bool isActive = true) => new()
     {
-        LoginName = user.LoginName, DisplayName = user.DisplayName, IsActive = isActive, IsSystemAdmin = user.IsSystemAdmin, Password = password,
+        Username = user.Username, DisplayName = user.DisplayName, IsActive = isActive, IsSystemAdmin = user.IsSystemAdmin, Password = password,
     };
 
     [DbFact]

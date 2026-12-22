@@ -37,9 +37,9 @@ public class EditModel(MatMailDbContext db, UserService users, TwoFactorService 
 
     public class InputModel : IPersonFields
     {
-        public string LoginName { get; set; } = string.Empty;
+        public string Username { get; set; } = string.Empty;
         public string DisplayName { get; set; } = string.Empty;
-        public string? Email { get; set; }
+        public string? ContactEmail { get; set; }
         public string? Phone { get; set; }
         public string? JobTitle { get; set; }
         public string? Salutation { get; set; }
@@ -75,9 +75,9 @@ public class EditModel(MatMailDbContext db, UserService users, TwoFactorService 
 
         Input = new InputModel
         {
-            LoginName = user.LoginName,
+            Username = user.Username,
             DisplayName = user.DisplayName,
-            Email = user.Email,
+            ContactEmail = user.ContactEmail,
             Phone = user.Phone,
             JobTitle = user.JobTitle,
             Salutation = user.Salutation,
@@ -101,9 +101,9 @@ public class EditModel(MatMailDbContext db, UserService users, TwoFactorService 
 
         var userInput = new UserInput
         {
-            LoginName = Input.LoginName,
+            Username = Input.Username,
             DisplayName = Input.DisplayName,
-            Email = Input.Email,
+            ContactEmail = Input.ContactEmail,
             Phone = Input.Phone,
             JobTitle = Input.JobTitle,
             Salutation = Input.Salutation,

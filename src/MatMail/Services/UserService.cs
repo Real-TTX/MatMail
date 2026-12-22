@@ -6,9 +6,9 @@ namespace MatMail.Services;
 /// <summary>What the user form edits.</summary>
 public sealed class UserInput
 {
-    public string LoginName { get; set; } = string.Empty;
+    public string Username { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;
-    public string? Email { get; set; }
+    public string? ContactEmail { get; set; }
     public string? JobTitle { get; set; }
     public string? Phone { get; set; }
     public string? Salutation { get; set; }
@@ -59,7 +59,7 @@ public sealed class UserService
     public async Task<(User? User, string? Error)> CreateAsync(UserInput input, long? tenantId = null)
     {
         long tenant = tenantId ?? _current.TenantId ?? throw new InvalidOperationException("No tenant to create the user in.");
-        string loginName = SignInService.NormalizeLoginName(input.LoginName);
+        string loginName = SignInService.NormalizeLoginName(input.Username);
 
         string? error = ValidateCommon(input, loginName) ?? SignInService.ValidatePasswordStrength(input.Password);
         if (error is not null)
@@ -67,7 +67,7 @@ public sealed class UserService
             return (null, error);
         }
 
-        if (await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.LoginName == loginName))
+        if (await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Username == loginName))
         {
             return (null, "This login name is already in use.");
         }
@@ -80,9 +80,9 @@ public sealed class UserService
         var user = new User
         {
             TenantId = tenant,
-            LoginName = loginName,
+            Username = loginName,
             DisplayName = input.DisplayName.Trim(),
-            Email = Clean(input.Email),
+            ContactEmail = Clean(input.ContactEmail),
             JobTitle = Clean(input.JobTitle),
             Phone = Clean(input.Phone),
             Salutation = Clean(input.Salutation),
@@ -134,7 +134,7 @@ public sealed class UserService
             return "Only system administrators can change a system administrator.";
         }
 
-        string loginName = SignInService.NormalizeLoginName(input.LoginName);
+        string loginName = SignInService.NormalizeLoginName(input.Username);
         string? error = ValidateCommon(input, loginName);
         if (error is null && !string.IsNullOrEmpty(input.Password))
         {
@@ -152,7 +152,7 @@ public sealed class UserService
             input.MustChangePassword = false;
         }
 
-        if (loginName != user.LoginName && await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.LoginName == loginName && u.Id != id))
+        if (loginName != user.Username && await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Username == loginName && u.Id != id))
         {
             return "This login name is already in use.";
         }
@@ -181,9 +181,9 @@ public sealed class UserService
             return "There must be at least one active system administrator.";
         }
 
-        user.LoginName = loginName;
+        user.Username = loginName;
         user.DisplayName = input.DisplayName.Trim();
-        user.Email = Clean(input.Email);
+        user.ContactEmail = Clean(input.ContactEmail);
         user.JobTitle = Clean(input.JobTitle);
         user.Phone = Clean(input.Phone);
         user.Salutation = Clean(input.Salutation);
@@ -323,7 +323,7 @@ public sealed class UserService
             return "Name is required.";
         }
 
-        if (!string.IsNullOrWhiteSpace(input.Email) && !MailAddresses.IsValid(input.Email))
+        if (!string.IsNullOrWhiteSpace(input.ContactEmail) && !MailAddresses.IsValid(input.ContactEmail))
         {
             return "The e-mail address is not valid.";
         }

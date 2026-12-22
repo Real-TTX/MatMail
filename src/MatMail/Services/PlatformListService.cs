@@ -26,7 +26,7 @@ public sealed record PlatformQueueRow(
 
 /// <summary>A user in the list across all tenants.</summary>
 public sealed record PlatformUserRow(
-    long Id, long TenantId, string LoginName, string DisplayName, string? Email, bool IsActive, bool IsSystemAdmin, DateTime? LastLoginDate,
+    long Id, long TenantId, string AccountName, string DisplayName, string? ContactEmail, bool IsActive, bool IsSystemAdmin, DateTime? LastLoginDate,
     DateTime? LockedUntilDate, bool BlockedByDirectory, bool InDirectory, bool TwoFactor, int Memberships);
 
 /// <summary>
@@ -208,8 +208,8 @@ public sealed class PlatformListService(MatMailDbContext db)
         if (!string.IsNullOrWhiteSpace(list.Search))
         {
             string pattern = Pager.ContainsPattern(list.Search);
-            query = query.Where(u => EF.Functions.ILike(u.DisplayName, pattern) || EF.Functions.ILike(u.LoginName, pattern)
-                                     || (u.Email != null && EF.Functions.ILike(u.Email, pattern)));
+            query = query.Where(u => EF.Functions.ILike(u.DisplayName, pattern) || EF.Functions.ILike(u.Username, pattern)
+                                     || (u.ContactEmail != null && EF.Functions.ILike(u.ContactEmail, pattern)));
         }
 
         query = list.Status switch
@@ -232,7 +232,7 @@ public sealed class PlatformListService(MatMailDbContext db)
 
         return await query
             .Select(u => new PlatformUserRow(
-                u.Id, u.TenantId, u.LoginName, u.DisplayName, u.Email, u.IsActive, u.IsSystemAdmin, u.LastLoginDate, u.LockedUntilDate,
+                u.Id, u.TenantId, u.Username, u.DisplayName, u.ContactEmail, u.IsActive, u.IsSystemAdmin, u.LastLoginDate, u.LockedUntilDate,
                 u.DirectoryDisabledDate != null, u.DirectoryId != null,
                 db.UserTotps.Any(t => t.UserId == u.Id && t.ConfirmedDate != null),
                 db.TenantMemberships.Count(m => m.UserId == u.Id)))

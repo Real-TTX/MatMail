@@ -1296,7 +1296,7 @@ public class SmtpServerTests : IAsyncLifetime
 
         long role = await db.Roles.Where(r => r.TenantId == tenant.Id && r.Name == TenantService.UserRoleName).Select(r => r.Id).FirstAsync();
         (User? carol, string? error) = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(
-            new UserInput { LoginName = "carol", DisplayName = "Carol", Password = Password, RoleIds = new[] { role }, CreateMailbox = true, PrimaryAddress = "carol@customer.test" },
+            new UserInput { Username = "carol", DisplayName = "Carol", Password = Password, RoleIds = new[] { role }, CreateMailbox = true, PrimaryAddress = "carol@customer.test" },
             tenant.Id);
         Assert.Null(error);
         return await db.Mailboxes.Where(m => m.OwnerUserId == carol!.Id).Select(m => m.Id).FirstAsync();

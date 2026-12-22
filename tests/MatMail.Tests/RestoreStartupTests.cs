@@ -443,6 +443,6 @@ public class RestoreStartupTests : IAsyncLifetime
     {
         using IServiceScope scope = host.Scope();
         var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
-        return await db.Users.IgnoreQueryFilters().Select(u => u.LoginName).OrderBy(n => n).ToArrayAsync();
+        return await db.Users.IgnoreQueryFilters().Select(u => u.Username).OrderBy(n => n).ToArrayAsync();
     }
 }

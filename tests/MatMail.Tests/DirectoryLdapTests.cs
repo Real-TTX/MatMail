@@ -270,9 +270,9 @@ public class DirectoryLdapSignInTests : IAsyncLifetime
         SignInOutcome outcome = await SignInAsync("fry", "fry");
 
         Assert.True(outcome.Succeeded);
-        User user = await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.LoginName == "fry"));
+        User user = await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Username == "fry"));
         Assert.Equal("Philip J. Fry", user.DisplayName);
-        Assert.Equal("fry@planetexpress.com", user.Email);
+        Assert.Equal("fry@planetexpress.com", user.ContactEmail);
         Assert.Equal("Delivery boy", user.JobTitle);
         Assert.Equal(_seed.Tenant.Id, user.TenantId);
         Assert.False((await SignInAsync("fry", "wrong")).Succeeded);
@@ -287,7 +287,7 @@ public class DirectoryLdapSignInTests : IAsyncLifetime
 
         Assert.True((await SignInAsync("leela", "leela")).Succeeded);
         Assert.False((await SignInAsync("professor", "professor")).Succeeded);
-        Assert.Equal(0, await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().CountAsync(u => u.LoginName == "professor")));
+        Assert.Equal(0, await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().CountAsync(u => u.Username == "professor")));
     }
 
     [LdapDbFact]

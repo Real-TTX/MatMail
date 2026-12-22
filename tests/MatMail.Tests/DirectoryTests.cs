@@ -1003,7 +1003,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         Assert.Null((await _host.ReloadAsync(jana)).DirectoryId);
 
         string switched = await ImportAsync(switchExisting: true, asPlatform: false, "jdoe");
-        Assert.StartsWith("0 users made, 1 switched", switched);
+        Assert.StartsWith("Added: 0. Switched to the directory: 1.", switched);
         User linked = await _host.ReloadAsync(jana);
         Assert.Equal((_connectionId, "jdoe", "jana@example.test"), (linked.DirectoryId!.Value, linked.Username, linked.Email));
         Assert.Equal(jana.Id, (await SignInAsync("jdoe", "Password-of-Jana")).User?.Id);
@@ -1021,7 +1021,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         Assert.False((await SignInAsync("bender", "bender")).Succeeded);   // an answer, not an error
         string text = await ImportAsync(switchExisting: true, asPlatform: false, "bender", "alice", "leela");
 
-        Assert.StartsWith("1 users made, 0 switched to the directory, 2 left out.", text);
+        Assert.StartsWith("Added: 1. Switched to the directory: 0. Left out: 2.", text);
         Assert.Contains($"bender: {DirectoryProvisioner.NotStorable}", text);
         Assert.Contains($"alice: {DirectoryProvisioner.NotStorable}", text);
         Assert.Null(await UserAsync("bender"));
@@ -1052,13 +1052,13 @@ public class DirectoryProvisioningTests : IAsyncLifetime
 
         string text = await ImportAsync(switchExisting: true, asPlatform: false, "mallory", "alice");
 
-        Assert.StartsWith("0 users made, 0 switched to the directory, 2 left out.", text);
+        Assert.StartsWith("Added: 0. Switched to the directory: 0. Left out: 2.", text);
         Assert.Contains("“Alice”", text);   // it names the person several entries say they are
         Assert.Null((await _host.ReloadAsync(_seed.Alice)).DirectoryId);
         Assert.False((await SignInAsync("mallory", "mallory")).Succeeded);
 
         // chosen alone it is clear
-        Assert.StartsWith("0 users made, 1 switched", await ImportAsync(switchExisting: true, asPlatform: false, "alice"));
+        Assert.StartsWith("Added: 0. Switched to the directory: 1.", await ImportAsync(switchExisting: true, asPlatform: false, "alice"));
         Assert.Equal(_seed.Alice.Id, (await SignInAsync("alice", "alice")).User?.Id);
     }
 
@@ -1076,7 +1076,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         }
 
         _directory.AddPerson("jana@corp.test", "Jana Doe", password: "Password-of-Jana");
-        Assert.StartsWith("1 users made", await ImportAsync(switchExisting: false, asPlatform: false, "jana@corp.test"));
+        Assert.StartsWith("Added: 1.", await ImportAsync(switchExisting: false, asPlatform: false, "jana@corp.test"));
 
         Assert.Equal("Jana Doe", (await SignInAsync("jana@corp.test", "Password-of-Jana")).User?.DisplayName);
     }
@@ -1109,7 +1109,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
 
         string refused = await ImportAsync(switchExisting: true, asPlatform: false, "alice");
 
-        Assert.StartsWith("0 users made, 0 switched", refused);
+        Assert.StartsWith("Added: 0. Switched to the directory: 0.", refused);
         Assert.Contains(UserService.OnlyPlatform, refused);
         User alice = await _host.ReloadAsync(_seed.Alice);
         Assert.Equal((null, "Alice"), (alice.DirectoryId, alice.DisplayName));
@@ -1117,7 +1117,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         Assert.True((await SignInAsync("alice", "Test-Passw0rd!")).Succeeded);
 
         // the platform may do it
-        Assert.StartsWith("0 users made, 1 switched", await ImportAsync(switchExisting: true, asPlatform: true, "alice"));
+        Assert.StartsWith("Added: 0. Switched to the directory: 1.", await ImportAsync(switchExisting: true, asPlatform: true, "alice"));
         Assert.True((await SignInAsync("alice", "directory-secret")).Succeeded);
     }
 
@@ -1153,7 +1153,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
     {
         const string evil = "ldap.evil.test";
         _directory.AddPerson("alice", "Alice Directory");
-        Assert.StartsWith("0 users made, 1 switched", await ImportAsync(switchExisting: true, asPlatform: false, "alice"));
+        Assert.StartsWith("Added: 0. Switched to the directory: 1.", await ImportAsync(switchExisting: true, asPlatform: false, "alice"));
         Task<string> HostAsync() => _host.ReadAsync(db => db.DirectoryConnections.Where(d => d.Id == _connectionId).Select(d => d.Host).SingleAsync());
 
         // Alice is one of the company: its administrator may do everything.

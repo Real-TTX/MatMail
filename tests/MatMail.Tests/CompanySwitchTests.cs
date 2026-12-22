@@ -1,17 +1,24 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text.RegularExpressions;
+using MatMail.Controls;
 using MatMail.Data;
 using MatMail.Services;
 using MatMail.Tests.Support;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.Mvc.RazorPages.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MatMail.Tests;
 
 /// <summary>
-/// Where am I, where else may I go, and which mailboxes do I see: the company under the logo, its popup, the bar in a foreign company, and the page
-/// "Companies and mailboxes" with its invitations. Every test has people and companies of its own.
+/// Who am I, where am I, where else may I go, and which mailboxes do I see: the person and the company in the shell, the popup, the bar in a foreign company,
+/// what changes the company of a session and what a form of before still does, and the page "Companies and mailboxes" with its invitations. Every test has
+/// people and companies of its own.
 /// </summary>
 [Collection(PlatformWebCollection.Name)]
 public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFixture<PlatformFactory>
@@ -57,6 +64,46 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         Assert.EndsWith($" · {await NameAsync(south)}", WebUtility.HtmlDecode(Between(html, "<title>", "</title>")));
     }
 
+    /// <summary>The person is told by the address they sign in with, the company by what somebody is there; nothing stands there twice.</summary>
+    [DbFact]
+    public async Task Below_the_person_stands_the_address_and_below_the_company_only_what_that_does_not_say()
+    {
+        (long north, long south) = (await CompanyAsync("North"), await CompanyAsync("South"));
+        User person = await PersonAsync(north, "ann"), boss = await PersonAsync(north, "boss", administrator: true), nameless = await PersonAsync(north, "ned", email: false);
+
+        // one company, mail only: the address is with the person, the company says its name and no more; the role stands in the menu of the person
+        HttpClient browser = await SignedInAsync(person);
+        string html = await browser.GetStringAsync("/Account");
+        Assert.Equal(person.Email, Shown(Between(html, "class=\"mat-user__role\"", "</span>")));
+        Assert.Contains($"title=\"{person.Email}\"", Between(html, "class=\"mat-user\"", ">"));
+        Assert.Null(SecondLine(html, Line, "</a>"));
+        Assert.Equal([person.Email!, "Mail only"], Small(Between(html, "class=\"mat-menu__head\"", "<a ")));
+
+        // a mailbox with the address of the account changes nothing, one with another address is what others write to: it stands there
+        await MailboxAsync(north, "Own", MailboxType.Personal, person.Id, person.Email);
+        Assert.Null(SecondLine(await browser.GetStringAsync("/Account"), Line, "</a>"));
+        await JoinAsync(person, south);
+        await MailboxAsync(south, "Own abroad", MailboxType.Personal, person.Id, "abroad-" + person.Email);
+        await SwitchAsync(browser, "/Account", south, "/Account");
+        html = await browser.GetStringAsync("/Account");
+        Assert.Equal("abroad-" + person.Email, SecondLine(html, Switch, "</button>"));
+        Assert.Equal(person.Email, Shown(Between(html, "class=\"mat-user__role\"", "</span>")));
+        Assert.Equal([person.Email!, "abroad-" + person.Email], Small(Between(html, Popup, "mat-menu__sep")));   // the popup names the address of every company
+
+        // whoever may do more there than mail reads it below the company; without an address the account is told by the username
+        Assert.Equal("Administrator", SecondLine(await (await SignedInAsync(boss)).GetStringAsync("/Account"), Line, "</a>"));
+        Assert.Equal(nameless.Username, Shown(Between(await (await SignedInAsync(nameless)).GetStringAsync("/Account"), "class=\"mat-user__role\"", "</span>")));
+
+        // a platform administrator: at home, on the platform, in a foreign company
+        HttpClient admin = await AdministratorAsync();
+        Assert.Equal("Platform administrator", SecondLine(await admin.GetStringAsync("/Account"), Switch, "</button>"));
+        Assert.Null(SecondLine(await admin.GetStringAsync("/Platform"), Switch, "</button>"));
+        await SwitchAsync(admin, "/Account", south, "/Account");
+        html = await admin.GetStringAsync("/Account");
+        Assert.Equal("As platform administrator", SecondLine(html, Switch, "</button>"));
+        Assert.Contains("Platform administrator", Small(Between(html, "class=\"mat-menu__head\"", "<a ")));
+    }
+
     [DbFact]
     public async Task An_open_invitation_makes_the_line_a_switcher_with_a_number()
     {
@@ -85,12 +132,21 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
 
         await SwitchAsync(admin, "/Account", foreign, "/Admin");
         long home = await HomeAsync();
-        foreach ((string page, string back) in new[] { ("/Mail", "/Mail"), ("/Admin", "/Platform/Tenants"), ("/Admin/Domains", "/Platform/Tenants"), ("/Account", "/Platform/Tenants"), (Page, "/Platform/Tenants") })
+        foreach (string page in new[] { "/Mail", "/Admin", "/Admin/Domains", "/Account", Page })
         {
             string html = await admin.GetStringAsync(page);
-            string bar = Between(html, Bar, "</form>");
+            string bar = Between(html, Bar, "<main");
             Assert.Contains($"You are in <strong>{await NameAsync(foreign)}</strong> as a platform administrator.", bar);
-            Assert.Equal((page, home.ToString(CultureInfo.InvariantCulture), back), (page, Field(bar, "tenantId"), Field(bar, "returnUrl")));
+            if (page == "/Mail")
+            {
+                Assert.Equal((home.ToString(CultureInfo.InvariantCulture), "/Mail"), (Field(bar, "tenantId"), Field(bar, "returnUrl")));   // from the mail to the own mail
+            }
+            else
+            {
+                Assert.Contains("href=\"/Platform/Tenants\"", bar);   // a link: opening the platform goes home by itself
+                Assert.DoesNotContain("<form", bar);
+            }
+
             Assert.Equal(foreign, Choices(html)[0].Id);   // the popup names it first, marked, although they do not belong to it
             Assert.True(Choices(html)[0].IsOpen);
         }
@@ -101,10 +157,265 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         Assert.All(Choices(platform), c => Assert.False(c.IsOpen));
         Assert.Contains("aria-current=\"page\"", Between(platform, Popup, "</body>"));
 
-        // the button of the bar leads home and to the list of all companies
-        HttpResponseMessage back2 = await SwitchAsync(admin, "/Admin", home, "/Platform/Tenants");
-        Assert.Equal("/Platform/Tenants", back2.Headers.Location!.OriginalString);
-        Assert.DoesNotContain(Bar, await admin.GetStringAsync("/Admin"));
+        // the button of the bar leads home
+        await SwitchAsync(admin, "/Mail", home, "/Mail");
+        Assert.DoesNotContain(Bar, await admin.GetStringAsync("/Mail"));
+    }
+
+    // ---- what changes the company of a session, and what does not ---------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task Opening_the_platform_leaves_the_foreign_company()
+    {
+        (long foreign, long home) = (await CompanyAsync("Foreign"), await HomeAsync());
+        HttpClient admin = await AdministratorAsync();
+        foreach (string page in new[] { "/Platform/Tenants", "/platform/", "/Platform/Tenants/Edit?Id=" + foreign.ToString(CultureInfo.InvariantCulture) + "&x=%C3%A4%20b" })
+        {
+            await SwitchAsync(admin, "/Account", foreign, "/Admin");
+            Assert.Equal(foreign, await OpenAsync(admin));
+
+            HttpResponseMessage answer = await VisitAsync(admin, page);
+            Assert.Equal((page, HttpStatusCode.Redirect, page), (page, answer.StatusCode, answer.Headers.Location?.OriginalString));   // to the same page, once
+            Assert.Equal((page, HttpStatusCode.OK), (page, (await VisitAsync(admin, page)).StatusCode));
+            Assert.Equal((page, home), (page, await OpenAsync(admin)));
+        }
+
+        // a company they belong to is one of their own: it stays open
+        User administrator = await WorkAsync((_, db) => db.Users.IgnoreQueryFilters().SingleAsync(u => u.Username == PlatformFactory.AdminUser));
+        await JoinAsync(administrator, foreign);
+        await SwitchAsync(admin, "/Account", foreign, "/Admin");
+        Assert.Equal(HttpStatusCode.OK, (await VisitAsync(admin, "/Platform/Tenants")).StatusCode);
+        Assert.Equal(foreign, await OpenAsync(admin));
+    }
+
+    [DbFact]
+    public async Task A_get_never_switches_except_a_page_of_the_platform_out_of_a_foreign_company()
+    {
+        (long north, long foreign) = (await CompanyAsync("North"), await CompanyAsync("Foreign", slug: "foreign"));
+        HttpClient admin = await AdministratorAsync();
+        await SwitchAsync(admin, "/Account", foreign, "/Admin");
+
+        // a script, a tool, a page the browser fetches ahead of a click, a page that is none
+        foreach ((string page, string? accept, string? purpose) in new[]
+        {
+            ("/Platform/Backup?handler=Status", "application/json", null), ("/Platform/Tenants", null, null), ("/Platform/Tenants", "*/*", null),
+            ("/Platform/Tenants", "text/html", "prefetch"), ("/Platform/Tenants", "text/html", "prefetch;prerender"), ("/Platform/Nowhere", "text/html", null), ("/Platformer", "text/html", null),
+        })
+        {
+            HttpResponseMessage answer = await VisitAsync(admin, page, accept, purpose);
+            Assert.NotEqual((page, accept, purpose, HttpStatusCode.Redirect), (page, accept, purpose, answer.StatusCode));
+            Assert.Equal((page, accept, purpose, foreign), (page, accept, purpose, await OpenAsync(admin)));
+        }
+
+        // neither does any other page, whatever stands behind it
+        foreach (string page in new[] { "/", "/Mail", $"/Mail?company={north}", "/Admin", "/Account", Page, $"/Account/SwitchTenant?tenantId={north}", $"/Admin?__company={north}", "/t/foreign" })
+        {
+            await VisitAsync(admin, page);
+            Assert.Equal((page, foreign), (page, await OpenAsync(admin)));
+        }
+
+        // somebody who is no platform administrator gets no page of the platform, and no other company
+        User person = await PersonAsync(north, "ann");
+        await JoinAsync(person, foreign);
+        HttpClient browser = await SignedInAsync(person);
+        await SwitchAsync(browser, "/Account", foreign, "/Account");
+        Assert.Contains("/Account/AccessDenied", (await VisitAsync(browser, "/Platform/Tenants")).Headers.Location!.OriginalString);
+        Assert.Equal(foreign, await OpenAsync(browser));
+    }
+
+    [DbFact]
+    public async Task The_address_of_a_company_starts_the_session_there_only_for_those_who_belong_to_it()
+    {
+        string slug = "west-" + Guid.NewGuid().ToString("N")[..8];
+        (long north, long west) = (await CompanyAsync("North"), await CompanyAsync("West", slug: slug));
+        User member = await PersonAsync(north, "ann"), stranger = await PersonAsync(north, "bob");
+        await JoinAsync(member, west);
+        async Task<string?> LeadsToAsync(HttpClient browser, string address) => (await VisitAsync(browser, address)).Headers.Location?.OriginalString;
+
+        // nobody is signed in: its sign-in page, whatever the name is; the session starts there for a member, at home for everybody else
+        Assert.Equal("/Account/Login?t=" + slug, await LeadsToAsync(site.Browser(), "/t/" + slug));
+        Assert.Equal("/Account/Login?t=no%20such", await LeadsToAsync(site.Browser(), "/t/no%20such"));
+        HttpClient ann = await SignedInAsync(member, "/Account/Login?t=" + slug), bob = await SignedInAsync(stranger, "/Account/Login?t=" + slug);
+        Assert.Equal((west, north), (await OpenAsync(ann), await OpenAsync(bob)));
+
+        // signed in already: a member comes to the mail of that company, which asks before it changes; nothing has changed yet
+        await SwitchAsync(ann, "/Account", north, "/Account");
+        Assert.Equal($"/Mail?company={west}", await LeadsToAsync(ann, "/t/" + slug));
+        Assert.Equal($"/Mail?company={west}", await LeadsToAsync(ann, "/T/" + slug.ToUpperInvariant() + "/"));
+        Assert.Equal(north, await OpenAsync(ann));
+
+        // somebody who does not belong to it, and a name nobody has: the same answer
+        foreach (string address in new[] { "/t/" + slug, "/t/no-such-company" })
+        {
+            Assert.Equal((address, "/"), (address, await LeadsToAsync(bob, address)));
+            Assert.Contains("This company cannot be opened.", await bob.GetStringAsync("/Account"));
+            Assert.Equal(north, await OpenAsync(bob));
+        }
+
+        // without the right to use mail where they are now: the page with the companies
+        await WorkAsync((_, db) => db.UserRoles.IgnoreQueryFilters().Where(r => r.UserId == member.Id && r.Role!.TenantId == north).ExecuteDeleteAsync());
+        site.Services.GetRequiredService<SessionCache>().InvalidateUser(member.Id);
+        Assert.Equal(Page, await LeadsToAsync(ann, "/t/" + slug));
+    }
+
+    [DbFact]
+    public async Task Somebody_a_visited_company_binds_to_a_second_factor_goes_home_again()
+    {
+        (long north, long strict) = (await CompanyAsync("North"), await CompanyAsync("Strict"));
+        User person = await PersonAsync(north, "ann");
+        await JoinAsync(person, strict);
+        await WorkAsync((_, db) => db.Tenants.Where(t => t.Id == strict).ExecuteUpdateAsync(set => set.SetProperty(t => t.TwoFactorMode, TwoFactorMode.Everyone)));
+
+        HttpClient browser = await SignedInAsync(person);
+        await SwitchAsync(browser, "/Account", strict, "/Account");
+        foreach (string page in new[] { "/", "/Mail", Page, "/Account/Login", "/Account/Login?again=1", "/Account/Login?again=1&returnUrl=%2FAccount%2FSecurity", "/t/nowhere", "/Account/SwitchTenant" })
+        {
+            Assert.Equal((page, "/Account/Security"), (page, await EndsAtAsync(browser, page)));   // held there, and never sent round in circles
+        }
+
+        // the popup is on that page, and its choice counts
+        string held = await browser.GetStringAsync("/Account/Security");
+        Assert.Equal([(north, false), (strict, true)], Choices(held));
+        HttpResponseMessage answer = await SwitchAsync(browser, "/Account/Security", north, Field(Between(held, Popup, "</form>"), "returnUrl"));
+        Assert.Equal("/Account/Security", answer.Headers.Location!.OriginalString);
+        Assert.Equal(north, await OpenAsync(browser));
+        Assert.Equal("/Mail", await EndsAtAsync(browser, "/"));
+    }
+
+    // ---- a form that was opened while another company was open ------------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task A_form_filled_in_for_another_company_changes_nothing()
+    {
+        (long north, long south) = (await CompanyAsync("North"), await CompanyAsync("South"));
+        User boss = await PersonAsync(north, "boss", administrator: true);
+        await JoinAsync(boss, south, administrator: true);
+        foreach (long company in new[] { north, south })
+        {
+            await QueueAsync(company, OutboundStatus.Sent);
+            await QueueAsync(company, OutboundStatus.Failed);
+        }
+
+        // two tabs of one browser: the queue of the one company is open while the other tab changes to the other company
+        HttpClient browser = await SignedInAsync(boss);
+        Dictionary<string, string> before = await SignIn.HiddenFieldsAsync(browser, "/Admin/Queue");
+        Assert.Equal(north.ToString(CultureInfo.InvariantCulture), before[CompanyField.Name]);
+        await SwitchAsync(browser, "/Account", south, "/Admin");
+        var unnamed = new Dictionary<string, string>(before);
+        unnamed.Remove(CompanyField.Name);
+
+        foreach (Dictionary<string, string> hidden in new[] { before, unnamed })
+        {
+            foreach (string handler in new[] { "ClearFinished", "RetryAllFailed" })
+            {
+                HttpResponseMessage answer = await SignIn.PostAsync(browser, hidden, "/Admin/Queue?handler=" + handler);
+                Assert.Equal((HttpStatusCode.Redirect, "/Admin"), (answer.StatusCode, answer.Headers.Location!.OriginalString));
+                Assert.Contains($"You are working in {await NameAsync(south)} now. Nothing was changed.", await browser.GetStringAsync("/Admin"));
+            }
+
+            HttpResponseMessage added = await SignIn.PostAsync(browser, hidden, "/Admin/Domains/Edit", new() { ["Input.Name"] = "wrong-tab.example", ["Input.Kind"] = "Local" });
+            Assert.Equal("/Admin", added.Headers.Location!.OriginalString);
+        }
+
+        Assert.Equal([OutboundStatus.Sent, OutboundStatus.Failed], await QueueOfAsync(north));
+        Assert.Equal([OutboundStatus.Sent, OutboundStatus.Failed], await QueueOfAsync(south));
+        Assert.False(await WorkAsync((_, db) => db.Domains.IgnoreQueryFilters().AnyAsync(d => d.Name == "wrong-tab.example")));
+
+        // the form of the company that is open does what it says, there and only there
+        await SignIn.PostAsync(browser, "/Admin/Queue", "/Admin/Queue?handler=ClearFinished");
+        await SignIn.PostAsync(browser, "/Admin/Queue", "/Admin/Queue?handler=RetryAllFailed");
+        Assert.Equal([OutboundStatus.Pending], await QueueOfAsync(south));
+        Assert.Equal([OutboundStatus.Sent, OutboundStatus.Failed], await QueueOfAsync(north));
+    }
+
+    [DbFact]
+    public async Task Every_form_of_the_administration_and_of_the_rules_is_turned_away_when_it_is_for_another_company()
+    {
+        long foreign = await CompanyAsync("Foreign");
+        HttpClient admin = await AdministratorAsync();
+        Dictionary<string, string> before = await SignIn.HiddenFieldsAsync(admin, "/Admin/Domains/Edit"), unnamed = new(before);
+        unnamed.Remove(CompanyField.Name);
+        await SwitchAsync(admin, "/Account", foreign, "/Admin");
+        int logged = await WorkAsync((_, db) => db.ActivityLogs.IgnoreQueryFilters().CountAsync());
+
+        List<(string Address, string Area)> handlers = await PostHandlersAsync();
+        Assert.True(handlers.Count > 40, $"{handlers.Count} handlers");
+        foreach ((string address, string area) in handlers)
+        {
+            foreach (Dictionary<string, string> hidden in new[] { before, unnamed })
+            {
+                HttpResponseMessage answer = await SignIn.PostAsync(admin, hidden, address);
+                Assert.Equal((address, HttpStatusCode.Redirect, area), (address, answer.StatusCode, answer.Headers.Location?.OriginalString));
+            }
+        }
+
+        // nothing ran: not even the line that says what a platform administrator did in this company
+        Assert.Equal(logged, await WorkAsync((_, db) => db.ActivityLogs.IgnoreQueryFilters().CountAsync()));
+        Assert.Equal(foreign, await OpenAsync(admin));
+    }
+
+    [DbFact]
+    public async Task Every_form_that_is_shown_says_its_company_also_after_an_error_and_with_a_file()
+    {
+        long foreign = await CompanyAsync("Foreign");
+        await QueueAsync(foreign, OutboundStatus.Failed);
+        HttpClient admin = await AdministratorAsync();
+        await SwitchAsync(admin, "/Account", foreign, "/Admin");
+
+        int forms = 0;
+        foreach (string page in (await PostHandlersAsync()).Select(h => h.Address.Split('?')[0]).Distinct())
+        {
+            HttpResponseMessage answer = await admin.GetAsync(page);
+            if (answer.StatusCode == HttpStatusCode.OK)   // the others are about one thing and want its number
+            {
+                forms += OwnForms(await answer.Content.ReadAsStringAsync(), page, foreign);
+            }
+        }
+
+        Assert.True(forms >= 14, $"{forms} forms");   // the eleven pages that make something new or hold settings, and the queue with its three
+        Assert.Equal(3, OwnForms(await admin.GetStringAsync("/Admin/Queue"), "/Admin/Queue", foreign));   // the row and the two hidden forms the buttons below the list belong to
+
+        // the page comes back with an error: the form is still for this company
+        HttpResponseMessage refused = await SignIn.PostAsync(admin, "/Admin/Domains/Edit", "/Admin/Domains/Edit", new() { ["Input.Name"] = "" });
+        Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
+        Assert.Equal(1, OwnForms(await refused.Content.ReadAsStringAsync(), "/Admin/Domains/Edit", foreign));
+
+        // with a file the fields travel in parts, the company among them
+        Dictionary<string, string> hidden = await SignIn.HiddenFieldsAsync(admin, "/Admin/Branding");
+        await SwitchAsync(admin, "/Account", await HomeAsync(), "/Admin");
+        Assert.Equal("/Admin", (await UploadLogoAsync(admin, hidden)).Headers.Location!.OriginalString);
+        Assert.False(await WorkAsync((_, db) => db.TenantBrandings.IgnoreQueryFilters().AnyAsync(b => b.Website == "https://logo.example")));
+        await SwitchAsync(admin, "/Account", foreign, "/Admin");
+        Assert.NotEqual("/Admin", (await UploadLogoAsync(admin, hidden)).Headers.Location?.OriginalString);
+        Assert.Equal(foreign, await WorkAsync((_, db) => db.TenantBrandings.IgnoreQueryFilters().Where(b => b.Website == "https://logo.example").Select(b => b.TenantId).SingleAsync()));
+
+        // a body that is no form names no company
+        using var json = new StringContent("{\"__company\":" + foreign.ToString(CultureInfo.InvariantCulture) + "}", MediaTypeHeaderValue.Parse("application/json"));
+        Assert.Equal("/Admin", (await admin.PostAsync("/Admin/Queue?handler=ClearFinished", json)).Headers.Location!.OriginalString);
+    }
+
+    /// <summary>The usual case of somebody with two companies: an administrator at home, only mail in the other one. "No access" would tell them nothing.</summary>
+    [DbFact]
+    public async Task Somebody_who_may_not_administer_the_open_company_still_reads_what_became_of_the_form()
+    {
+        (long north, long south) = (await CompanyAsync("North"), await CompanyAsync("South"));
+        User boss = await PersonAsync(north, "boss", administrator: true);
+        await JoinAsync(boss, south);
+        HttpClient browser = await SignedInAsync(boss);
+        Dictionary<string, string> before = await SignIn.HiddenFieldsAsync(browser, "/Admin/Domains/Edit");
+        await SwitchAsync(browser, "/Account", south, "/Account");
+        await browser.GetStringAsync("/Account");   // reads the notice of the change
+
+        HttpResponseMessage answer = await SignIn.PostAsync(browser, before, "/Admin/Domains/Edit", new() { ["Input.Name"] = "wrong-tab-too.example" });
+        Assert.Equal("/Admin", answer.Headers.Location!.OriginalString);
+        Assert.Equal("/Account", await EndsAtAsync(browser, "/Admin"));
+        await SignIn.PostAsync(browser, before, "/Admin/Domains/Edit", new() { ["Input.Name"] = "wrong-tab-too.example" });
+        Assert.Contains($"You are working in {await NameAsync(south)} now. Nothing was changed.", await browser.GetStringAsync("/Account"));
+
+        // with the number of the open company it is the right that is missing, and nobody without a session gets as far as this
+        Assert.Contains("/Account/AccessDenied", (await SignIn.PostAsync(browser, "/Account", "/Admin/Domains/Edit")).Headers.Location!.OriginalString);
+        Assert.Contains("/Account/Login", (await site.Browser().PostAsync("/Admin/Domains/Edit", new FormUrlEncodedContent(before))).Headers.Location!.OriginalString);
+        Assert.False(await WorkAsync((_, db) => db.Domains.IgnoreQueryFilters().AnyAsync(d => d.Name == "wrong-tab-too.example")));
     }
 
     [DbFact]
@@ -133,7 +444,7 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         HttpClient admin = site.Browser();
         await SignIn.LocalAsync(admin, "/Account/Login");
         await SwitchAsync(admin, "/Account", marked, "/Admin");
-        await HoldsAsTextAsync(admin, "/Admin", Bar, "</form>");
+        await HoldsAsTextAsync(admin, "/Admin", Bar, "</a>");
         await HoldsAsTextAsync(admin, "/Mail", Bar, "</form>");
     }
 
@@ -301,8 +612,17 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         Assert.Contains("handler=AddMe", card);
         Assert.DoesNotContain("Guest", card);
         Assert.DoesNotContain("handler=Leave", card);
+        Assert.Equal(foreign.ToString(CultureInfo.InvariantCulture), Field(card, "tenantId"));
 
+        // the page was opened before another tab changed the company
+        long other = await CompanyAsync("Other");
+        await PostAsync(admin, "AddMe", "tenantId", other);
+        Assert.Contains($"You are working in {await NameAsync(foreign)} now. Nothing was changed.", await admin.GetStringAsync(Page));
         await PostAsync(admin, "AddMe");
+        Assert.Contains("Nothing was changed.", await admin.GetStringAsync(Page));
+        Assert.Equal(0, await WorkAsync((_, db) => db.TenantMemberships.IgnoreQueryFilters().CountAsync(m => m.TenantId == other || m.TenantId == foreign)));
+
+        await PostAsync(admin, "AddMe", "tenantId", foreign);
         html = await admin.GetStringAsync(Page);
         Assert.Contains($"You belong to {await NameAsync(foreign)} now.", html);
         Assert.DoesNotContain(Bar, html);
@@ -312,7 +632,7 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         (long north, long south) = (await CompanyAsync("North"), await CompanyAsync("South"));
         User person = await PersonAsync(north, "lea");
         HttpClient browser = await SignedInAsync(person);
-        await PostAsync(browser, "AddMe");
+        await PostAsync(browser, "AddMe", "tenantId", north);
         Assert.Contains("You are not allowed to do this.", await browser.GetStringAsync(Page));
         Assert.False(await BelongsAsync(person, south));
     }
@@ -334,10 +654,15 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         return await work(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<MatMailDbContext>());
     }
 
-    private Task<long> CompanyAsync(string name, bool exact = false) => WorkAsync(async (services, _) =>
+    private Task<long> CompanyAsync(string name, bool exact = false, string? slug = null) => WorkAsync(async (services, db) =>
     {
         (Tenant? company, string? error) = await services.GetRequiredService<TenantService>().CreateAsync(exact ? name : $"{name} {Guid.NewGuid().ToString("N")[..8]}", null);
         Assert.Null(error);
+        if (slug is not null)
+        {
+            await db.Tenants.Where(t => t.Id == company!.Id).ExecuteUpdateAsync(set => set.SetProperty(t => t.Slug, slug));
+        }
+
         return company!.Id;
     });
 
@@ -345,24 +670,31 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
 
     private Task<long> HomeAsync() => WorkAsync((_, db) => db.Users.IgnoreQueryFilters().Where(u => u.Username == PlatformFactory.AdminUser).Select(u => u.TenantId).SingleAsync());
 
-    private Task<User> PersonAsync(long home, string name, bool confirmed = true) => WorkAsync(async (services, db) =>
+    private Task<User> PersonAsync(long home, string name, bool confirmed = true, bool administrator = false, bool email = true) => WorkAsync(async (services, db) =>
     {
         string username = $"{name}-{Guid.NewGuid().ToString("N")[..8]}";
         (User? user, string? error) = await services.GetRequiredService<UserService>().CreateAsync(
-            new UserInput { Username = username, DisplayName = username, Password = PlatformFactory.AdminPassword, RoleIds = [await RoleAsync(db, home)], CreateMailbox = false }, home);
+            new UserInput { Username = username, DisplayName = username, Password = PlatformFactory.AdminPassword, RoleIds = [await RoleAsync(db, home, administrator)], CreateMailbox = false }, home);
         Assert.Null(error);
-        user!.SetEmail(username + "@example.org", confirmed ? DateTime.UtcNow : null);
-        await db.SaveChangesAsync();
-        return user;
+        if (email)
+        {
+            user!.SetEmail(username + "@example.org", confirmed ? DateTime.UtcNow : null);
+            await db.SaveChangesAsync();
+        }
+
+        return user!;
     });
 
-    private static Task<long> RoleAsync(MatMailDbContext db, long company)
-        => db.Roles.IgnoreQueryFilters().Where(r => r.TenantId == company && r.Name == TenantService.UserRoleName).Select(r => r.Id).SingleAsync();
+    private static Task<long> RoleAsync(MatMailDbContext db, long company, bool administrator = false)
+    {
+        string name = administrator ? TenantService.AdministratorRoleName : TenantService.UserRoleName;
+        return db.Roles.IgnoreQueryFilters().Where(r => r.TenantId == company && r.Name == name).Select(r => r.Id).SingleAsync();
+    }
 
-    private Task<int> JoinAsync(User person, long company) => WorkAsync(async (services, db) =>
+    private Task<int> JoinAsync(User person, long company, bool administrator = false) => WorkAsync(async (services, db) =>
     {
         db.TenantMemberships.Add(new TenantMembership { TenantId = company, UserId = person.Id });
-        db.UserRoles.Add(new UserRole { UserId = person.Id, RoleId = await RoleAsync(db, company) });
+        db.UserRoles.Add(new UserRole { UserId = person.Id, RoleId = await RoleAsync(db, company, administrator) });
         int saved = await db.SaveChangesAsync();
         services.GetRequiredService<SessionCache>().InvalidateUser(person.Id);
         return saved;
@@ -383,8 +715,66 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
     private Task<bool> BelongsAsync(User person, long company)
         => WorkAsync((_, db) => db.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => m.TenantId == company && m.UserId == person.Id));
 
-    private Task<long> MailboxAsync(long company, string name, MailboxType type, long? owner)
-        => WorkAsync(async (services, _) => (await services.GetRequiredService<MailboxService>().CreateMailboxAsync(name, type, owner, company)).Id);
+    private Task<long> MailboxAsync(long company, string name, MailboxType type, long? owner, string? address = null) => WorkAsync(async (services, db) =>
+    {
+        long id = (await services.GetRequiredService<MailboxService>().CreateMailboxAsync(name, type, owner, company)).Id;
+        if (address is not null)
+        {
+            db.MailboxAliases.Add(new MailboxAlias { TenantId = company, MailboxId = id, Address = address, IsPrimary = true });
+            await db.SaveChangesAsync();
+            services.GetRequiredService<SessionCache>().Clear();
+        }
+
+        return id;
+    });
+
+    private Task<int> QueueAsync(long company, OutboundStatus status) => WorkAsync((_, db) =>
+    {
+        db.OutboundMessages.Add(new OutboundMessage { TenantId = company, EnvelopeFrom = "from@example.org", Recipients = ["to@example.com"], Subject = "Queued", Raw = [1], SizeBytes = 1, Status = status, NextAttemptDate = DateTime.UtcNow });
+        return db.SaveChangesAsync();
+    });
+
+    private Task<List<OutboundStatus>> QueueOfAsync(long company)
+        => WorkAsync((_, db) => db.OutboundMessages.IgnoreQueryFilters().Where(o => o.TenantId == company).OrderBy(o => o.Id).Select(o => o.Status).ToListAsync());
+
+    /// <summary>Every handler that takes a form below /Admin and /Account/Rules, and where a form that is turned away leads.</summary>
+    private async Task<List<(string Address, string Area)>> PostHandlersAsync()
+    {
+        var loader = site.Services.GetRequiredService<PageLoader>();
+        var handlers = new List<(string, string)>();
+        foreach (PageActionDescriptor page in site.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items.OfType<PageActionDescriptor>())
+        {
+            string area = page.ViewEnginePath.StartsWith("/Admin/", StringComparison.Ordinal) ? "/Admin" : page.ViewEnginePath.StartsWith("/Account/Rules/", StringComparison.Ordinal) ? "/Account/Rules" : string.Empty;
+            if (area.Length > 0)
+            {
+                CompiledPageActionDescriptor compiled = await loader.LoadAsync(page, EndpointMetadataCollection.Empty);
+                handlers.AddRange(compiled.HandlerMethods.Where(h => HttpMethods.IsPost(h.HttpMethod))
+                    .Select(h => ("/" + page.AttributeRouteInfo!.Template + (h.Name is null ? string.Empty : "?handler=" + h.Name), area)));
+            }
+        }
+
+        return handlers;
+    }
+
+    /// <summary>Counts the forms of a page that lead back to the page itself; every one of them has to be for the company.</summary>
+    private static int OwnForms(string html, string page, long company)
+    {
+        List<string> own = Regex.Matches(html, "<form\\b[^>]*method=\"post\".*?</form>", RegexOptions.Singleline).Select(m => m.Value).Where(f => !Regex.IsMatch(f, "^<form[^>]*action=\"/Account/(?!Rules)")).ToList();
+        Assert.All(own, form => Assert.True(Field(form, CompanyField.Name + "\" type=\"hidden") == company.ToString(CultureInfo.InvariantCulture), $"{page}: {form}"));
+        return own.Count;
+    }
+
+    private static Task<HttpResponseMessage> UploadLogoAsync(HttpClient browser, Dictionary<string, string> hidden)
+    {
+        var form = new MultipartFormDataContent();
+        foreach ((string name, string value) in hidden.Append(new("Input.Website", "https://logo.example")))
+        {
+            form.Add(new StringContent(value), name);
+        }
+
+        form.Add(new ByteArrayContent([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0]), "Logo", "logo.png");
+        return browser.PostAsync("/Admin/Branding", form);
+    }
 
     private Task<int> GiveAsync(long company, long mailbox, long person, MailboxAccess access, long? giver) => WorkAsync(async (_, db) =>
     {
@@ -394,10 +784,56 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         return await db.MailboxPermissions.IgnoreQueryFilters().Where(p => p.Id == given.Id).ExecuteUpdateAsync(set => set.SetProperty(p => p.CreateUserId, giver));
     });
 
-    private async Task<HttpClient> SignedInAsync(User person)
+    private async Task<HttpClient> AdministratorAsync()
     {
         HttpClient browser = site.Browser();
-        HttpResponseMessage answer = await SignIn.PostAsync(browser, "/Account/Login", "/Account/Login", new()
+        await SignIn.LocalAsync(browser, "/Account/Login");
+        return browser;
+    }
+
+    /// <summary>Opens an address the way a browser does it for a person.</summary>
+    private static Task<HttpResponseMessage> VisitAsync(HttpClient browser, string address, string? accept = "text/html,application/xhtml+xml,*/*;q=0.8", string? purpose = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, address);
+        if (accept is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Accept", accept);
+        }
+
+        if (purpose is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Sec-Purpose", purpose);
+        }
+
+        return browser.SendAsync(request);
+    }
+
+    /// <summary>Follows the redirects like a browser, and gives up when they do not end.</summary>
+    private static async Task<string> EndsAtAsync(HttpClient browser, string address)
+    {
+        for (int step = 0; step < 6; step++)
+        {
+            HttpResponseMessage answer = await VisitAsync(browser, address);
+            if (answer.StatusCode != HttpStatusCode.Redirect)
+            {
+                Assert.Equal((address, HttpStatusCode.OK), (address, answer.StatusCode));
+                return address;
+            }
+
+            address = answer.Headers.Location!.OriginalString;
+        }
+
+        return "round in circles";
+    }
+
+    /// <summary>The company the session has open, as its pages say it.</summary>
+    private static async Task<long> OpenAsync(HttpClient browser)
+        => long.Parse(Regex.Match(await browser.GetStringAsync("/Account/Security"), "data-company=\"(\\d+)\"").Groups[1].Value, CultureInfo.InvariantCulture);
+
+    private async Task<HttpClient> SignedInAsync(User person, string page = "/Account/Login")
+    {
+        HttpClient browser = site.Browser();
+        HttpResponseMessage answer = await SignIn.PostAsync(browser, page, page, new()
         {
             ["Input.LoginName"] = person.Username!,
             ["Input.Password"] = PlatformFactory.AdminPassword,
@@ -420,6 +856,13 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
     /// <summary>The companies of the popup, and which one is marked.</summary>
     private static List<(long Id, bool IsOpen)> Choices(string html)
         => ChoiceRegex().Matches(Between(html, Popup, "</body>")).Select(m => (long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), m.Groups[2].Value == "true")).ToList();
+
+    /// <summary>What stands below the name of the open company; null: nothing.</summary>
+    private static string? SecondLine(string html, string start, string end) => Small(Between(html, start, end)).SingleOrDefault();
+
+    private static List<string> Small(string html) => Regex.Matches(html, "<small[^>]*>(.*?)</small>").Select(m => WebUtility.HtmlDecode(m.Groups[1].Value)).ToList();
+
+    private static string Shown(string html) => WebUtility.HtmlDecode(html[(html.IndexOf('>') + 1)..]);
 
     private static string Card(string html, string name)
         => html.Split("<section class=\"mat-card mm-company-card\">").Skip(1).Single(c => c.Contains($">{name}</h2>")).Split("</section>")[0];

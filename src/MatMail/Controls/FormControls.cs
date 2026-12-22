@@ -15,13 +15,41 @@ using Microsoft.Extensions.Localization;
 namespace MatMail.Controls;
 
 /// <summary>
+/// The hidden field that says for which company a form was made: the open company belongs to the session, so it can be another one by the time the form is
+/// sent (<see cref="CompanyFormMiddleware"/>). Every <c>mm-form</c> carries it beside the anti-forgery token, and so does a plain POST form
+/// (<see cref="CompanyFieldTagHelper"/>). Nobody signed in: no company, no field.
+/// </summary>
+public static class CompanyField
+{
+    public const string Name = "__company";
+
+    /// <summary>"off": Firefox keeps what a hidden field held when a page is loaded again, and that would be the company of before.</summary>
+    public static IHtmlContent Html(CurrentUser current) => current is { IsAuthenticated: true, TenantId: long company }
+        ? new HtmlString($"<input name=\"{Name}\" type=\"hidden\" value=\"{company.ToString(CultureInfo.InvariantCulture)}\" autocomplete=\"off\" />")
+        : HtmlString.Empty;
+}
+
+/// <summary>Gives a plain POST form the field <see cref="CompanyField"/>. A form with an address of its own leads to another page (another company, sign out).</summary>
+[HtmlTargetElement("form", Attributes = "[method=post]")]
+public sealed class CompanyFieldTagHelper(CurrentUser current) : TagHelper
+{
+    public override void Process(TagHelperContext context, TagHelperOutput output)
+    {
+        if (!context.AllAttributes.ContainsName("action"))
+        {
+            output.PostContent.AppendHtml(CompanyField.Html(current));
+        }
+    }
+}
+
+/// <summary>
 /// The one form of the application: a POST form (<c>novalidate</c>: the toolkit shows the messages, the browser's bubbles stay away, FORM-05) with the
-/// anti-forgery token and, when the server found errors, the summary on top that links to every field (A11Y-04).
+/// anti-forgery token, the company it is for and, when the server found errors, the summary on top that links to every field (A11Y-04).
 /// Fields (<c>mm-field</c>, <c>mm-picker</c>), sections (<c>mm-form-section</c>) and the button row go inside.
 /// Usage: &lt;mm-form&gt;…&lt;/mm-form&gt;
 /// </summary>
 [HtmlTargetElement("mm-form")]
-public sealed class FormTagHelper(IHtmlGenerator generator, IStringLocalizer<SharedResource> l, Toolkit toolkit) : TagHelper
+public sealed class FormTagHelper(IHtmlGenerator generator, IStringLocalizer<SharedResource> l, Toolkit toolkit, CurrentUser current) : TagHelper
 {
     [HtmlAttributeName("method")]
     public string Method { get; set; } = "post";
@@ -71,6 +99,7 @@ public sealed class FormTagHelper(IHtmlGenerator generator, IStringLocalizer<Sha
         if (string.Equals(Method, "post", StringComparison.OrdinalIgnoreCase))
         {
             output.PostContent.AppendHtml(generator.GenerateAntiforgery(ViewContext));
+            output.PostContent.AppendHtml(CompanyField.Html(current));
         }
     }
 

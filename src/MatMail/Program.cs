@@ -251,9 +251,11 @@ app.UseRequestLocalization(app.Services.GetRequiredService<IOptions<RequestLocal
 app.UseMiddleware<SetupRedirectMiddleware>();
 app.UseMiddleware<MustChangePasswordMiddleware>();
 app.UseMiddleware<TwoFactorSetupMiddleware>();
+app.UseMiddleware<CompanyFormMiddleware>();   // a form of the administration that was opened while another company was open changes nothing
 app.UseAuthorization();
-app.UseMiddleware<PlatformAdminAuditMiddleware>();
-app.UseMiddleware<ServerNameMiddleware>();   // while the server has no name of its own: the one a platform administrator opens it under   // what a platform administrator changes in another tenant goes into its log
+app.UseMiddleware<PlatformHomeMiddleware>();   // whoever opens the platform leaves the company they were looking into
+app.UseMiddleware<PlatformAdminAuditMiddleware>();   // what a platform administrator changes in another tenant goes into its log
+app.UseMiddleware<ServerNameMiddleware>();   // while the server has no name of its own: the one a platform administrator opens it under
 
 app.MapGet("/healthz", async (MatMailDbContext db, CancellationToken cancel) =>
 {
@@ -302,8 +304,23 @@ app.MapGet("/manifest.webmanifest", async (HttpContext http, BrandingService bra
     return Results.Text(json, "application/manifest+json");
 }).AllowAnonymous();
 
-// A tenant's own sign-in address: /t/<name>.
-app.MapGet("/t/{slug}", (string slug) => Results.Redirect("/Account/Login?t=" + Uri.EscapeDataString(slug))).AllowAnonymous();
+// A tenant's own address: /t/<name>. It is its sign-in page. Whoever is signed in already goes to its mail when they belong to it; a link never changes the
+// tenant of a session, so the mail client asks first.
+app.MapGet("/t/{slug}", async (string slug, HttpContext http, CurrentUser user, BrandingService branding, Microsoft.Extensions.Localization.IStringLocalizer<SharedResource> l, CancellationToken cancel) =>
+{
+    if (!user.IsAuthenticated)
+    {
+        return Results.Redirect("/Account/Login?t=" + Uri.EscapeDataString(slug));
+    }
+
+    if ((await branding.FindBySlugAsync(slug, cancel))?.TenantId is long tenant && user.Companies.Any(c => c.Id == tenant))
+    {
+        return Results.Redirect(user.Can(Permissions.MailUse) ? $"/Mail?company={tenant}" : "/Account/Companies");
+    }
+
+    http.Notify(l[MembershipService.CannotBeOpened].Value, NoticeKind.Warn);
+    return Results.Redirect("/");
+}).AllowAnonymous();
 
 // The pages of the whole installation moved from /Admin to /Platform: bookmarks and the links in older mails (a failed backup) still arrive.
 foreach (string moved in new[] { "Tenants", "Settings", "Backup" })

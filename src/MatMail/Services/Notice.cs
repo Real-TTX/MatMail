@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
 
 namespace MatMail.Services;
 
@@ -30,6 +31,15 @@ public static class NoticeExtensions
 
         page.TempData[TextKey] = text;
         page.TempData[KindKey] = kind.ToString();
+    }
+
+    /// <summary>For an answer that is no page (a middleware, a mapped address): the page it leads to shows the notice.</summary>
+    public static void Notify(this HttpContext http, string text, NoticeKind kind)
+    {
+        ITempDataDictionary data = http.RequestServices.GetRequiredService<ITempDataDictionaryFactory>().GetTempData(http);
+        data[TextKey] = text;
+        data[KindKey] = kind.ToString();
+        data.Save();
     }
 
     public static void NotifyNow(this PageModel page, string? text, NoticeKind kind = NoticeKind.Ok)

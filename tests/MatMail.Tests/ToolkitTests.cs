@@ -167,6 +167,31 @@ public partial class ToolkitTests
         Assert.True(found.Count == 0, string.Join(Environment.NewLine, found));
     }
 
+    /// <summary>
+    /// A form of the administration or of the mail rules has to say for which company it was opened (<see cref="CompanyField"/>), or it is turned away.
+    /// <c>mm-form</c> and a plain POST form without an address of its own get the field by themselves; one that is written in another way would not.
+    /// </summary>
+    [Fact]
+    public void Every_form_of_the_administration_and_of_the_rules_gets_the_field_of_the_company()
+    {
+        var found = new List<string>();
+        int forms = 0;
+        foreach (string file in Files(Path.Combine("Pages", "Admin"), "*.cshtml").Concat(Files(Path.Combine("Pages", "Account", "Rules"), "*.cshtml")))
+        {
+            foreach (string form in Regex.Matches(File.ReadAllText(file), @"<form\b[^>]*>", RegexOptions.IgnoreCase).Select(m => m.Value))
+            {
+                forms++;
+                if (!form.Contains("action=\"/Account/SwitchTenant\"", StringComparison.Ordinal) && (!form.Contains(" method=\"post\"", StringComparison.Ordinal) || Regex.IsMatch(form, @"\saction=")))
+                {
+                    found.Add($"{Path.GetRelativePath(Source, file)}: {form}");
+                }
+            }
+        }
+
+        Assert.True(forms >= 9, $"{forms} forms");
+        Assert.True(found.Count == 0, "Without the company: " + string.Join(Environment.NewLine, found));
+    }
+
     [Fact]
     public void No_script_of_the_app_opens_a_dialog_of_the_browser()
     {

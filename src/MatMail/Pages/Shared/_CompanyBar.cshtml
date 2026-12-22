@@ -2,8 +2,8 @@
 @inject ShellCompanies Companies
 @inject Toolkit Toolkit
 @*
-    A platform administrator in a company they do not belong to: always in sight, on every page and in every width, with one way out. From the mail it leads
-    to the own mail, else to the list of all companies, which is a page of the platform: the session goes home first.
+    A platform administrator in a company they do not belong to: always in sight, on every page and in every width, with one way out. From the mail it changes
+    to the own one, else it leads to the list of all companies: opening the platform leaves the company by itself (PlatformHomeMiddleware).
 *@
 @{
     var fromMail = Context.Request.Path.StartsWithSegments("/Mail");
@@ -14,12 +14,21 @@
     @Toolkit.Icon("shield")
     <p class="mm-company-bar__long">@Html.Raw(sentence)</p>
     <p class="mm-company-bar__short"><strong class="mat-truncate">@CurrentUser.TenantName</strong><small>@Companies.AsPlatformAdministrator</small></p>
-    <form method="post" action="/Account/SwitchTenant">
-        @Html.AntiForgeryToken()
-        <input type="hidden" name="tenantId" value="@CurrentUser.HomeTenantId" />
-        <input type="hidden" name="returnUrl" value="@(fromMail ? "/Mail" : "/Platform/Tenants")" />
-        <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" aria-label="@back" title="@back">
+    @if (fromMail)
+    {
+        <form method="post" action="/Account/SwitchTenant">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="tenantId" value="@CurrentUser.HomeTenantId" />
+            <input type="hidden" name="returnUrl" value="/Mail" />
+            <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" aria-label="@back" title="@back">
+                @Toolkit.Icon("back")<span class="mm-company-bar__long mat-truncate">@back</span><span class="mm-company-bar__short">@L["Back"]</span>
+            </button>
+        </form>
+    }
+    else
+    {
+        <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/Platform/Tenants" aria-label="@back" title="@back">
             @Toolkit.Icon("back")<span class="mm-company-bar__long mat-truncate">@back</span><span class="mm-company-bar__short">@L["Back"]</span>
-        </button>
-    </form>
+        </a>
+    }
 </div>

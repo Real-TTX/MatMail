@@ -95,10 +95,16 @@ public class CompaniesModel(
     }
 
     /// <summary>A platform administrator becomes an administrator of the company they have open.</summary>
-    public async Task<IActionResult> OnPostAddMeAsync()
+    public async Task<IActionResult> OnPostAddMeAsync(long tenantId)
     {
+        if (tenantId != current.TenantId)
+        {
+            this.Notify(string.Format(l[CompanyFormMiddleware.NothingChanged].Value, current.TenantName), NoticeKind.Warn);
+            return RedirectToPage();
+        }
+
         string joined = string.Format(l["You belong to {0} now."].Value, current.TenantName);
-        return Back(await memberships.AddSelfAsync(current.TenantId ?? 0), joined);
+        return Back(await memberships.AddSelfAsync(tenantId), joined);
     }
 
     public async Task<IActionResult> OnPostSendLinkAsync()

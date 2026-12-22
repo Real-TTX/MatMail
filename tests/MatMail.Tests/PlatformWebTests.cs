@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MatMail.Configuration;
+using MatMail.Controls;
 using MatMail.Data;
 using MatMail.Services;
 using MatMail.Tests.Support;
@@ -486,16 +487,40 @@ internal static partial class SignIn
         Assert.Equal(HttpStatusCode.Redirect, signedIn.StatusCode);
     }
 
-    /// <summary>Takes the anti-forgery token from <paramref name="page"/> and posts <paramref name="fields"/> to <paramref name="target"/>.</summary>
+    /// <summary>Takes what every form of <paramref name="page"/> carries (<see cref="HiddenFieldsAsync"/>) and posts <paramref name="fields"/> with it to <paramref name="target"/>.</summary>
     public static async Task<HttpResponseMessage> PostAsync(HttpClient browser, string page, string target, Dictionary<string, string>? fields = null)
+        => await PostAsync(browser, await HiddenFieldsAsync(browser, page), target, fields);
+
+    /// <summary>The same with the fields of a page that was opened before (another tab).</summary>
+    public static Task<HttpResponseMessage> PostAsync(HttpClient browser, IReadOnlyDictionary<string, string> hidden, string target, Dictionary<string, string>? fields = null)
+    {
+        var form = new Dictionary<string, string>(hidden);
+        foreach ((string name, string value) in fields ?? [])
+        {
+            form[name] = value;
+        }
+
+        return browser.PostAsync(target, new FormUrlEncodedContent(form));
+    }
+
+    /// <summary>The anti-forgery token of a page and, when somebody is signed in, the company its forms are for.</summary>
+    public static async Task<Dictionary<string, string>> HiddenFieldsAsync(HttpClient browser, string page)
     {
         string html = await browser.GetStringAsync(page);
         string token = TokenRegex().Match(html).Groups[1].Value;
         Assert.False(string.IsNullOrEmpty(token), $"No anti-forgery token on {page}");
-        var form = new Dictionary<string, string>(fields ?? []) { ["__RequestVerificationToken"] = token };
-        return await browser.PostAsync(target, new FormUrlEncodedContent(form));
+        var hidden = new Dictionary<string, string> { ["__RequestVerificationToken"] = token };
+        if (CompanyRegex().Match(html) is { Success: true } company)
+        {
+            hidden[CompanyField.Name] = company.Groups[1].Value;
+        }
+
+        return hidden;
     }
 
     [GeneratedRegex(@"name=""__RequestVerificationToken"" type=""hidden"" value=""([^""]+)""")]
     private static partial Regex TokenRegex();
+
+    [GeneratedRegex(@"name=""__company"" type=""hidden"" value=""(\d+)""")]
+    private static partial Regex CompanyRegex();
 }

@@ -135,6 +135,7 @@
                     @if (card.IsForeign)
                     {
                         <form method="post" asp-page-handler="AddMe">
+                            <input type="hidden" name="tenantId" value="@card.Id" />
                             <mm-button variant="secondary" small="true" icon="user-plus">@L["Add me"]</mm-button>
                         </form>
                     }

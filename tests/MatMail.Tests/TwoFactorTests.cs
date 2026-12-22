@@ -305,6 +305,60 @@ public class TwoFactorTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task Of_many_wrong_guesses_sent_at_once_only_the_first_five_get_an_answer()
+    {
+        EnrolledUser alice = await _host.EnrolAsync(_clock, _seed.Alice);
+
+        SecondStepOutcome[] codes = await AllAtOnceAsync(_seed.Alice, i => _host.VerifyLoginAsync(_seed.Alice, alice.WrongCode(_clock, i)));
+        Assert.Equal((5, 7), (codes.Count(c => c.Result.Status == SecondFactorStatus.Wrong), codes.Count(c => c.Result.Status == SecondFactorStatus.LockedOut)));
+
+        SignInOutcome[] passwords = await AllAtOnceAsync(_seed.Bob, i => _host.SignInAsync("bob", "wrong-password" + i, SignInPurpose.Web));
+        Assert.Equal((5, 7), (passwords.Count(p => p.Status == SignInStatus.InvalidCredentials), passwords.Count(p => p.Status == SignInStatus.LockedOut)));
+    }
+
+    /// <summary>Twelve attempts of one person that have all found the account open before the first of them is counted.</summary>
+    private async Task<T[]> AllAtOnceAsync<T>(User user, Func<int, Task<T>> attempt)
+    {
+        await using DatabaseTrouble.HeldUser held = await _host.HoldAsync(user);
+        Task<T>[] attempts = [.. Enumerable.Range(0, 12).Select(i => Task.Run(() => attempt(i)))];
+        await held.WaitForAsync(attempts);
+        await held.ReleaseAsync();
+        return await Task.WhenAll(attempts);
+    }
+
+    [DbFact]
+    public async Task A_right_guess_does_not_count_when_the_others_have_locked_the_account_meanwhile()
+    {
+        EnrolledUser alice = await _host.EnrolAsync(_clock, _seed.Alice);
+
+        Assert.Equal(SecondFactorStatus.LockedOut, (await WhileLockedAsync(_seed.Alice, () => _host.VerifyLoginAsync(_seed.Alice, alice.CodeNow(_clock)))).Result.Status);
+        Assert.Equal(SignInStatus.LockedOut, (await WhileLockedAsync(_seed.Alice, () => _host.SignInAsync("alice", TwoFactorTestExtensions.Password, SignInPurpose.Web))).Status);
+        Assert.Equal(SignInStatus.LockedOut, (await WhileLockedAsync(_seed.Bob, () => _host.SignInAsync("bob", TwoFactorTestExtensions.Password, SignInPurpose.Web))).Status);
+        Assert.Equal(SignInService.LockedMessage, await WhileLockedAsync(_seed.Bob, ConfirmAsync));
+        Assert.Null(await ConfirmAsync());
+
+        async Task<string?> ConfirmAsync()
+        {
+            using IServiceScope scope = _host.Scope();
+            return await scope.ServiceProvider.GetRequiredService<TwoFactorService>()
+                .ConfirmIdentityAsync(_seed.Bob.Id, new Reauthentication(TwoFactorTestExtensions.Password, null, null, null));
+        }
+    }
+
+    /// <summary>The attempt finds the account open, and it is locked before the attempt is over. Afterwards it is open again.</summary>
+    private async Task<T> WhileLockedAsync<T>(User user, Func<Task<T>> attempt)
+    {
+        await using DatabaseTrouble.HeldUser held = await _host.HoldAsync(user);
+        Task<T> running = Task.Run(attempt);
+        await held.WaitForAsync(running);
+        await held.ReleaseAsync(locked: true);
+        T result = await running;
+        Assert.NotNull((await _host.ReloadAsync(user)).LockedUntilDate);
+        await ExecuteAsync("UPDATE \"User\" SET \"LockedUntilDate\" = NULL WHERE \"Id\" = " + user.Id);
+        return result;
+    }
+
+    [DbFact]
     public async Task The_same_code_sent_twice_at_once_is_accepted_once()
     {
         EnrolledUser alice = await _host.EnrolAsync(_clock, _seed.Alice);
@@ -455,6 +509,21 @@ public class TwoFactorTests : IAsyncLifetime
         Assert.Equal("Two-factor authentication is not on.", await service.DisableAsync(_seed.Bob.Id, TwoFactorTestExtensions.Password, "123456", null));
     }
 
+    [DbFact]
+    public async Task Turning_it_off_never_leaves_the_authenticator_on_without_its_recovery_codes()
+    {
+        EnrolledUser alice = await _host.EnrolAsync(_clock, _seed.Alice);
+        using IServiceScope scope = _host.Scope();
+        var service = scope.ServiceProvider.GetRequiredService<TwoFactorService>();
+
+        await _host.FailOnDeleteAsync("UserTotp");
+        await Assert.ThrowsAnyAsync<Exception>(() => service.DisableAsync(_seed.Alice.Id, TwoFactorTestExtensions.Password, alice.CodeNow(_clock), null));
+        await _host.WorkAgainAsync();
+
+        Assert.Equal(TwoFactorService.RecoveryCodeCount, (await service.GetOverviewAsync(_seed.Alice.Id)).RecoveryCodesLeft);
+        Assert.Null(await service.DisableAsync(_seed.Alice.Id, TwoFactorTestExtensions.Password, alice.RecoveryCodes[0], null));
+    }
+
     // -------------------------------------------------------------------------------------------------------------------
     // The reset by an administrator
     // -------------------------------------------------------------------------------------------------------------------
@@ -492,6 +561,35 @@ public class TwoFactorTests : IAsyncLifetime
         ActivityLog entry = await _host.ReadAsync(db => db.ActivityLogs.AsNoTracking().Where(l => l.Message.Contains("was reset")).SingleAsync());
         Assert.Equal(ActivityCategory.Admin, entry.Category);
         Assert.Contains("'alice'", entry.Message);
+    }
+
+    [DbTheory]
+    [InlineData("UserSession")]
+    [InlineData("PushSubscription")]
+    [InlineData("UserTotp")]
+    public async Task A_reset_that_fails_in_the_middle_changes_nothing_and_can_be_done_again(string failing)
+    {
+        await _host.EnrolAsync(_clock, _seed.Alice);
+        await _host.WriteAsync(db =>
+        {
+            db.UserSessions.Add(new UserSession { Token = Guid.NewGuid(), UserId = _seed.Alice.Id, TenantId = _seed.Tenant.Id, ExpiresDate = DateTime.UtcNow.AddDays(1), LastSeenDate = DateTime.UtcNow });
+            db.PushSubscriptions.Add(new PushSubscription { UserId = _seed.Alice.Id, Endpoint = "https://push.example.test/alice", DeviceName = "The lost phone" });
+            return Task.CompletedTask;
+        });
+        Task<(int Factors, int Codes, int Sessions, int Devices)> CountAsync() => _host.ReadAsync(async db =>
+            (await db.UserTotps.CountAsync(), await db.UserRecoveryCodes.CountAsync(), await db.UserSessions.CountAsync(), await db.PushSubscriptions.CountAsync()));
+
+        await _host.FailOnDeleteAsync(failing);
+        using (IServiceScope admin = _host.ScopeAs(_seed.Bob, Permissions.UsersManage, Permissions.MailUse))
+        {
+            await Assert.ThrowsAnyAsync<Exception>(() => admin.ServiceProvider.GetRequiredService<TwoFactorService>().ResetAsync(_seed.Alice.Id));
+        }
+
+        await _host.WorkAgainAsync();
+        Assert.Equal((1, TwoFactorService.RecoveryCodeCount, 1, 1), await CountAsync());
+        using IServiceScope again = _host.ScopeAs(_seed.Bob, Permissions.UsersManage, Permissions.MailUse);
+        Assert.Null(await again.ServiceProvider.GetRequiredService<TwoFactorService>().ResetAsync(_seed.Alice.Id));
+        Assert.Equal((0, 0, 0, 0), await CountAsync());
     }
 
     [DbFact]

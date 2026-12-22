@@ -3,6 +3,7 @@ using System.Text;
 using MatMail.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace MatMail.Services;
@@ -288,8 +289,7 @@ public sealed class TwoFactorService
         DateTimeOffset now = Now;
         if (SignInService.IsLocked(user, now.UtcDateTime))
         {
-            await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in refused: '{user.AccountName}' is locked.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
-            return new SecondFactorResult(SecondFactorStatus.LockedOut);
+            return await LockedOutAsync(user, remoteIp);
         }
 
         bool accepted = false;
@@ -305,9 +305,14 @@ public sealed class TwoFactorService
             recovery = accepted;
         }
 
+        // Of many codes sent at once all are looked at before the first wrong one is counted: this statement decides which of them get an answer.
+        if (!(accepted ? await _signIn.IsStillOpenAsync(user.Id, now.UtcDateTime) : await _signIn.RegisterFailureAsync(user.Id, now.UtcDateTime)))
+        {
+            return await LockedOutAsync(user, remoteIp);
+        }
+
         if (!accepted)
         {
-            await _signIn.RegisterFailureAsync(user.Id, now.UtcDateTime);
             await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in failed: wrong second factor for '{user.AccountName}'.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
             return new SecondFactorResult(SecondFactorStatus.Wrong);
         }
@@ -319,6 +324,12 @@ public sealed class TwoFactorService
         }
 
         return new SecondFactorResult(SecondFactorStatus.Accepted, recovery, left);
+    }
+
+    private async Task<SecondFactorResult> LockedOutAsync(User user, string? remoteIp)
+    {
+        await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in refused: '{user.AccountName}' is locked.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
+        return new SecondFactorResult(SecondFactorStatus.LockedOut);
     }
 
     private async Task<bool> TryTotpAsync(User user, string? input, DateTimeOffset now, CancellationToken cancel)
@@ -458,7 +469,12 @@ public sealed class TwoFactorService
             return error;
         }
 
-        await RemoveAsync(userId, cancel);
+        await using (IDbContextTransaction transaction = await _db.Database.BeginTransactionAsync(cancel))
+        {
+            await RemoveAsync(userId, cancel);
+            await transaction.CommitAsync(cancel);
+        }
+
         _cache.InvalidateUser(userId);
         await _log.InfoAsync(ActivityCategory.Auth, $"'{user.AccountName}' turned off two-factor authentication.", tenantId: user.TenantId, userId: userId, remoteIp: remoteIp);
         return null;
@@ -499,9 +515,15 @@ public sealed class TwoFactorService
             return "Two-factor authentication is not on for this person.";
         }
 
-        await RemoveAsync(userId, cancel);
-        await _db.UserSessions.Where(s => s.UserId == userId).ExecuteDeleteAsync(cancel);
-        await _db.PushSubscriptions.Where(s => s.UserId == userId).ExecuteDeleteAsync(cancel);
+        // All of it or nothing: with the authenticator gone and the sessions still there, nobody could reset it a second time.
+        await using (IDbContextTransaction transaction = await _db.Database.BeginTransactionAsync(cancel))
+        {
+            await RemoveAsync(userId, cancel);
+            await _db.UserSessions.Where(s => s.UserId == userId).ExecuteDeleteAsync(cancel);
+            await _db.PushSubscriptions.Where(s => s.UserId == userId).ExecuteDeleteAsync(cancel);
+            await transaction.CommitAsync(cancel);
+        }
+
         _cache.InvalidateUser(userId);
 
         await _log.InfoAsync(

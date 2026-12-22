@@ -158,8 +158,7 @@ public sealed class SignInService
 
         if (IsLocked(user, now))
         {
-            await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in refused: '{user.AccountName}' is locked.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
-            return new SignInOutcome(SignInStatus.LockedOut, null);
+            return await RefuseLockedAsync(user, remoteIp);
         }
 
         TwoFactorStatus twoFactor = await _twoFactor.GetStatusAsync(user);
@@ -172,9 +171,9 @@ public sealed class SignInService
         {
             // A right password that the protocol does not take any more (two-factor authentication came) is no guess: counting it would
             // lock people out of the web, where they have to go to create their app password, every time an old mail program retries.
-            if (!check.PasswordRefused)
+            if (!(check.PasswordRefused ? await IsStillOpenAsync(user.Id, now) : await RegisterFailureAsync(user.Id, now)))
             {
-                await RegisterFailureAsync(user.Id, now);
+                return await RefuseLockedAsync(user, remoteIp);
             }
 
             await _log.WarnAsync(ActivityCategory.Auth, check.FailureMessage(user), tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
@@ -191,9 +190,9 @@ public sealed class SignInService
         // the password step again and again. The second step forgets them (CompleteSignInAsync).
         bool secondFactorPending = purpose == SignInPurpose.Web && twoFactor.Enabled;
         string? newHash = check.Verification == PasswordVerificationResult.SuccessRehashNeeded ? _hasher.HashPassword(user, password) : null;
-        if (newHash is not null || !secondFactorPending)
+        if (!await RecordSuccessAsync(user, newHash, completed: !secondFactorPending, now))
         {
-            await RecordSuccessAsync(user, newHash, completed: !secondFactorPending, now);
+            return await RefuseLockedAsync(user, remoteIp);
         }
 
         if (check.AppPassword is not null)
@@ -204,16 +203,23 @@ public sealed class SignInService
         return new SignInOutcome(SignInStatus.Success, user, twoFactor, check.Method, secondFactorPending, check.AppPassword?.Id, hit?.MailboxCompanyId);
     }
 
+    private async Task<SignInOutcome> RefuseLockedAsync(User user, string? remoteIp)
+    {
+        await _log.WarnAsync(ActivityCategory.Auth, $"Sign-in refused: '{user.AccountName}' is locked.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
+        return new SignInOutcome(SignInStatus.LockedOut, null);
+    }
+
     /// <summary>
     /// Writes what a right password changes, in one statement and not through the tracked user: whoever is signed in may work in another tenant,
     /// whose context refuses to write this row, and a password that was changed meanwhile must not be replaced by the old one in a new form.
     /// </summary>
     /// <param name="newHash">The password hashed the way it is done today, when its hash is from before; null: it stays.</param>
     /// <param name="completed">No second step is to come: the failures are forgotten and the time is noted.</param>
-    private Task RecordSuccessAsync(User user, string? newHash, bool completed, DateTime now)
+    /// <returns>False: the account has been locked meanwhile, the password does not count (<see cref="IsStillOpenAsync"/>).</returns>
+    private async Task<bool> RecordSuccessAsync(User user, string? newHash, bool completed, DateTime now)
     {
         string oldHash = user.PasswordHash;
-        return _db.Users.IgnoreQueryFilters().Where(u => u.Id == user.Id).ExecuteUpdateAsync(set =>
+        return await NotLocked(user.Id, now).ExecuteUpdateAsync(set =>
         {
             set.SetProperty(u => u.UpdateDate, now);
             if (newHash is not null)
@@ -225,7 +231,7 @@ public sealed class SignInService
             {
                 set.SetProperty(u => u.FailedLoginCount, 0).SetProperty(u => u.LockedUntilDate, (DateTime?)null).SetProperty(u => u.LastLoginDate, now);
             }
-        });
+        }) == 1;
     }
 
     /// <summary>
@@ -295,15 +301,27 @@ public sealed class SignInService
     /// Counts a failed attempt (wrong password, wrong code, wrong app password): after <see cref="MaxFailedAttempts"/> the account is
     /// locked for <see cref="LockoutDuration"/>. One statement, so guesses that run in parallel cannot overwrite each other's count.
     /// </summary>
-    public async Task RegisterFailureAsync(long userId, DateTime now)
+    /// <returns>False: the account has been locked meanwhile, and the answer has to be that and nothing else (<see cref="IsStillOpenAsync"/>).</returns>
+    public async Task<bool> RegisterFailureAsync(long userId, DateTime now)
     {
         DateTime lockUntil = now + LockoutDuration;
         int limit = MaxFailedAttempts;
-        await _db.Users.IgnoreQueryFilters().Where(u => u.Id == userId).ExecuteUpdateAsync(set => set
+        return await NotLocked(userId, now).ExecuteUpdateAsync(set => set
             .SetProperty(u => u.FailedLoginCount, u => u.FailedLoginCount + 1 >= limit ? 0 : u.FailedLoginCount + 1)
             .SetProperty(u => u.LockedUntilDate, u => u.FailedLoginCount + 1 >= limit ? (DateTime?)lockUntil : u.LockedUntilDate)
-            .SetProperty(u => u.UpdateDate, now));
+            .SetProperty(u => u.UpdateDate, now)) == 1;
     }
+
+    /// <summary>
+    /// Whether a right password or code still counts, asked after it was checked. A hundred guesses sent at once all find the account open and are all
+    /// checked; without this one of them being right would get in, although the others have locked the account by then. Written and not only read: it
+    /// waits for the failures that are being counted at the moment.
+    /// </summary>
+    public async Task<bool> IsStillOpenAsync(long userId, DateTime now)
+        => await NotLocked(userId, now).ExecuteUpdateAsync(set => set.SetProperty(u => u.UpdateDate, now)) == 1;
+
+    private IQueryable<User> NotLocked(long userId, DateTime now)
+        => _db.Users.IgnoreQueryFilters().Where(u => u.Id == userId && (u.LockedUntilDate == null || u.LockedUntilDate <= now));
 
     /// <summary>The second step of a web sign-in was passed: the failures of this attempt are forgotten and the time is noted.</summary>
     public async Task CompleteSignInAsync(long userId, DateTime now)
@@ -325,12 +343,17 @@ public sealed class SignInService
             return LockedMessage;
         }
 
-        if (await VerifyPasswordAsync(user, password ?? string.Empty, mayRemember: false) != PasswordVerificationResult.Failed)
+        bool right = await VerifyPasswordAsync(user, password ?? string.Empty, mayRemember: false) != PasswordVerificationResult.Failed;
+        if (!(right ? await IsStillOpenAsync(user.Id, now) : await RegisterFailureAsync(user.Id, now)))
+        {
+            return LockedMessage;
+        }
+
+        if (right)
         {
             return null;
         }
 
-        await RegisterFailureAsync(user.Id, now);
         await _log.WarnAsync(ActivityCategory.Auth, $"Password check failed: wrong password for '{user.AccountName}'.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
         return WrongPasswordMessage;
     }

@@ -161,8 +161,8 @@ public class EditModel(
                 AsksFor = _possibleOwners.FirstOrDefault(p => p.Id == ownerId)?.Name;
                 if (AsksFor is null)
                 {
-                    // Not one of the list: whoever may be named has a mailbox already, everybody else is a stranger.
-                    ModelState.AddModelError("Input.OwnerUserId", l[MailboxService.NotInCompany]);
+                    // Not one of the list: they got a mailbox while the form was open, or they do not belong here (any more).
+                    ModelState.AddModelError("Input.OwnerUserId", l[await mailboxes.CheckOwnerAsync(ownerId!.Value, mailbox.TenantId) ?? MailboxService.NotInCompany]);
                 }
 
                 return Page();

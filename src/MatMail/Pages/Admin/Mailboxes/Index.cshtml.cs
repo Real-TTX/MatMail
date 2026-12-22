@@ -42,9 +42,10 @@ public class IndexModel(MatMailDbContext db, MailboxAccessService access) : Page
         if (!string.IsNullOrWhiteSpace(Search))
         {
             string pattern = Pager.ContainsPattern(Search);
+            long?[] owners = (await access.FindPeopleAsync(pattern, HttpContext.RequestAborted)).Select(id => (long?)id).ToArray();
             query = query.Where(m => EF.Functions.ILike(m.Name, pattern)
                                      || db.MailboxAliases.Any(a => a.MailboxId == m.Id && EF.Functions.ILike(a.Address, pattern))
-                                     || (m.OwnerUser != null && EF.Functions.ILike(m.OwnerUser.DisplayName, pattern)));
+                                     || owners.Contains(m.OwnerUserId));
         }
 
         if (Enum.TryParse(Type, out MailboxType type) && type != MailboxType.Unassigned)

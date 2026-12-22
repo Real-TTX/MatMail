@@ -124,14 +124,31 @@ public sealed class TenantService
         using IServiceScope scope = _scopes.CreateScope();
         scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAs(_current.UserId, null, true, Permissions.All);
         var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+        var mailboxes = scope.ServiceProvider.GetRequiredService<MailboxService>();
 
         if (await db.Users.IgnoreQueryFilters().AnyAsync(u => u.TenantId == tenantId && u.IsSystemAdmin))
         {
             return "This tenant contains a system administrator. Move or remove that user first.";
         }
 
+        // Its people go with it, also where they are guests: what they forward out of other tenants stops, as when one of them is deleted.
+        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync();
+        var stopped = new List<StoppedForwarding>();
+        foreach (long guest in await db.TenantMemberships.IgnoreQueryFilters().Where(m => m.User!.TenantId == tenantId).Select(m => m.UserId).Distinct().ToListAsync())
+        {
+            stopped.AddRange(await mailboxes.StopForwardingOfAsync(guest));
+        }
+
         // Large message tables: delete in SQL instead of loading the graph.
         await db.Tenants.Where(t => t.Id == tenantId).ExecuteDeleteAsync();
+        await transaction.CommitAsync();
+
+        scope.ServiceProvider.GetRequiredService<SessionCache>().Clear();
+        foreach (StoppedForwarding forwarding in stopped.Where(s => s.TenantId != tenantId))
+        {
+            await mailboxes.TellAsync(forwarding);
+        }
+
         return null;
     }
 }

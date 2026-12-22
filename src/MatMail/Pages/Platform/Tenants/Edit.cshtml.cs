@@ -7,7 +7,7 @@ using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Platform.Tenants;
 
-public class EditModel(MatMailDbContext db, TenantService tenants, CurrentUser currentUser, IStringLocalizer<SharedResource> l) : PageModel
+public class EditModel(MatMailDbContext db, TenantService tenants, CurrentUser currentUser, SessionCache cache, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
@@ -106,6 +106,7 @@ public class EditModel(MatMailDbContext db, TenantService tenants, CurrentUser c
         tenant.Description = string.IsNullOrWhiteSpace(Input.Description) ? null : Input.Description.Trim();
         tenant.IsActive = Input.IsActive;
         await db.SaveChangesAsync();
+        cache.Clear();   // its name is in every session of its people, and a session that has it open ends or goes home when it is off
 
         this.Notify(l["The tenant was saved."].Value);
         return RedirectToPage("Index");

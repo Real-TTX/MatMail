@@ -289,6 +289,33 @@ public sealed class ExternalSignInTests : IAsyncLifetime
         Assert.Null(await access.GetAsync("sub-n"));
     }
 
+    [DbFact]
+    public async Task The_log_says_what_happened_also_when_the_file_of_the_platform_cannot_be_read()
+    {
+        User nora = (await SignInAsync("sub-n", "nora@elsewhere.example", "Nora")).User!;
+        Assert.True((await LinkAsync(_seed.Alice.Id, "sub-alice")).Succeeded);
+        string folder = Path.Combine(Path.GetTempPath(), "matmail-people-" + Guid.NewGuid().ToString("N"));
+        string file = Path.Combine(folder, MatBindingStore.Folder, "people.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllTextAsync(file, "no list");
+        try
+        {
+            var broken = new MatAccess(new MatPlatformOptions(MailPlatform.Describe) { DataDirectory = folder });
+            using IServiceScope scope = _host.ScopeAs(_seed.Alice);
+            await Assert.ThrowsAnyAsync<Exception>(() => ActivatorUtilities.CreateInstance<ExternalSignInService>(scope.ServiceProvider, broken).DisconnectAsync(_seed.Alice.Id, byAdministrator: false));
+            await Assert.ThrowsAnyAsync<Exception>(() => ActivatorUtilities.CreateInstance<UserService>(scope.ServiceProvider, broken).DeleteAsync(nora.Id, deleteMailbox: false));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        Assert.Null((await LoadAsync(_seed.Alice.Id)).ExternalSubject);
+        Assert.False(await _host.ReadAsync(db => db.Users.AnyAsync(u => u.Id == nora.Id)));
+        Assert.Equal(1, await _host.ReadAsync(db => db.ActivityLogs.CountAsync(a => a.Message == "'alice' was disconnected from MatIdentity.")));
+        Assert.Equal(1, await _host.ReadAsync(db => db.ActivityLogs.CountAsync(a => a.Message == "The person 'Nora' was deleted.")));
+    }
+
     private Task<int> RoleLinesAsync(long userId)
         => _host.ReadAsync(db => db.ActivityLogs.IgnoreQueryFilters().CountAsync(a => a.UserId == userId && a.TenantId == _seed.Tenant.Id && a.Message.StartsWith("MatIdentity set the role of")));
 

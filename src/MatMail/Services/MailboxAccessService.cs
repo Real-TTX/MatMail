@@ -152,7 +152,7 @@ public sealed class MailboxAccessService(
             .Select(p => new { p.MailboxId, p.UserId, p.Access, p.CreateUserId, p.CreateDate }).ToListAsync(cancel);
 
         bool unassigned = boxes.Exists(b => b.Type == MailboxType.Unassigned);
-        List<(long UserId, RoleLabel Role)> byRole = unassigned ? await RolesThatOpenUnassignedAsync(db, here, cancel) : [];
+        List<(long UserId, RoleLabel Role, bool ComesIn)> byRole = unassigned ? (await RolesThatOpenUnassignedAsync(db, here, cancel)).FindAll(r => r.ComesIn) : [];
         long[] platform = unassigned
             ? await PeopleOf(here).Where(u => u.IsSystemAdmin && u.IsActive && u.DirectoryDisabledDate == null).Select(u => u.Id).ToArrayAsync(cancel)
             : [];
@@ -195,6 +195,13 @@ public sealed class MailboxAccessService(
 
         return result;
     }
+
+    /// <summary>
+    /// The people of the open tenant whose name fits a pattern. Asked on its own for a search in the mailboxes: a guest is a row of another tenant, so
+    /// the way from the mailbox to its owner does not find them.
+    /// </summary>
+    public async Task<IReadOnlyList<long>> FindPeopleAsync(string pattern, CancellationToken cancel = default)
+        => Manages(out long here) ? await PeopleOf(here).Where(u => EF.Functions.ILike(u.DisplayName, pattern)).Select(u => u.Id).ToListAsync(cancel) : [];
 
     /// <summary>The people of the open tenant, guests too, who have no access to this mailbox yet; without a mailbox: who could own one, because they have none here.</summary>
     public async Task<IReadOnlyList<PickItem>> ListPeopleToPickAsync(long? mailboxId, CancellationToken cancel = default)
@@ -324,18 +331,18 @@ public sealed class MailboxAccessService(
         => db.Users.IgnoreQueryFilters().AsNoTracking()
             .Where(u => u.TenantId == tenantId || db.TenantMemberships.Any(m => m.TenantId == tenantId && m.UserId == u.Id));
 
-    /// <summary>Who holds a role of the tenant that opens "Unassigned" and may sign in, with that role.</summary>
-    private static async Task<List<(long UserId, RoleLabel Role)>> RolesThatOpenUnassignedAsync(MatMailDbContext context, long tenantId, CancellationToken cancel)
+    /// <summary>Who holds a role of the tenant that opens "Unassigned", with that role, and whether they may sign in.</summary>
+    private static async Task<List<(long UserId, RoleLabel Role, bool ComesIn)>> RolesThatOpenUnassignedAsync(MatMailDbContext context, long tenantId, CancellationToken cancel)
     {
         List<Role> roles = (await context.Roles.IgnoreQueryFilters().AsNoTracking().Where(r => r.TenantId == tenantId).OrderBy(r => r.Name).ToListAsync(cancel))
             .FindAll(r => r.Permissions.Contains(Permissions.UnassignedManage));
         long[] roleIds = roles.Select(r => r.Id).ToArray();
         var held = await context.UserRoles.IgnoreQueryFilters().AsNoTracking()
-            .Where(ur => roleIds.Contains(ur.RoleId) && ur.User!.IsActive && ur.User.DirectoryDisabledDate == null)
-            .Select(ur => new { ur.UserId, ur.RoleId }).ToListAsync(cancel);
-        return held.Select(h => (h.UserId, roles.Find(r => r.Id == h.RoleId)!))
-            .OrderBy(h => h.Item2.Name, StringComparer.Ordinal)
-            .Select(h => (h.UserId, new RoleLabel(h.Item2.Name, h.Item2.IsBuiltIn)))
+            .Where(ur => roleIds.Contains(ur.RoleId))
+            .Select(ur => new { ur.UserId, ur.RoleId, ComesIn = ur.User!.IsActive && ur.User.DirectoryDisabledDate == null }).ToListAsync(cancel);
+        return held.Select(h => (h.UserId, Role: roles.Find(r => r.Id == h.RoleId)!, h.ComesIn))
+            .OrderBy(h => h.Role.Name, StringComparer.Ordinal)
+            .Select(h => (h.UserId, new RoleLabel(h.Role.Name, h.Role.IsBuiltIn), h.ComesIn))
             .ToList();
     }
 

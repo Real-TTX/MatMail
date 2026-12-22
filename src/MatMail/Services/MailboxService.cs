@@ -83,6 +83,10 @@ public sealed class MailboxService
     private Task<bool> OwnsMailboxAsync(long userId, long tenantId, CancellationToken cancel)
         => _db.Mailboxes.IgnoreQueryFilters().AnyAsync(m => m.TenantId == tenantId && m.Type == MailboxType.Personal && m.OwnerUserId == userId, cancel);
 
+    /// <summary>Why somebody cannot own a personal mailbox in the tenant (a key), or null.</summary>
+    public async Task<string?> CheckOwnerAsync(long userId, long tenantId, CancellationToken cancel = default)
+        => !await BelongsToTenantAsync(userId, tenantId, cancel) ? NotInCompany : await OwnsMailboxAsync(userId, tenantId, cancel) ? HasMailbox : null;
+
     /// <summary>A shared mailbox with its first address. Both are checked before anything is saved. Returns its id or what is wrong (a key).</summary>
     public Task<(long? Id, string? Error)> CreateSharedAsync(string name, string address, CancellationToken cancel = default)
         => CreateAsync(name, MailboxType.Shared, null, address, cancel);
@@ -95,11 +99,8 @@ public sealed class MailboxService
     {
         long tenant = _current.TenantId ?? throw new InvalidOperationException("No tenant to create the mailbox in");
         await using IDbContextTransaction? own = await _names.BeginAsync(cancel);
-        string? error = string.IsNullOrWhiteSpace(name) ? NameMissing
-            : ownerUserId is long owner && !await BelongsToTenantAsync(owner, tenant, cancel) ? NotInCompany
-            : ownerUserId is long person && await OwnsMailboxAsync(person, tenant, cancel) ? HasMailbox
-            : address is not null ? await CheckAddressAsync(address, tenant, ownerUserId, cancel: cancel)
-            : null;
+        string? error = string.IsNullOrWhiteSpace(name) ? NameMissing : ownerUserId is long owner ? await CheckOwnerAsync(owner, tenant, cancel) : null;
+        error ??= address is null ? null : await CheckAddressAsync(address, tenant, ownerUserId, cancel: cancel);
         if (error is not null)
         {
             return (null, error);
@@ -349,10 +350,7 @@ public sealed class MailboxService
             return (null, null);
         }
 
-        string? error = userId is not long next ? null
-            : !await BelongsToTenantAsync(next, mailbox.TenantId, cancel) ? NotInCompany
-            : await OwnsMailboxAsync(next, mailbox.TenantId, cancel) ? HasMailbox
-            : null;
+        string? error = userId is long next ? await CheckOwnerAsync(next, mailbox.TenantId, cancel) : null;
         foreach (string address in error is null ? await GetAddressesAsync(mailboxId, cancel) : [])
         {
             error ??= await _names.CheckMailboxAddressAsync(address, userId, cancel);
@@ -390,12 +388,12 @@ public sealed class MailboxService
     /// Switches off the rules that forward mail. Rules run whoever made them, so mail would go on to a private address after somebody has left. Called
     /// in the transaction that changes who a mailbox belongs to.
     /// </summary>
-    /// <param name="madeBy">Only the rules this person made; null: all of them (the mailbox changes or loses its owner).</param>
+    /// <param name="madeBy">Only the rules this person made, or let forward (saving a rule writes its actions anew); null: all of them (the mailbox changes or loses its owner).</param>
     /// <returns>How many rules were switched off.</returns>
     internal static Task<int> StopForwardingAsync(MatMailDbContext db, IReadOnlyCollection<long> mailboxIds, long? madeBy, CancellationToken cancel = default)
         => db.MailRules.IgnoreQueryFilters()
-            .Where(r => mailboxIds.Contains(r.MailboxId) && r.IsActive && (madeBy == null || r.CreateUserId == madeBy))
-            .Where(r => r.Actions.Any(a => a.Type == RuleActionType.ForwardTo))
+            .Where(r => mailboxIds.Contains(r.MailboxId) && r.IsActive)
+            .Where(r => r.Actions.Any(a => a.Type == RuleActionType.ForwardTo && (madeBy == null || r.CreateUserId == madeBy || a.CreateUserId == madeBy)))
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.IsActive, false).SetProperty(r => r.UpdateDate, DateTime.UtcNow), cancel);
 
     /// <summary>
@@ -407,7 +405,7 @@ public sealed class MailboxService
     {
         var mailboxes = await _db.Mailboxes.IgnoreQueryFilters().AsNoTracking()
             .Where(m => tenantId == null || m.TenantId == tenantId)
-            .Where(m => m.OwnerUserId == userId || _db.MailRules.Any(r => r.MailboxId == m.Id && r.CreateUserId == userId))
+            .Where(m => m.OwnerUserId == userId || _db.MailRules.Any(r => r.MailboxId == m.Id && (r.CreateUserId == userId || r.Actions.Any(a => a.CreateUserId == userId))))
             .Select(m => new { m.Id, m.TenantId, m.Name, IsOwn = m.OwnerUserId == userId })
             .ToListAsync(cancel);
         var stopped = new List<StoppedForwarding>();

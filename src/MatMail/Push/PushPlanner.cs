@@ -51,7 +51,7 @@ public sealed class PushPlanner(MatMailDbContext db, IStringLocalizerFactory loc
 
         long[] mailboxIds = arrivals.Select(a => a.MailboxId).Distinct().ToArray();
         Dictionary<long, long?> owners = await db.Mailboxes.AsNoTracking().IgnoreQueryFilters()
-            .Where(m => mailboxIds.Contains(m.Id) && m.IsActive)
+            .Where(m => mailboxIds.Contains(m.Id) && m.IsActive && db.Tenants.Any(t => t.Id == m.TenantId && t.IsActive))
             .ToDictionaryAsync(m => m.Id, m => m.OwnerUserId, cancel);
         var readers = (await db.MailboxPermissions.AsNoTracking().IgnoreQueryFilters()
             .Where(p => mailboxIds.Contains(p.MailboxId))
@@ -59,8 +59,11 @@ public sealed class PushPlanner(MatMailDbContext db, IStringLocalizerFactory loc
             .ToListAsync(cancel)).ToLookup(p => p.MailboxId, p => p.UserId);
 
         long[] userIds = owners.Values.Where(o => o is not null).Select(o => o!.Value).Concat(readers.SelectMany(g => g)).Distinct().ToArray();
+
+        // Whoever could not sign in (SignInService.CanSignInAsync) is not told who writes either.
         List<PushSubscription> subscriptions = await db.PushSubscriptions.AsNoTracking()
-            .Where(s => userIds.Contains(s.UserId) && db.Users.IgnoreQueryFilters().Any(u => u.Id == s.UserId && u.IsActive))
+            .Where(s => userIds.Contains(s.UserId) && db.Users.IgnoreQueryFilters().Any(u => u.Id == s.UserId && u.IsActive && u.DirectoryDisabledDate == null
+                && (u.IsSystemAdmin || db.Tenants.Any(t => t.Id == u.TenantId && t.IsActive))))
             .ToListAsync(cancel);
         Dictionary<long, string?> cultures = await db.Users.AsNoTracking().IgnoreQueryFilters()
             .Where(u => subscriptions.Select(s => s.UserId).Distinct().Contains(u.Id))

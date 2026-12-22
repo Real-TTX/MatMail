@@ -268,6 +268,23 @@ public class PushDatabaseTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task Nobody_is_told_who_writes_while_they_could_not_sign_in()
+    {
+        await SubscribeAsync(_seed.Alice, "https://push.example.test/alice");
+        MailMessage message = await ArriveAsync(_aliceInbox, "Anna <anna@partner.test>", "Offer");
+        Assert.Single(await PlanAsync(message));
+
+        await _host.WriteAsync(db => db.Tenants.ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, false)));
+        Assert.Empty(await PlanAsync(message));
+        await _host.WriteAsync(db => db.Tenants.ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, true)));
+
+        await _host.WriteAsync(db => db.Users.Where(u => u.Id == _seed.Alice.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.DirectoryDisabledDate, DateTime.UtcNow)));
+        Assert.Empty(await PlanAsync(message));
+        await _host.WriteAsync(db => db.Users.Where(u => u.Id == _seed.Alice.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.DirectoryDisabledDate, (DateTime?)null)));
+        Assert.Single(await PlanAsync(message));
+    }
+
+    [DbFact]
     public async Task Several_messages_at_once_make_one_notification_and_a_person_who_is_off_gets_none()
     {
         await SubscribeAsync(_seed.Alice, "https://push.example.test/alice");

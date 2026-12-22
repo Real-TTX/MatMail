@@ -160,10 +160,10 @@ public sealed class ExternalSignInService(
                 }
 
                 await transaction.CommitAsync(cancel);
+                await LogCreatedAsync(inner, subject, remoteIp, cancel);
             }
         }
 
-        await LogCreatedAsync(inner, subject, remoteIp, cancel);
         return await SignInAsync(person, remoteIp, cancel);
     }
 
@@ -266,9 +266,9 @@ public sealed class ExternalSignInService(
 
         cache.InvalidateUser(userId);
         ended.EndUser(userId);   // what is still on its way to a session: the ticket of the code page
-        await ForgetAsync(subject);
         await log.InfoAsync(
             byAdministrator ? ActivityCategory.Admin : ActivityCategory.Auth, $"'{user.AccountName}' was disconnected from MatIdentity.", tenantId: user.TenantId, userId: current.UserId, remoteIp: remoteIp);
+        await ForgetAsync(subject);
         return null;
     }
 

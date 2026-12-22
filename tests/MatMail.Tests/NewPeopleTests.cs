@@ -300,6 +300,20 @@ public sealed class NewPeopleTests : IAsyncLifetime
     // ---- who decides -----------------------------------------------------------------------------------------------------------------------
 
     [DbFact]
+    public async Task Accepting_in_two_tabs_makes_one_person_and_one_line_in_the_log()
+    {
+        await CreateCompanyAsync("Other");
+        TenantInvitation invitation = await InviteAsync(_seed.Tenant, "lena@elsewhere.example");
+        ExternalPerson lena = Person("sub-lena", "lena@elsewhere.example");
+
+        ExternalSignInResult first = await JoinAsync(lena, invitation.Id), second = await JoinAsync(lena, invitation.Id);
+
+        Assert.Equal((true, true), (first.Succeeded, second.Succeeded));
+        Assert.Equal(first.User!.Id, second.User!.Id);
+        Assert.Equal(1, await _host.ReadAsync(db => db.ActivityLogs.CountAsync(a => a.UserId == first.User.Id && a.Message.Contains("was created at the first sign-in"))));
+    }
+
+    [DbFact]
     public async Task Only_a_platform_administrator_releases_a_domain_or_chooses_the_company()
     {
         Tenant other = await CreateCompanyAsync("Other"), closed = await CreateCompanyAsync("Closed");

@@ -1,9 +1,13 @@
 using MatMail.Data;
 using MatMail.Messaging;
+using MatMail.Pages.Admin.Mailboxes;
 using MatMail.Services;
 using MatMail.Tests.Support;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
 
 namespace MatMail.Tests;
 
@@ -240,6 +244,83 @@ public class MailboxAccessTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task Every_line_is_true_whatever_somebody_has_been_given()
+    {
+        Role helpers = await _host.CreateRoleAsync(_a, "Helpers", requiresTwoFactor: false, Permissions.MailUse, Permissions.UnassignedManage);
+        long[] roles = [helpers.Id, await RoleAsync(_a, TenantService.AdministratorRoleName), await RoleAsync(_a, TenantService.UserRoleName)];
+        User platform = await _host.CreateUserAsync(_a, "platform", isSystemAdmin: true), off = await _host.CreateUserAsync(_a, "off"), gone = await _host.CreateUserAsync(_b, "gone");
+        long spare = 0, closed = 0;
+        await _host.WriteAsync(async db =>
+        {
+            db.TenantMemberships.AddRange(new TenantMembership { TenantId = _a, UserId = _root.Id }, new TenantMembership { TenantId = _a, UserId = gone.Id });
+            db.UserRoles.Add(new UserRole { UserId = _seed.Bob.Id, RoleId = await db.Roles.Where(r => r.TenantId == _b && r.Name == TenantService.AdministratorRoleName).Select(r => r.Id).SingleAsync() });
+            db.MailboxPermissions.Add(new MailboxPermission { TenantId = _b, MailboxId = _sharedB.Id, UserId = _carol.Id, Access = MailboxAccess.Manage });
+            Mailbox one = new() { TenantId = _a, Name = "Spare", Type = MailboxType.Personal }, two = new() { TenantId = _a, Name = "Closed", Type = MailboxType.Shared, IsActive = false };
+            db.Mailboxes.AddRange(one, two);
+            (await db.Users.SingleAsync(u => u.Id == off.Id)).IsActive = false;
+            (await db.Users.SingleAsync(u => u.Id == gone.Id)).DirectoryDisabledDate = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            (spare, closed) = (one.Id, two.Id);
+        });
+        User[] people = [_seed.Alice, _seed.Bob, _adminA, _carol, _root, platform, off, gone];
+        long[] personal = [_seed.AliceMailbox.Id, _seed.BobMailbox.Id, spare], boxes = [.. personal, _seed.Info.Id, closed, _seed.UnassignedMailboxId];
+
+        var random = new Random(20261222);
+        for (int round = 0; round < 8; round++)
+        {
+            await DealAsync(random, people, personal, boxes, roles);
+            Dictionary<long, IReadOnlyList<MailboxPerson>> lists = await AsAsync(_adminA, _a, s => s.ListPeopleAsync(boxes));
+            long[] on = await _host.ReadAsync(db => db.Mailboxes.Where(m => m.TenantId == _a && m.IsActive).Select(m => m.Id).ToArrayAsync());
+            foreach (User user in people)
+            {
+                string where = $"round {round}, {user.Username}: ";
+                string opens = where + Text(await OpensAsync(user, _a));
+                IReadOnlyList<MailboxAccessRow> rows = await AsAsync(_adminA, _a, s => s.ListForPersonAsync(user.Id));
+                Assert.Equal(opens, where + Text(rows.Select(m => (m.MailboxId, m.Access))));
+                Assert.Equal(opens, where + Text((await AsAsync(user, _a, s => s.ListMineAsync(), [Permissions.MailUse])).Single(c => c.IsOpen).Mailboxes.Select(m => (m.MailboxId, m.Access))));
+                foreach (MailboxAccessRow row in rows)
+                {
+                    Assert.Equal(where + await ReasonAsync(user, row.MailboxId), where + row.Reason);
+                    Assert.Equal(row.Reason == AccessReason.Role, row.Role is not null);
+                }
+
+                // The mailbox names everybody who can open it, for the same reason. Who may not sign in is there only with what is theirs or was given.
+                bool comesIn = user.Id != off.Id && user.Id != gone.Id;
+                Assert.Equal(
+                    where + string.Join(" ", rows.Where(r => comesIn || r.Reason is AccessReason.Own or AccessReason.Given).OrderBy(r => r.MailboxId).Select(r => (r.MailboxId, r.Access, r.Reason, r.Role, r.GivenBy))),
+                    where + string.Join(" ", lists.Where(l => on.Contains(l.Key)).OrderBy(l => l.Key).SelectMany(l => l.Value.Where(p => p.UserId == user.Id).Select(p => (l.Key, p.Access, p.Reason, p.Role, p.GivenBy)))));
+            }
+        }
+    }
+
+    /// <summary>Deals the mailboxes of A, accesses and roles anew.</summary>
+    private Task DealAsync(Random random, User[] people, long[] personal, long[] boxes, long[] roles) => _host.WriteAsync(async db =>
+    {
+        await db.MailboxPermissions.Where(p => p.TenantId == _a).ExecuteDeleteAsync();
+        await db.UserRoles.Where(r => roles.Contains(r.RoleId) && r.UserId != _adminA.Id).ExecuteDeleteAsync();
+        long?[] owners = [.. people.Select(p => (long?)p.Id), null, null];
+        random.Shuffle(owners);
+        for (int i = 0; i < personal.Length; i++)
+        {
+            (long id, long? owner) = (personal[i], owners[i]);
+            await db.Mailboxes.Where(m => m.Id == id).ExecuteUpdateAsync(s => s.SetProperty(m => m.OwnerUserId, owner).SetProperty(m => m.IsActive, random.Next(5) > 0));
+        }
+
+        foreach (User user in people)
+        {
+            db.MailboxPermissions.AddRange(boxes.Where(_ => random.Next(3) == 0).Select(id => new MailboxPermission { TenantId = _a, MailboxId = id, UserId = user.Id, Access = (MailboxAccess)random.Next(1, 5) }));
+            db.UserRoles.AddRange(roles.Where(_ => user.Id != _adminA.Id && random.Next(3) == 0).Select(id => new UserRole { UserId = user.Id, RoleId = id }));
+        }
+    });
+
+    /// <summary>Why somebody can open a mailbox of A, from the rows alone.</summary>
+    private Task<AccessReason> ReasonAsync(User user, long mailboxId) => _host.ReadAsync(async db =>
+        await db.Mailboxes.AnyAsync(m => m.Id == mailboxId && m.OwnerUserId == user.Id) ? AccessReason.Own
+        : await db.MailboxPermissions.AnyAsync(p => p.MailboxId == mailboxId && p.UserId == user.Id) ? AccessReason.Given
+        : (await db.UserRoles.Where(r => r.UserId == user.Id && r.Role!.TenantId == _a).Select(r => r.Role!.Permissions).ToListAsync()).Exists(p => p.Contains(Permissions.UnassignedManage)) ? AccessReason.Role
+        : AccessReason.Platform);
+
+    [DbFact]
     public async Task A_company_a_platform_administrator_only_looks_into_is_in_their_list_while_it_is_open()
     {
         IReadOnlyList<CompanyMailboxes> companies = await AsAsync(_root, _a, s => s.ListMineAsync());
@@ -279,6 +360,67 @@ public class MailboxAccessTests : IAsyncLifetime
         // two people of the same name are told apart by the name of the account
         await _host.WriteAsync(db => db.Users.Where(u => u.Id == _carol.Id || u.Id == _adminA.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.DisplayName, "Jana Example")));
         Assert.Equal(["admin-a", "carol@outside.test"], (await AsAsync(_adminA, _a, s => s.ListPeopleToPickAsync(null))).Select(p => p.Detail).Order());
+    }
+
+    [DbFact]
+    public async Task A_mailbox_is_found_by_the_name_of_its_owner_guests_too()
+    {
+        long box = await _host.ReadAsync(async db =>
+        {
+            var created = new Mailbox { TenantId = _a, Name = "Sales", Type = MailboxType.Personal, OwnerUserId = _carol.Id };
+            db.Mailboxes.AddRange(created, new Mailbox { TenantId = _b, Name = "At home", Type = MailboxType.Personal, OwnerUserId = _carol.Id });
+            await db.SaveChangesAsync();
+            return created.Id;
+        });
+
+        async Task<(long, string?)[]> SearchAsync(string text)
+        {
+            using IServiceScope scope = Scope(_adminA, _a);
+            var page = new IndexModel(scope.ServiceProvider.GetRequiredService<MatMailDbContext>(), scope.ServiceProvider.GetRequiredService<MailboxAccessService>())
+            {
+                Search = text, PageContext = new PageContext { HttpContext = new DefaultHttpContext() },
+            };
+            await page.OnGetAsync();
+            return page.Paged.Rows.Select(m => (m.Id, page.OwnerName(m.Id))).ToArray();
+        }
+
+        Assert.Equal([(box, "carol")], await SearchAsync("carol"));
+        Assert.Equal([(_seed.AliceMailbox.Id, "Alice")], await SearchAsync("alice"));
+        Assert.Empty(await SearchAsync("admin-b"));
+        Assert.Empty(await SearchAsync("nobody of this name"));
+    }
+
+    [DbFact]
+    public async Task The_form_says_why_somebody_cannot_get_a_mailbox()
+    {
+        async Task<(string? AsksFor, string[] Errors)> GiveToAsync(long personId)
+        {
+            using IServiceScope scope = Scope(_adminA, _a);
+            IServiceProvider services = scope.ServiceProvider;
+            var http = new DefaultHttpContext();
+            var page = new EditModel(
+                services.GetRequiredService<MatMailDbContext>(), services.GetRequiredService<MailboxService>(), services.GetRequiredService<MailboxAccessService>(),
+                services.GetRequiredService<MailboxUsageService>(), services.GetRequiredService<IStringLocalizer<SharedResource>>())
+            {
+                Id = _seed.AliceMailbox.Id, PageContext = new PageContext { HttpContext = http },
+                Input = new EditModel.InputModel { Name = "Alice", Type = nameof(MailboxType.Personal), OwnerUserId = personId, IsActive = true },
+            };
+            Assert.IsType<PageResult>(await page.OnPostAsync());
+            return (page.AsksFor, page.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToArray());
+        }
+
+        // The form was open while Bob got a mailbox: he belongs to the company, that is not what is wrong.
+        Assert.Equal([await TextAsync(MailboxService.HasMailbox)], (await GiveToAsync(_seed.Bob.Id)).Errors);
+        Assert.Equal([await TextAsync(MailboxService.NotInCompany)], (await GiveToAsync(_adminB.Id)).Errors);
+        (string? asksFor, string[] errors) = await GiveToAsync(_carol.Id);
+        Assert.Equal(("carol", 0), (asksFor, errors.Length));
+        Assert.Equal(_seed.Alice.Id, await _host.ReadAsync(db => db.Mailboxes.Where(m => m.Id == _seed.AliceMailbox.Id).Select(m => m.OwnerUserId).SingleAsync()));
+    }
+
+    private Task<string> TextAsync(string key)
+    {
+        using IServiceScope scope = _host.Scope();
+        return Task.FromResult(scope.ServiceProvider.GetRequiredService<IStringLocalizer<SharedResource>>()[key].Value);
     }
 
     // ---- helpers ---------------------------------------------------------------------------------------------------------------------------

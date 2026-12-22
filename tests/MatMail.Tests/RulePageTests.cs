@@ -372,6 +372,40 @@ public class RulePageTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task A_rule_stops_with_whoever_set_where_it_forwards_to()
+    {
+        // Alice began the rule, Bob has let it forward to an address of his own.
+        long id = await AddRuleAsync(_seed.AliceMailbox), alices = await AddRuleAsync(_seed.AliceMailbox, "Untouched");
+        await GiveAccessAsync(_seed.Bob, _seed.AliceMailbox, MailboxAccess.Manage);
+        await _host.WriteAsync(db => db.MailRules.ExecuteUpdateAsync(s => s.SetProperty(r => r.CreateUserId, _seed.Alice.Id)));
+        using (IServiceScope bob = _host.ScopeAs(_seed.Bob))
+        {
+            EditModel page = EditOf(bob);
+            page.Id = id;
+            page.Input = ValidInput(0);
+            page.Input.Actions.RemoveAll(a => a.Type != RuleActionType.ForwardTo);
+            Assert.IsType<RedirectToPageResult>(await page.OnPostAsync());
+        }
+
+        Assert.True((await RuleAsync(id)).IsActive);
+        using (IServiceScope scope = _host.ScopeAs(_seed.Alice, Permissions.MailboxesManage))
+        {
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<MailboxAccessService>().SetAccessAsync(_seed.AliceMailbox.Id, _seed.Bob.Id, null));
+        }
+
+        Assert.Equal((false, true), ((await RuleAsync(id)).IsActive, (await RuleAsync(alices)).IsActive));
+
+        // and so it is when he is gone for good, from a mailbox he has no access to any more
+        await _host.WriteAsync(db => db.MailRules.ExecuteUpdateAsync(s => s.SetProperty(r => r.IsActive, true)));
+        using (IServiceScope scope = _host.Scope())
+        {
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<UserService>().DeleteAsync(_seed.Bob.Id, deleteMailbox: false));
+        }
+
+        Assert.Equal((false, true), ((await RuleAsync(id)).IsActive, (await RuleAsync(alices)).IsActive));
+    }
+
+    [DbFact]
     public async Task Rules_go_with_their_mailbox()
     {
         await AddRuleAsync(_seed.Info);

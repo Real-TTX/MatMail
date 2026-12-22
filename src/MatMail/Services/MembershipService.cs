@@ -197,6 +197,8 @@ public sealed class MembershipService(
             return NotAllowed;
         }
 
+        // The lock: a role written while the person leaves would stay behind, and stand in the way when they are taken in again.
+        await using IDbContextTransaction? own = await names.BeginAsync();
         if (!await db.TenantMemberships.AnyAsync(m => m.UserId == userId))
         {
             return MailboxService.NotInCompany;
@@ -218,6 +220,11 @@ public sealed class MembershipService(
         }
 
         await db.SaveChangesAsync();
+        if (own is not null)
+        {
+            await own.CommitAsync();
+        }
+
         cache.InvalidateUser(userId);
         await log.InfoAsync(ActivityCategory.Admin, "The roles of a member of the tenant were changed.", tenantId: tenantId, userId: current.UserId);
         return null;
@@ -433,7 +440,8 @@ public sealed class MembershipService(
     /// Ends a membership and takes with it everything it carried: the roles of that tenant, the delegations on its mailboxes and the rows
     /// that belong to the person in that tenant, so that an invitation later starts from nothing. A personal mailbox of the person in
     /// that tenant belongs to the tenant: it stays without an owner, or is deleted when an administrator says so. What forwards mail out of it, and
-    /// what they made in other mailboxes there, is switched off, and every session that has the tenant open goes home.
+    /// what they made in other mailboxes there, is switched off, every session that has the tenant open goes home, and coming back takes a new
+    /// invitation: another one that is still open for one of their names is withdrawn.
     /// </summary>
     private async Task<string?> EndMembershipAsync(long userId, long tenantId, bool deleteMailbox, string what)
     {
@@ -443,8 +451,9 @@ public sealed class MembershipService(
         var mailboxes = scope.ServiceProvider.GetRequiredService<MailboxService>();
 
         // The lock: the mailbox there may lose its owner, and nobody gives the person an access or a mailbox while they go.
-        await using IDbContextTransaction? transaction = await scope.ServiceProvider.GetRequiredService<AccountNames>().BeginAsync();
-        var person = await inner.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => new { u.TenantId, Login = u.Email ?? u.Username }).FirstOrDefaultAsync();
+        var accounts = scope.ServiceProvider.GetRequiredService<AccountNames>();
+        await using IDbContextTransaction? transaction = await accounts.BeginAsync();
+        User? person = await inner.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
         if (person is null || !await inner.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => m.TenantId == tenantId && m.UserId == userId))
         {
             return MailboxService.NotInCompany;
@@ -467,13 +476,17 @@ public sealed class MembershipService(
         await owned.ExecuteUpdateAsync(s => s.SetProperty(m => m.OwnerUserId, (long?)null));
 
         await inner.TenantMemberships.IgnoreQueryFilters().Where(m => m.TenantId == tenantId && m.UserId == userId).ExecuteDeleteAsync();
+        IReadOnlyCollection<string> proven = await accounts.ProvenNamesAsync(person);
+        DateTime now = DateTime.UtcNow;
+        await inner.TenantInvitations.IgnoreQueryFilters().Where(i => i.TenantId == tenantId && i.State == InvitationState.Open && proven.Contains(i.Identifier))
+            .ExecuteUpdateAsync(set => set.SetProperty(i => i.State, InvitationState.Revoked).SetProperty(i => i.ClosedDate, now).SetProperty(i => i.UpdateDate, now));
 
         // Also those of a platform administrator, who may still enter the tenant: whoever leaves is out, everywhere.
         await inner.UserSessions.Where(s => s.UserId == userId && s.TenantId == tenantId).ExecuteUpdateAsync(set => set.SetProperty(s => s.TenantId, person.TenantId));
         await transaction!.CommitAsync();
 
         cache.InvalidateUser(userId);
-        await log.InfoAsync(ActivityCategory.Auth, $"'{person.Login}' {what}.", tenantId: tenantId, userId: current.UserId);
+        await log.InfoAsync(ActivityCategory.Auth, $"'{person.AccountName}' {what}.", tenantId: tenantId, userId: current.UserId);
         foreach (StoppedForwarding forwarding in stopped)
         {
             await mailboxes.TellAsync(forwarding);

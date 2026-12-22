@@ -936,6 +936,106 @@ public class TenantMembershipTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task Whose_home_is_switched_off_is_out_everywhere()
+    {
+        await JoinAsync(_carol);
+        User root = await _host.CreateUserAsync(_a, "root", isSystemAdmin: true);
+        (Guid carols, _) = await SessionAsync(_carol, _b.Id);
+        (Guid roots, _) = await SessionAsync(root, _b.Id);
+        Assert.Equal(_b.Id, (await SnapshotAsync(carols))!.TenantId);
+
+        // The account belongs to the tenant that is off: nobody could sign in with it now, so a session that is open in another one ends as well.
+        await ChangeAsync(db => db.Tenants.Where(t => t.Id == _a).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, false)));
+        Assert.Null(await SnapshotAsync(carols));
+        Assert.Equal(_b.Id, (await SnapshotAsync(roots))!.TenantId);
+
+        await ChangeAsync(db => db.Tenants.Where(t => t.Id == _a).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, true)));
+        Assert.Equal(_b.Id, (await SnapshotAsync(carols))!.TenantId);
+    }
+
+    [DbFact]
+    public async Task Who_was_removed_does_not_come_back_by_another_invitation()
+    {
+        // Carol can be invited by two names, so there can be two invitations of the same tenant; the first time she needs only one of them.
+        await SetEmailAsync(_carol, "carol@outside.test", confirmed: true);
+        TenantInvitation used = await InviteAsync(Carol);
+        TenantInvitation other = await InviteAsync("carol@outside.test");
+        TenantInvitation daves = await InviteAsync(Dave);
+        Assert.Null(await AcceptAsync(_carol, used.Id));
+
+        using (IServiceScope scope = AdminOfB())
+        {
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<MembershipService>().RemoveAsync(_carol.Id, deleteMailbox: false));
+        }
+
+        Assert.Equal((0, 0), await OffersAsync(_carol));
+        Assert.Equal(MembershipService.NoSuchInvitation, await AcceptAsync(_carol, other.Id));
+        Assert.Equal([InvitationState.Accepted, InvitationState.Revoked, InvitationState.Open], await DbAsync(db => db.TenantInvitations.OrderBy(i => i.Id).Select(i => i.State).ToListAsync()));
+
+        // somebody else's stays good, and so does a new one for her
+        Assert.Null(await AcceptAsync(_dave, daves.Id));
+        await JoinAsync(_carol);
+    }
+
+    [DbFact]
+    public async Task Roles_given_while_somebody_leaves_are_not_left_behind()
+    {
+        await JoinAsync(_carol);
+        Task<string?> change;
+        using (IServiceScope leaving = _host.Scope())
+        {
+            // Carol is about to be gone, but not yet: the page that changes her roles still sees her.
+            await using var transaction = await leaving.ServiceProvider.GetRequiredService<AccountNames>().BeginAsync();
+            await leaving.ServiceProvider.GetRequiredService<MatMailDbContext>().TenantMemberships.Where(m => m.UserId == _carol.Id).ExecuteDeleteAsync();
+            change = Task.Run(async () =>
+            {
+                using IServiceScope scope = AdminOfB();
+                return await scope.ServiceProvider.GetRequiredService<MembershipService>().SetMemberRolesAsync(_carol.Id, [_userRoleB.Id, _adminRoleB.Id]);
+            });
+            await Task.WhenAny(change, Task.Delay(TimeSpan.FromSeconds(1)));
+            await transaction!.CommitAsync();
+        }
+
+        Assert.Equal(MailboxService.NotInCompany, await change);
+        Assert.False(await DbAsync(db => db.UserRoles.AnyAsync(ur => ur.UserId == _carol.Id && ur.RoleId == _adminRoleB.Id)));
+    }
+
+    [DbFact]
+    public async Task What_guests_forward_stops_when_their_home_is_deleted()
+    {
+        await JoinAsync(_carol);
+        await JoinAsync(_dave);
+        (Mailbox shared, Mailbox personal) = await GiveCarolSomethingInBAsync();
+        long own = await ForwardAsync(personal, _carol.Id), given = await ForwardAsync(shared, _carol.Id), others = await ForwardAsync(shared, _adminB.Id);
+
+        using (IServiceScope scope = AdminOfB())
+        {
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<TenantService>().DeleteAsync(_a));
+        }
+
+        Assert.Null(await DbAsync(db => db.Mailboxes.Where(m => m.Id == personal.Id).Select(m => m.OwnerUserId).SingleAsync()));
+        Assert.Equal((false, false, true), (await IsActiveAsync(own), await IsActiveAsync(given), await IsActiveAsync(others)));
+        Assert.Equal(2, await DbAsync(db => db.ActivityLogs.CountAsync(a => a.TenantId == _b.Id && a.Message.StartsWith("Forwarding was switched off"))));
+    }
+
+    [DbFact]
+    public async Task A_tenant_that_is_deleted_is_gone_from_the_open_sessions_at_once()
+    {
+        await JoinAsync(_carol);
+        (Guid token, SessionSnapshot? snapshot) = await SessionAsync(_carol, _b.Id);
+        var cache = _host.Services.GetRequiredService<SessionCache>();
+        cache.Set(token, snapshot!);
+
+        using (IServiceScope scope = _host.Scope())
+        {
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<TenantService>().DeleteAsync(_b.Id));
+        }
+
+        Assert.False(cache.TryGet(token, out _));
+        Assert.Equal(_a, (await SnapshotAsync(token))!.TenantId);
+    }
+
+    [DbFact]
     public async Task Deleting_the_person_or_the_tenant_leaves_nothing_behind()
     {
         await JoinAsync(_carol);

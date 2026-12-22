@@ -275,6 +275,34 @@ public sealed class PlatformAreaTests(PlatformFactory site) : IClassFixture<Plat
     }
 
     [DbFact]
+    public async Task A_new_name_and_switching_a_tenant_off_are_seen_in_the_open_sessions_at_once()
+    {
+        long third;
+        using (IServiceScope scope = site.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAsSystem();
+            (Tenant? tenant, _) = await scope.ServiceProvider.GetRequiredService<TenantService>().CreateAsync("Third tenant", null);
+            third = tenant!.Id;
+            (_, string? error) = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(
+                new UserInput { Username = "third-person", DisplayName = "Third", Password = PlatformFactory.AdminPassword, CreateMailbox = false }, third);
+            Assert.Null(error);
+        }
+
+        HttpClient admin = await SignedInAsync(PlatformFactory.AdminUser), person = await SignedInAsync("third-person");
+        Task<HttpResponseMessage> SaveAsync(bool active) => SignIn.PostAsync(admin, $"/Platform/Tenants/Edit?Id={third}", $"/Platform/Tenants/Edit?Id={third}",
+            new Dictionary<string, string> { ["Id"] = third.ToString(), ["Input.Name"] = "New name of the third", ["Input.IsActive"] = active ? "true" : "false" });
+
+        Assert.Contains("Third tenant", await person.GetStringAsync("/Account/Appearance"));
+        Assert.Equal(HttpStatusCode.Redirect, (await SaveAsync(active: true)).StatusCode);
+        Assert.Contains("New name of the third", await person.GetStringAsync("/Account/Appearance"));
+
+        Assert.Equal(HttpStatusCode.Redirect, (await SaveAsync(active: false)).StatusCode);
+        HttpResponseMessage refused = await person.GetAsync("/Account/Appearance");
+        Assert.Equal(HttpStatusCode.Redirect, refused.StatusCode);
+        Assert.Contains("/Account/Login", refused.Headers.Location!.OriginalString);
+    }
+
+    [DbFact]
     public async Task Something_new_from_a_list_of_the_platform_is_made_in_the_tenant_chosen_for_it()
     {
         (long first, long second) = await SeedAsync();

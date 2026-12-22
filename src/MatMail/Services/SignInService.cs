@@ -445,8 +445,9 @@ public sealed class SignInService
             return null;
         }
 
+        // The rule of the sign-in goes on for as long as the session does: whose home tenant is switched off is out, also where they are a guest.
         User? user = await _db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == session.UserId);
-        if (user is null || !user.IsActive || user.DirectoryDisabledDate is not null)
+        if (user is null || !await CanSignInAsync(user))
         {
             return null;
         }

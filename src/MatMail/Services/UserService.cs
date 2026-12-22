@@ -451,15 +451,16 @@ public sealed class UserService
         }
 
         _cache.InvalidateUser(id);
-        if (_access is not null && user.ExternalSubject is { } subject)
-        {
-            await _access.ForgetAsync(subject);
-        }
-
         await LogAsync(deleteMailbox ? $"The person '{user.DisplayName}' was deleted with the personal mailbox." : $"The person '{user.DisplayName}' was deleted.", user.TenantId);
         foreach (StoppedForwarding forwarding in stopped)
         {
             await _mailboxes.TellAsync(forwarding);
+        }
+
+        // Last: it writes a file, and the log is to say what happened also when that fails.
+        if (_access is not null && user.ExternalSubject is { } subject)
+        {
+            await _access.ForgetAsync(subject);
         }
 
         return null;

@@ -131,7 +131,10 @@ public sealed class TestHost : IAsyncDisposable
     public IServiceScope ScopeAs(User user, params string[] permissions)
         => Scope(c => c.RunAs(user.Id, user.TenantId, user.IsSystemAdmin, permissions.Length == 0 ? new[] { Permissions.MailUse } : permissions, user.DisplayName));
 
-    /// <summary>One tenant "Home" with the domain example.test, users alice and bob (each with a mailbox and address) and a shared mailbox info@.</summary>
+    /// <summary>
+    /// One tenant "Home" with the confirmed domain example.test, users alice and bob (each with a mailbox and address) and a shared mailbox info@. Both
+    /// have a username and no e-mail of their own yet: they sign in with the username or with the address of the mailbox.
+    /// </summary>
     public async Task<Seed> SeedAsync()
     {
         using IServiceScope scope = Scope();
@@ -141,7 +144,7 @@ public sealed class TestHost : IAsyncDisposable
         Assert.Null(error);
 
         var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
-        db.Domains.Add(new Domain { TenantId = tenant.Id, Name = Domain });
+        db.Domains.Add(DomainService.New(tenant.Id, Domain, confirmed: true));
         await db.SaveChangesAsync();
 
         var users = scope.ServiceProvider.GetRequiredService<UserService>();
@@ -151,11 +154,12 @@ public sealed class TestHost : IAsyncDisposable
         async Task<(User, Mailbox)> CreateUserAsync(string login, string name)
         {
             (User? user, string? userError) = await users.CreateAsync(
-                new UserInput { Username = login, DisplayName = name, Password = "Test-Passw0rd!", RoleIds = new[] { userRole }, CreateMailbox = true, PrimaryAddress = $"{login}@{Domain}" },
+                new UserInput { Username = login, DisplayName = name, Password = "Test-Passw0rd!", RoleIds = new[] { userRole }, CreateMailbox = false },
                 tenant.Id);
             Assert.Null(userError);
-            Mailbox mailbox = await db.Mailboxes.FirstAsync(m => m.OwnerUserId == user!.Id);
-            return (user!, mailbox);
+            Mailbox mailbox = await mailboxes.CreateMailboxAsync(name, MailboxType.Personal, user!.Id, tenant.Id);
+            Assert.Null(await mailboxes.AddAddressAsync(mailbox, $"{login}@{Domain}", isPrimary: true));
+            return (user, mailbox);
         }
 
         (User alice, Mailbox aliceBox) = await CreateUserAsync("alice", "Alice");

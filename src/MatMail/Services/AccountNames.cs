@@ -86,6 +86,10 @@ public sealed class AccountNames(MatMailDbContext db)
         }
     }
 
+    /// <summary>What somebody typed as the one name of a new account: an address becomes the address of the account, anything else the username.</summary>
+    public static (string? Email, string? Username) Split(string? typed)
+        => Normalize(typed) is not { Length: > 0 } name ? (null, null) : name.Contains('@') ? (name, null) : (null, name);
+
     private static string? RefusalOf(DbUpdateException ex)
         => ex.InnerException is not PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } error ? null
             : error.ConstraintName switch
@@ -149,6 +153,19 @@ public sealed class AccountNames(MatMailDbContext db)
             .ToList();
     }
 
+    /// <summary>The one account a typed name proves (see above); null: nobody, or it does not say who. For everything that hands somebody a right.</summary>
+    public async Task<long?> FindProvenAsync(string? typed, CancellationToken cancel = default)
+    {
+        string name = Normalize(typed);
+        if (!name.Contains('@'))
+        {
+            return await db.Users.IgnoreQueryFilters().Where(u => u.Username == name).Select(u => (long?)u.Id).FirstOrDefaultAsync(cancel);
+        }
+
+        List<long> proven = (await FindAllByAddressAsync(name, cancel)).Where(m => m.Proven).Select(m => m.UserId).ToList();
+        return proven.Count == 1 ? proven[0] : null;
+    }
+
     /// <summary>The names of a person that prove who they are.</summary>
     public async Task<IReadOnlyList<string>> ProvenNamesAsync(User user, CancellationToken cancel = default)
     {
@@ -164,6 +181,13 @@ public sealed class AccountNames(MatMailDbContext db)
         }
 
         return names.Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>Whether an address is the person's own by their mailbox at home, in a confirmed domain.</summary>
+    public Task<bool> IsProvenByMailboxAsync(long userId, string address, CancellationToken cancel = default)
+    {
+        string name = Normalize(address);
+        return ProvenMailboxAddresses().AnyAsync(a => a.Address == name && a.Mailbox!.OwnerUserId == userId, cancel);
     }
 
     /// <summary>The addresses of personal mailboxes at the home of their owner whose domain is confirmed for that tenant.</summary>

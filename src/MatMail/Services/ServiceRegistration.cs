@@ -2,6 +2,7 @@ using MatMail.Backup;
 using MatMail.Configuration;
 using MatMail.Data;
 using MatMail.Directories;
+using MatMail.MailServer.Outbound;
 using MatMail.Messaging;
 using MatMail.Push;
 using Microsoft.AspNetCore.Identity;
@@ -37,6 +38,10 @@ public static class ServiceRegistration
         services.AddScoped<CurrentUser>();
         services.AddScoped<ThemeService>();
         services.AddScoped<AccountNames>();
+        services.AddScoped<DomainService>();
+        services.AddScoped<SystemMail>();
+        services.TryAddSingleton<IMxResolver, DnsMxResolver>();   // SystemMail sends without the worker of the queue
+        services.AddSingleton<TryLimiter>();
         services.AddScoped<TwoFactorPolicy>();
         services.AddScoped<AppPasswordService>();
         services.AddSingleton<DirectoryPasswordCache>();

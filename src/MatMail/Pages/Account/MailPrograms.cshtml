@@ -5,7 +5,7 @@
     ViewData["Title"] = L["Mail programs"].Value;
     ViewData["Description"] = L["Use these settings in Outlook, Thunderbird, Apple Mail or on your phone. Your mail is kept here; the passwords of the mail providers are never needed."].Value;
     ViewData["Width"] = "narrow";
-    string user = Model.PrimaryAddress ?? Model.AccountName;
+    string user = Model.AccountName;
 }
 
 @if (Model.NeedsAppPassword)

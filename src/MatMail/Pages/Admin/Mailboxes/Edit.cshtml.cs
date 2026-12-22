@@ -19,6 +19,13 @@ public class EditModel(MatMailDbContext db, MailboxService mailboxes, MailboxUsa
 
     public bool IsEdit => Id != 0;
 
+    /// <summary>The new owner somebody said yes to: they get all messages, so the page asks first.</summary>
+    [BindProperty]
+    public long? HandOverTo { get; set; }
+
+    /// <summary>The name of the new owner while the page asks.</summary>
+    public string? AsksFor { get; private set; }
+
     /// <summary>What the mailbox holds (existing mailboxes only) and where.</summary>
     public MailboxUsage Usage { get; private set; } = MailboxUsage.Empty;
 
@@ -105,10 +112,6 @@ public class EditModel(MatMailDbContext db, MailboxService mailboxes, MailboxUsa
         {
             ModelState.AddModelError("Input.OwnerUserId", l["A personal mailbox needs an owner."]);
         }
-        else if (ownerId is long owner && await db.Mailboxes.AnyAsync(m => m.Id != Id && m.Type == MailboxType.Personal && m.OwnerUserId == owner))
-        {
-            ModelState.AddModelError("Input.OwnerUserId", l["This user already has a personal mailbox."]);
-        }
 
         if (Input.QuotaGb is decimal limit && (limit < 0 || limit > 100000))
         {
@@ -122,7 +125,23 @@ public class EditModel(MatMailDbContext db, MailboxService mailboxes, MailboxUsa
 
         if (mailbox is null)
         {
-            Mailbox created = await mailboxes.CreateMailboxAsync(name, type, ownerId);
+            Mailbox? created;
+            if (ownerId is long person)
+            {
+                (long? id, string? error) = await mailboxes.CreatePersonalAsync(name, person, null);
+                if (id is null)
+                {
+                    ModelState.AddModelError("Input.OwnerUserId", l[error!]);
+                    return Page();
+                }
+
+                created = await db.Mailboxes.FirstAsync(m => m.Id == id);
+            }
+            else
+            {
+                created = await mailboxes.CreateMailboxAsync(name, type, null);
+            }
+
             created.Description = Clean(Input.Description);
             created.IsActive = Input.IsActive;
             created.QuotaBytes = QuotaBytes;
@@ -132,8 +151,28 @@ public class EditModel(MatMailDbContext db, MailboxService mailboxes, MailboxUsa
             return RedirectToPage("Addresses", new { created.Id });
         }
 
+        if (ownerId != mailbox.OwnerUserId)
+        {
+            if (HandOverTo != ownerId)
+            {
+                AsksFor = await db.Users.Where(u => u.Id == ownerId).Select(u => u.DisplayName).FirstOrDefaultAsync();
+                if (AsksFor is null)
+                {
+                    ModelState.AddModelError("Input.OwnerUserId", l[MailboxService.NotInCompany]);
+                }
+
+                return Page();
+            }
+
+            string? refused = await mailboxes.SetOwnerAsync(Id, ownerId);
+            if (refused is not null)
+            {
+                ModelState.AddModelError("Input.OwnerUserId", l[refused]);
+                return Page();
+            }
+        }
+
         mailbox.Name = name;
-        mailbox.OwnerUserId = ownerId;
         mailbox.Description = Clean(Input.Description);
         mailbox.IsActive = Input.IsActive;
         mailbox.QuotaBytes = QuotaBytes;

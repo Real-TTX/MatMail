@@ -4,10 +4,25 @@
     ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Users / Edit user" : "Administration / Users / New user";
     ViewData["Title"] = Model.IsEdit ? Model.Input.DisplayName : L["New user"].Value;
     ViewData["Width"] = "narrow";
+
+    // What else ends with the account is said before it is deleted.
+    string elsewhere = Model.WorksElsewhere ? " " + L["The person also works in other companies. Access there ends too."].Value : string.Empty;
 }
 
 <mm-form>
     <input type="hidden" asp-for="Id" />
+    @if (Model.Waiting is { } waiting)
+    {
+        <mm-alert kind="warn" id="user-waiting-mailbox">
+            @string.Format(L["There is a mailbox with this address (messages: {0}). {1} gets it."].Value, waiting.Messages.ToString("N0"), Model.Input.DisplayName)
+            @if (waiting.People.Count > 0)
+            {
+                @string.Format(L["These people keep their access: {0}"].Value, string.Join(", ", waiting.People))
+            }
+            @L["Forwarding rules are switched off."]
+        </mm-alert>
+        <input type="hidden" name="Input.TakeMailboxId" value="@waiting.Id" />
+    }
 
     @* The cards of a tab stand in a stack: a tab panel does not space its children by itself. *@
     <mm-tabs>
@@ -15,9 +30,10 @@
             <div class="mat-stack">
                 <mm-form-section title='@L["User"]' icon="user" columns="2">
                     <mm-field asp-for="Input.DisplayName" label='@L["Name"]' autocomplete="off" autofocus="autofocus" />
-                    <mm-field asp-for="Input.Username" label='@L["Login name"]' autocomplete="off"
-                              help='@L["Lower case. Customers can use their e-mail address."]' />
-                    <mm-field asp-for="Input.ContactEmail" kind="email" label='@L["E-mail address"]' help='@L["Contact address for notifications; not used to sign in."]' />
+                    <mm-field asp-for="Input.Email" kind="email" label='@L["E-mail"]' autocomplete="off" />
+                    <mm-field asp-for="Input.Username" label='@L["Username"]' autocomplete="off" readonly="@(Model.DirectoryUser is null ? null : "readonly")"
+                              help='@(Model.DirectoryUser is null ? L["For devices and old mail programs."].Value : L["The username comes from the directory."].Value)' />
+                    <mm-field asp-for="Input.ContactEmail" kind="email" label='@L["Contact address"]' />
                     <mm-field asp-for="Input.JobTitle" label='@L["Job title"]' />
                 </mm-form-section>
                 <partial name="_PersonFields" for="Input" />
@@ -104,7 +120,7 @@
                     <mm-form-section title='@L["Personal mailbox"]' icon="inbox" description='@L["The mailbox holds the user’s mail and folders."]'>
                         <mm-field asp-for="Input.CreateMailbox" kind="checkbox" label='@L["Create a personal mailbox"]' />
                         <mm-field asp-for="Input.PrimaryAddress" kind="email" label='@L["Primary address"]' show-when-field="Input.CreateMailbox" show-when-value="true"
-                                  help='@L["The domain must be registered under Domains (or you may register it on the fly). Leave empty to add addresses later."]' />
+                                  help='@L["Empty: the e-mail above."]' />
                     </mm-form-section>
                 }
             </div>
@@ -112,7 +128,7 @@
     </mm-tabs>
 
     <mm-button-row>
-        <mm-button variant="primary" type="submit" icon="save">@L["Save"]</mm-button>
+        <mm-button variant="primary" type="submit" icon="save">@(Model.Waiting is null ? L["Save"] : L["Add person with this mailbox"])</mm-button>
         <mm-button variant="secondary" href="/Admin/Users" icon="back">@L["Back"]</mm-button>
         <mm-button-spacer />
         @if (Model.CanResetTwoFactor)
@@ -126,11 +142,11 @@
             @if (Model.Mailbox is not null)
             {
                 <mm-button variant="danger" type="submit" handler="DeleteWithMailbox" icon="trash"
-                           confirm='@L["Delete this user and their mailbox with all messages? This cannot be undone."]' confirm-ok='@L["Delete with mailbox"]'>@L["Delete with mailbox"]</mm-button>
+                           confirm='@(L["Delete this user and their mailbox with all messages? This cannot be undone."].Value + elsewhere)' confirm-ok='@L["Delete with mailbox"]'>@L["Delete with mailbox"]</mm-button>
             }
 
             <mm-button variant="danger" type="submit" handler="Delete" icon="trash"
-                       confirm='@L["Delete this user? Their mailbox is kept."]' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
+                       confirm='@(L["Delete this user? Their mailbox is kept."].Value + elsewhere)' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
         }
     </mm-button-row>
 </mm-form>

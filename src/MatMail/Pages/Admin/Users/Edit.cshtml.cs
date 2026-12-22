@@ -9,7 +9,8 @@ using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Admin.Users;
 
-public class EditModel(MatMailDbContext db, UserService users, TwoFactorService twoFactor, CurrentUser currentUser, IStringLocalizer<SharedResource> l) : PageModel
+public class EditModel(
+    MatMailDbContext db, UserService users, MailboxService mailboxes, TwoFactorService twoFactor, CurrentUser currentUser, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
@@ -29,6 +30,12 @@ public class EditModel(MatMailDbContext db, UserService users, TwoFactorService 
 
     public sealed record DirectorySignIn(string Name, string? Dn, DateTime? BlockedSince);
 
+    /// <summary>The mailbox without an owner the new person would get: the page asks first.</summary>
+    public WaitingMailbox? Waiting { get; private set; }
+
+    /// <summary>The person works in other companies as well: deleting them ends that, too.</summary>
+    public bool WorksElsewhere { get; private set; }
+
     public bool IsEdit => Id != 0;
     public bool IsSelf => Id == currentUser.UserId;
 
@@ -37,7 +44,8 @@ public class EditModel(MatMailDbContext db, UserService users, TwoFactorService 
 
     public class InputModel : IPersonFields
     {
-        public string Username { get; set; } = string.Empty;
+        public string? Email { get; set; }
+        public string? Username { get; set; }
         public string DisplayName { get; set; } = string.Empty;
         public string? ContactEmail { get; set; }
         public string? Phone { get; set; }
@@ -55,6 +63,9 @@ public class EditModel(MatMailDbContext db, UserService users, TwoFactorService 
         public long[] RoleIds { get; set; } = Array.Empty<long>();
         public bool CreateMailbox { get; set; } = true;
         public string? PrimaryAddress { get; set; }
+
+        /// <summary>The mailbox without an owner somebody said yes to.</summary>
+        public long? TakeMailboxId { get; set; }
     }
 
     public async Task<IActionResult> OnGetAsync()
@@ -75,7 +86,8 @@ public class EditModel(MatMailDbContext db, UserService users, TwoFactorService 
 
         Input = new InputModel
         {
-            Username = user.Username ?? user.AccountName,
+            Email = user.Email,
+            Username = user.Username,
             DisplayName = user.DisplayName,
             ContactEmail = user.ContactEmail,
             Phone = user.Phone,
@@ -101,6 +113,7 @@ public class EditModel(MatMailDbContext db, UserService users, TwoFactorService 
 
         var userInput = new UserInput
         {
+            Email = Input.Email,
             Username = Input.Username,
             DisplayName = Input.DisplayName,
             ContactEmail = Input.ContactEmail,
@@ -120,6 +133,7 @@ public class EditModel(MatMailDbContext db, UserService users, TwoFactorService 
             RoleIds = Input.RoleIds ?? Array.Empty<long>(),
             CreateMailbox = !IsEdit && Input.CreateMailbox,
             PrimaryAddress = Input.PrimaryAddress,
+            TakeMailboxId = Input.TakeMailboxId,
         };
 
         if (IsEdit)
@@ -131,13 +145,13 @@ public class EditModel(MatMailDbContext db, UserService users, TwoFactorService 
             string? error = await users.UpdateAsync(Id, userInput, ownSession == Guid.Empty ? null : ownSession);
             if (error is not null)
             {
-                ModelState.AddModelError(string.Empty, l[error]);
-                return Page();
+                return Refuse(error);
             }
 
-            if (Input.CreateMailbox && await db.Mailboxes.AllAsync(m => m.OwnerUserId != Id || m.Type != MailboxType.Personal))
+            if (Input.CreateMailbox && Mailbox is null)
             {
-                string? mailboxError = await CreateMailboxForExistingUserAsync();
+                string? address = string.IsNullOrWhiteSpace(Input.PrimaryAddress) ? Input.Email : Input.PrimaryAddress;
+                (_, string? mailboxError) = await mailboxes.CreatePersonalAsync(Input.DisplayName, Id, string.IsNullOrWhiteSpace(address) ? null : address);
                 if (mailboxError is not null)
                 {
                     ModelState.AddModelError("Input.PrimaryAddress", l[mailboxError]);
@@ -149,22 +163,31 @@ public class EditModel(MatMailDbContext db, UserService users, TwoFactorService 
             return RedirectToPage("Index");
         }
 
+        // Read before: afterwards the mailbox has its owner.
+        WaitingMailbox? waiting = await WaitingMailboxAsync();
         (User? user, string? createError) = await users.CreateAsync(userInput);
         if (user is null)
         {
-            ModelState.AddModelError(string.Empty, l[createError!]);
-            return Page();
+            Waiting = createError == UserService.MailboxWaits || Input.TakeMailboxId is not null ? waiting : null;
+            return createError == UserService.MailboxWaits ? Page() : Refuse(createError!);
         }
 
-        if (createError is not null)
-        {
-            // The user exists, only the address could not be added: continue on the edit page.
-            this.Notify(l[createError].Value, NoticeKind.Warn);
-            return RedirectToPage(new { user.Id });
-        }
-
-        this.Notify(l["The user was created."].Value);
+        this.Notify(waiting is null
+            ? string.Format(l["{0} was added."].Value, user.DisplayName)
+            : string.Format(l["{0} was added and got the mailbox {1}."].Value, user.DisplayName, waiting.Name));
         return RedirectToPage("Index");
+    }
+
+    private IActionResult Refuse(string error)
+    {
+        ModelState.AddModelError(UserService.FieldOf(error) is { } field ? "Input." + field : string.Empty, l[error]);
+        return Page();
+    }
+
+    private async Task<WaitingMailbox?> WaitingMailboxAsync()
+    {
+        string? address = string.IsNullOrWhiteSpace(Input.PrimaryAddress) ? Input.Email : Input.PrimaryAddress;
+        return Input.CreateMailbox && !string.IsNullOrWhiteSpace(address) ? await users.WaitingMailboxAsync(address) : null;
     }
 
     /// <summary>An administrator takes two-factor authentication away from a user who lost their phone.</summary>
@@ -194,15 +217,6 @@ public class EditModel(MatMailDbContext db, UserService users, TwoFactorService 
         return RedirectToPage("Index");
     }
 
-    private async Task<string?> CreateMailboxForExistingUserAsync()
-    {
-        User user = await db.Users.FirstAsync(u => u.Id == Id);
-        var mailboxes = HttpContext.RequestServices.GetRequiredService<MailboxService>();
-        Mailbox mailbox = await mailboxes.CreateMailboxAsync(user.DisplayName, MailboxType.Personal, user.Id, user.TenantId);
-        string? address = string.IsNullOrWhiteSpace(Input.PrimaryAddress) ? null : Input.PrimaryAddress;
-        return address is null ? null : await mailboxes.AddAddressAsync(mailbox, address, isPrimary: true, registerDomain: currentUser.Can(Permissions.DomainsManage));
-    }
-
     private async Task LoadListsAsync()
     {
         RoleItems = await db.Roles.AsNoTracking().OrderBy(r => r.Name).Select(r => new SelectListItem(r.Name, r.Id.ToString())).ToListAsync();
@@ -212,6 +226,7 @@ public class EditModel(MatMailDbContext db, UserService users, TwoFactorService 
         }
 
         TwoFactor = await twoFactor.GetStatusAsync(Id);
+        WorksElsewhere = await users.HasOtherCompaniesAsync(Id);
         DirectoryUser = await db.Users.AsNoTracking().Where(u => u.Id == Id && u.DirectoryId != null)
             .Select(u => new DirectorySignIn(u.DirectoryConnection!.Name, u.DirectoryDn, u.DirectoryDisabledDate)).FirstOrDefaultAsync();
         Mailbox = await db.Mailboxes.AsNoTracking().FirstOrDefaultAsync(m => m.OwnerUserId == Id && m.Type == MailboxType.Personal);

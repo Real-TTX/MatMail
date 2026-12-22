@@ -22,7 +22,7 @@ public class IndexModel(MatMailDbContext db) : PageModel
 
     public PageResult<DomainRow> Paged { get; private set; } = new(Array.Empty<DomainRow>(), 0, 1, 1, Pager.DefaultPageSize);
 
-    public sealed record DomainRow(long Id, string Name, string? Notes, bool IsActive, string? CatchAllMailbox, int Addresses);
+    public sealed record DomainRow(long Id, string Name, string? Notes, bool IsActive, bool Waits, string? CatchAllMailbox, int Addresses);
 
     public async Task OnGetAsync()
     {
@@ -49,7 +49,7 @@ public class IndexModel(MatMailDbContext db) : PageModel
 
         Paged = await query
             .Select(d => new DomainRow(
-                d.Id, d.Name, d.Notes, d.IsActive,
+                d.Id, d.Name, d.Notes, d.IsActive, d.VerifiedDate == null,
                 d.CatchAllMailbox != null ? d.CatchAllMailbox.Name : null,
                 db.MailboxAliases.Count(a => a.Address.EndsWith("@" + d.Name))))
             .ToPageAsync(PageNumber);

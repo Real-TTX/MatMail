@@ -14,6 +14,11 @@
 
 <mm-form>
     <input type="hidden" asp-for="Id" />
+    @if (Model.AsksFor is not null)
+    {
+        <mm-alert kind="warn" id="mailbox-hand-over">@string.Format(L["{0} gets this mailbox with all messages."].Value, Model.AsksFor) @L["Forwarding rules are switched off."]</mm-alert>
+        <input type="hidden" name="HandOverTo" value="@Model.Input.OwnerUserId" />
+    }
 
     <mm-form-section title='@L["Mailbox"]' icon="inbox">
         <mm-field asp-for="Input.Name" label='@L["Name"]' autofocus="autofocus" />
@@ -85,7 +90,7 @@
     }
 
     <mm-button-row>
-        <mm-button variant="primary" type="submit" icon="save">@L["Save"]</mm-button>
+        <mm-button variant="primary" type="submit" icon="save">@(Model.AsksFor is null ? L["Save"] : L["Hand over"])</mm-button>
         <mm-button variant="secondary" href="/Admin/Mailboxes" icon="back">@L["Back"]</mm-button>
         <mm-button-spacer />
         @if (Model.IsEdit)

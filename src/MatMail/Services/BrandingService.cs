@@ -8,7 +8,9 @@ using Microsoft.EntityFrameworkCore;
 namespace MatMail.Services;
 
 /// <summary>How a tenant presents itself. Everything is optional: without a brand the application looks like MatMail.</summary>
-public sealed record Brand(string? Name, string? Website, string? AccentColor, Guid? LogoToken, string? Slug)
+/// <param name="TenantId">Whose brand it is; 0: nobody's.</param>
+/// <param name="TenantName">The name of the tenant itself, which may be another one than the name it shows (<paramref name="Name"/>).</param>
+public sealed record Brand(string? Name, string? Website, string? AccentColor, Guid? LogoToken, string? Slug, long TenantId = 0, string? TenantName = null)
 {
     public static readonly Brand None = new(null, null, null, null, null);
 
@@ -65,10 +67,10 @@ public sealed partial class BrandingService
 
         await using AsyncServiceScope scope = _scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
-        string? slug = await db.Tenants.AsNoTracking().Where(t => t.Id == id).Select(t => t.Slug).FirstOrDefaultAsync(cancel);
+        var tenant = await db.Tenants.AsNoTracking().Where(t => t.Id == id).Select(t => new { t.Slug, t.Name }).FirstOrDefaultAsync(cancel);
         var row = await db.TenantBrandings.IgnoreQueryFilters().AsNoTracking().Where(b => b.TenantId == id)
             .Select(b => new { b.BrandName, b.Website, b.AccentColor, b.LogoToken }).FirstOrDefaultAsync(cancel);
-        Brand brand = new(row?.BrandName, row?.Website, row?.AccentColor, row?.LogoToken, slug);
+        Brand brand = new(row?.BrandName, row?.Website, row?.AccentColor, row?.LogoToken, tenant?.Slug, tenant is null ? 0 : id, tenant?.Name);
         _cache[id] = (brand, DateTime.UtcNow);
         return brand;
     }

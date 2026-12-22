@@ -40,7 +40,6 @@ public class AccountNamesTests : IAsyncLifetime
         _b = tenant!.Id;
         await _host.WriteAsync(async db =>
         {
-            (await db.Domains.SingleAsync(d => d.Name == TestHost.Domain)).VerifiedDate = DateTime.UtcNow;
             db.Domains.Add(new Domain { TenantId = _b, Name = "example.org", VerifiedDate = DateTime.UtcNow });
             db.Domains.Add(new Domain { TenantId = _b, Name = "unconfirmed.test" });
         });
@@ -266,7 +265,7 @@ public class AccountNamesTests : IAsyncLifetime
     }
 
     [DbFact]
-    public async Task A_username_has_no_at_sign_unless_a_directory_gives_it()
+    public async Task A_username_has_no_at_sign_unless_a_directory_gives_it_or_it_was_there_before()
     {
         await PersonAsync(_a, "Eva", email: "eva@corp.test", confirmed: false);
         User boss = await PersonAsync(_b, "Boss", username: "boss");

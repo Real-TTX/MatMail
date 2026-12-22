@@ -19,6 +19,7 @@ public class LoginModel(
     SignInService signIn,
     MailIdentityUsers identityUsers,
     TwoFactorTicket ticket,
+    AccountNames names,
     BrandingService branding,
     MatPlatformSettings platform,
     IStringLocalizer<SharedResource> l,
@@ -55,6 +56,9 @@ public class LoginModel(
 
     /// <summary><c>?link=1</c> without a pending link: the ten minutes are over.</summary>
     public bool LinkExpired { get; private set; }
+
+    /// <summary>Somebody signs in with a username: the form mentions it only then.</summary>
+    public bool UsernamesInUse { get; private set; }
 
     /// <summary>The local form is shown: always without MatIdentity, with it only on <c>?local=1</c>.</summary>
     public bool ShowLocalForm => !IdentityEnabled || Local;
@@ -96,7 +100,7 @@ public class LoginModel(
             }
         }
 
-        await ApplyBrandAsync();
+        await PrepareAsync();
         return Page();
     }
 
@@ -116,7 +120,7 @@ public class LoginModel(
                 _ => l["The login name or the password is wrong."],
             });
             Input.Password = string.Empty;
-            await ApplyBrandAsync();
+            await PrepareAsync();
             return Page();
         }
 
@@ -154,8 +158,10 @@ public class LoginModel(
     /// <summary>A flag in the query: <c>1</c> or <c>true</c>.</summary>
     private bool QueryFlag(string name) => Request.Query[name].ToString() is "1" or "true" or "True";
 
-    private async Task ApplyBrandAsync()
+    /// <summary>What the page needs when it is shown.</summary>
+    private async Task PrepareAsync()
     {
+        UsernamesInUse = ShowLocalForm && await names.UsernamesInUseAsync(HttpContext.RequestAborted);
         Brand? brand = await branding.FindBySlugAsync(TenantName, HttpContext.RequestAborted);
         if (brand is not null)
         {

@@ -27,7 +27,7 @@ public class IndexModel(MatMailDbContext db) : PageModel
     public IReadOnlyList<Role> Roles { get; private set; } = Array.Empty<Role>();
 
     public sealed record UserRow(
-        long Id, string AccountName, string DisplayName, string? ContactEmail, bool IsActive, bool IsSystemAdmin,
+        long Id, string AccountName, string DisplayName, bool IsActive, bool IsSystemAdmin,
         DateTime? LastLoginDate, DateTime? LockedUntilDate, List<string> Roles, bool TwoFactor, bool InDirectory, bool BlockedByDirectory);
 
     public async Task OnGetAsync()
@@ -68,7 +68,7 @@ public class IndexModel(MatMailDbContext db) : PageModel
 
         Paged = await query
             .Select(u => new UserRow(
-                u.Id, u.Email ?? u.Username ?? string.Empty, u.DisplayName, u.ContactEmail, u.IsActive, u.IsSystemAdmin, u.LastLoginDate, u.LockedUntilDate,
+                u.Id, u.Email ?? u.Username ?? string.Empty, u.DisplayName, u.IsActive, u.IsSystemAdmin, u.LastLoginDate, u.LockedUntilDate,
                 db.UserRoles.Where(ur => ur.UserId == u.Id).Select(ur => ur.Role!.Name).OrderBy(n => n).ToList(),
                 db.UserTotps.Any(t => t.UserId == u.Id && t.ConfirmedDate != null), u.DirectoryId != null, u.DirectoryDisabledDate != null))
             .ToPageAsync(PageNumber);

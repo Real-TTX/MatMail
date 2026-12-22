@@ -1,9 +1,11 @@
 using MatMail.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace MatMail.Services;
 
 /// <summary>The first administrator of a new tenant: a user with the built-in Administrator role, who sets a password of their own at the first sign-in.</summary>
+/// <param name="Username">The name the person signs in with: an e-mail address, or a username.</param>
 public sealed record FirstAdministrator(string Username, string DisplayName, string Password);
 
 /// <summary>Creating and removing tenants. A new tenant gets its built-in roles, its "Unassigned" mailbox and, from the platform, its first administrator.</summary>
@@ -21,20 +23,63 @@ public sealed class TenantService
         _current = current;
     }
 
-    /// <summary>Creates a tenant. Returns the tenant or an error text (English source string).</summary>
+    /// <summary>Creates a tenant, with its first administrator or not at all. Returns the tenant or an error text (English source string).</summary>
     public async Task<(Tenant? Tenant, string? Error)> CreateAsync(string? name, string? description, long? actingUserId = null, FirstAdministrator? firstAdministrator = null)
+    {
+        // Writes to a tenant other than the one the actor works in are refused by the DbContext guard, so
+        // this runs in its own unrestricted scope (still attributed to the acting user).
+        using IServiceScope scope = _scopes.CreateScope();
+        scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAs(actingUserId ?? _current.UserId, null, true, Permissions.All);
+        IServiceProvider services = scope.ServiceProvider;
+        var db = services.GetRequiredService<MatMailDbContext>();
+
+        await using IDbContextTransaction? transaction = await services.GetRequiredService<AccountNames>().BeginAsync();
+        (Tenant? tenant, string? error) = await AddAsync(db, services.GetRequiredService<MailboxService>(), name, description);
+        if (tenant is null)
+        {
+            return (null, error);
+        }
+
+        if (firstAdministrator is not null)
+        {
+            (string? email, string? username) = AccountNames.Split(firstAdministrator.Username);
+            (User? administrator, string? userError) = await services.GetRequiredService<UserService>().CreateAsync(
+                new UserInput
+                {
+                    Email = email,
+                    Username = username,
+                    DisplayName = firstAdministrator.DisplayName,
+                    Password = firstAdministrator.Password,
+                    MustChangePassword = true,
+                    RoleIds = new[] { await AdministratorRoleIdAsync(db, tenant.Id) },
+                    CreateMailbox = false,
+                },
+                tenant.Id);
+            if (administrator is null)
+            {
+                return (null, userError);   // rolled back: a tenant nobody can administer is not left behind
+            }
+        }
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync();
+        }
+
+        return (tenant, null);
+    }
+
+    internal static Task<long> AdministratorRoleIdAsync(MatMailDbContext db, long tenantId)
+        => db.Roles.IgnoreQueryFilters().Where(r => r.TenantId == tenantId && r.Name == AdministratorRoleName).Select(r => r.Id).FirstAsync();
+
+    /// <summary>The tenant with its two roles and its "Unassigned" mailbox, inside the transaction of the caller and in a scope that is not bound to a tenant.</summary>
+    internal static async Task<(Tenant? Tenant, string? Error)> AddAsync(MatMailDbContext db, MailboxService mailboxes, string? name, string? description)
     {
         string trimmed = (name ?? string.Empty).Trim();
         if (trimmed.Length == 0)
         {
             return (null, "Name is required.");
         }
-
-        // Writes to a tenant other than the one the actor works in are refused by the DbContext guard, so
-        // this runs in its own unrestricted scope (still attributed to the acting user).
-        using IServiceScope scope = _scopes.CreateScope();
-        scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAs(actingUserId ?? _current.UserId, null, true, Permissions.All);
-        var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
 
         if (await db.Tenants.AnyAsync(t => t.Name.ToLower() == trimmed.ToLower()))
         {
@@ -64,30 +109,7 @@ public sealed class TenantService
             });
         await db.SaveChangesAsync();
 
-        await scope.ServiceProvider.GetRequiredService<MailboxService>().GetUnassignedMailboxAsync(tenant.Id);
-
-        if (firstAdministrator is not null)
-        {
-            long administratorRole = await db.Roles.Where(r => r.TenantId == tenant.Id && r.Name == AdministratorRoleName).Select(r => r.Id).FirstAsync();
-            (User? administrator, string? userError) = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(
-                new UserInput
-                {
-                    Username = firstAdministrator.Username,
-                    DisplayName = firstAdministrator.DisplayName,
-                    Password = firstAdministrator.Password,
-                    MustChangePassword = true,
-                    RoleIds = new[] { administratorRole },
-                    CreateMailbox = false,
-                },
-                tenant.Id);
-            if (administrator is null)
-            {
-                // all or nothing: a tenant nobody can administer is not left behind
-                await db.Tenants.Where(t => t.Id == tenant.Id).ExecuteDeleteAsync();
-                return (null, userError);
-            }
-        }
-
+        await mailboxes.GetUnassignedMailboxAsync(tenant.Id);
         return (tenant, null);
     }
 

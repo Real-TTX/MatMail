@@ -550,7 +550,7 @@ public class TenantMembershipTests : IAsyncLifetime
         using (IServiceScope scope = AdminOfB())
         {
             TenantMember member = Assert.Single(await scope.ServiceProvider.GetRequiredService<MembershipService>().ListMembersAsync());
-            Assert.Equal(("carol", "carol"), (member.AccountName, member.DisplayName));
+            Assert.Equal(($"carol@{TestHost.Domain}", "carol"), (member.AccountName, member.DisplayName));
         }
 
         // the home tenant sees no members of B, and somebody without the permission sees nothing at all

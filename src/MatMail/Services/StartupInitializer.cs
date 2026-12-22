@@ -156,7 +156,8 @@ public static class StartupInitializer
 
     /// <summary>
     /// Unattended installation: with MATMAIL_ADMIN_USER and MATMAIL_ADMIN_PASSWORD set (and no user yet) the first tenant and
-    /// administrator are created without the setup page. MATMAIL_TENANT and MATMAIL_ADMIN_NAME are optional.
+    /// administrator are created without the setup page: MATMAIL_ADMIN_USER is the e-mail address of the account, or a username.
+    /// MATMAIL_TENANT and MATMAIL_ADMIN_NAME are optional.
     /// </summary>
     public static async Task SeedAdministratorFromEnvironmentAsync(IServiceProvider services, ILogger logger)
     {
@@ -176,11 +177,11 @@ public static class StartupInitializer
         }
 
         var setup = scope.ServiceProvider.GetRequiredService<SetupService>();
-        string? error = await setup.CreateFirstAdministratorAsync(
+        (_, string? error) = await setup.CreateFirstAdministratorAsync(
             Environment.GetEnvironmentVariable("MATMAIL_TENANT") ?? "Home",
             Environment.GetEnvironmentVariable("MATMAIL_ADMIN_NAME") ?? user,
             user,
-            null,
+            createMailbox: false,
             password);
 
         if (error is null)
@@ -194,64 +195,70 @@ public static class StartupInitializer
     }
 }
 
-/// <summary>Creates the first tenant and its administrator (setup page and unattended start).</summary>
-public sealed class SetupService
+/// <summary>
+/// Creates the first tenant and its administrator (setup page and unattended start), everything in one transaction: a refused first try leaves an
+/// empty database, so that the second one works.
+/// </summary>
+public sealed class SetupService(MatMailDbContext db, CurrentUser current, AccountNames names, MailboxService mailboxes, UserService users, SetupState state)
 {
-    private readonly TenantService _tenants;
-    private readonly UserService _users;
-    private readonly MatMailDbContext _db;
-    private readonly SetupState _state;
-    private readonly CurrentUser _current;
-
-    public SetupService(TenantService tenants, UserService users, MatMailDbContext db, SetupState state, CurrentUser current)
+    /// <param name="email">What the administrator signs in with: an e-mail address. The unattended start also takes a username.</param>
+    /// <param name="createMailbox">Registers the domain of the address and creates the mailbox.</param>
+    /// <returns>The id of the administrator, or an error text (English source string) when nothing was created.</returns>
+    public async Task<(long? UserId, string? Error)> CreateFirstAdministratorAsync(
+        string companyName, string displayName, string email, bool createMailbox, string password)
     {
-        _tenants = tenants;
-        _users = users;
-        _db = db;
-        _state = state;
-        _current = current;
-    }
-
-    /// <summary>Returns an error text (English source string) or null when everything was created.</summary>
-    public async Task<string?> CreateFirstAdministratorAsync(string tenantName, string displayName, string loginName, string? mailAddress, string password)
-    {
-        if (await _db.Users.IgnoreQueryFilters().AnyAsync())
+        await using IDbContextTransaction? own = await names.BeginAsync();   // nor does anybody else set up at the same time
+        if (await db.Users.IgnoreQueryFilters().AnyAsync())
         {
-            return "The installation is already set up.";
+            return (null, "The installation is already set up.");
         }
 
         // Nobody is signed in yet: the very first administrator is created on behalf of the system.
-        _current.RunAsSystem();
-
-        (Tenant? tenant, string? tenantError) = await _tenants.CreateAsync(tenantName, null);
-        if (tenant is null)
+        current.RunAsSystem();
+        (long? userId, string? error) = await CreateAsync(companyName, displayName, email, createMailbox, password);
+        if (userId is null)
         {
-            return tenantError;
+            db.ChangeTracker.Clear();
+            return (null, error);
         }
 
-        long administratorRoleId = await _db.Roles.IgnoreQueryFilters()
-            .Where(r => r.TenantId == tenant.Id && r.Name == TenantService.AdministratorRoleName)
-            .Select(r => r.Id)
-            .FirstAsync();
+        if (own is not null)
+        {
+            await own.CommitAsync();
+        }
 
-        (User? user, string? error) = await _users.CreateAsync(
+        state.HasUsers = true;
+        return (userId, null);
+    }
+
+    private async Task<(long? UserId, string? Error)> CreateAsync(string companyName, string displayName, string email, bool createMailbox, string password)
+    {
+        (Tenant? tenant, string? tenantError) = await TenantService.AddAsync(db, mailboxes, companyName, null);
+        if (tenant is null)
+        {
+            return (null, tenantError);
+        }
+
+        if (createMailbox && MailAddresses.TrySplit(email, out _, out string domain))
+        {
+            db.Domains.Add(DomainService.New(tenant.Id, domain, confirmed: true));
+            await db.SaveChangesAsync();
+        }
+
+        (string? address, string? username) = AccountNames.Split(email);
+        (User? user, string? error) = await users.CreateAsync(
             new UserInput
             {
-                Username = loginName,
+                Email = address,
+                Username = username,
+                EmailIsConfirmed = true,
                 DisplayName = displayName,
                 Password = password,
                 IsSystemAdmin = true,
-                RoleIds = new[] { administratorRoleId },
-                CreateMailbox = !string.IsNullOrWhiteSpace(mailAddress),
-                PrimaryAddress = mailAddress,
+                RoleIds = new[] { await TenantService.AdministratorRoleIdAsync(db, tenant.Id) },
+                CreateMailbox = createMailbox,
             },
             tenant.Id);
-
-        if (user is not null)
-        {
-            _state.HasUsers = true;
-        }
-
-        return error;
+        return (user?.Id, error);
     }
 }

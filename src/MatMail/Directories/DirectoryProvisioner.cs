@@ -5,6 +5,7 @@ using MatMail.Data;
 using MatMail.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace MatMail.Directories;
 
@@ -37,6 +38,7 @@ public sealed class DirectoryPasswordCache
 public sealed class DirectoryProvisioner
 {
     private readonly MatMailDbContext _db;
+    private readonly AccountNames _names;
     private readonly DirectoryService _directories;
     private readonly MailboxService _mailboxes;
     private readonly PasswordHasher<User> _hasher;
@@ -46,10 +48,11 @@ public sealed class DirectoryProvisioner
     private readonly DirectoryAttemptLimiter _limiter;
 
     public DirectoryProvisioner(
-        MatMailDbContext db, DirectoryService directories, MailboxService mailboxes, PasswordHasher<User> hasher, ActivityLogger log, DirectoryPasswordCache cache, SessionCache sessions,
-        DirectoryAttemptLimiter limiter)
+        MatMailDbContext db, AccountNames names, DirectoryService directories, MailboxService mailboxes, PasswordHasher<User> hasher, ActivityLogger log, DirectoryPasswordCache cache,
+        SessionCache sessions, DirectoryAttemptLimiter limiter)
     {
         _db = db;
+        _names = names;
         _directories = directories;
         _mailboxes = mailboxes;
         _hasher = hasher;
@@ -192,11 +195,7 @@ public sealed class DirectoryProvisioner
                 User? known = await FindLinkedAsync(dir, entry, cancel);
                 if (known is not null)
                 {
-                    if (!await _db.Users.IgnoreQueryFilters().AnyAsync(u => (u.Username == entry.Login || u.Email == entry.Login) && u.Id != known.Id, cancel))
-                    {
-                        known.Username = entry.Login;
-                    }
-
+                    await RenameAsync(dir, entry, known, cancel);
                     Apply(dir, entry, known);
                     known.DirectoryDisabledDate = null;
                     await _db.SaveChangesAsync(cancel);
@@ -240,6 +239,31 @@ public sealed class DirectoryProvisioner
         return null;
     }
 
+    /// <summary>The username of somebody from a directory is the login there. One that somebody else has here stays as it was: the entry is found by its name in the directory.</summary>
+    private async Task RenameAsync(DirectoryConnection dir, DirectoryUser entry, User user, CancellationToken cancel)
+    {
+        string login = AccountNames.Normalize(entry.Login);
+        if (login == user.Username)
+        {
+            return;
+        }
+
+        await using IDbContextTransaction? own = await _names.BeginAsync(cancel);
+        if (await _names.CheckUsernameAsync(login, user.Id, dir.TenantId, cancel) is not null)
+        {
+            return;
+        }
+
+        user.Username = login;
+        await _db.SaveChangesAsync(cancel);
+        if (own is not null)
+        {
+            await own.CommitAsync(cancel);
+        }
+
+        _sessions.InvalidateUser(user.Id);
+    }
+
     private static string Shorten(string text) => text.Length > 100 ? text[..100] + "…" : text;
 
     /// <summary>The user that was made from this person of the directory: found by the stable id of the entry, else by its name. Null when there is none.</summary>
@@ -266,9 +290,10 @@ public sealed class DirectoryProvisioner
             return (null, "The login name of the entry is empty or too long.");
         }
 
-        if (await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Username == login || u.Email == login, cancel))
+        await using IDbContextTransaction? own = await _names.BeginAsync(cancel);
+        if (await _names.CheckUsernameAsync(login, null, dir.TenantId, cancel) is { } refusal)
         {
-            return (null, $"The login name “{login}” is already in use.");
+            return (null, refusal);   // also when the same new person signed in twice at once and the other request was faster
         }
 
         var user = new User
@@ -281,28 +306,18 @@ public sealed class DirectoryProvisioner
         Apply(dir, entry, user);
         user.PasswordHash = _hasher.HashPassword(user, Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)));   // never told to anybody: the directory is asked
         _db.Users.Add(user);
-        try
-        {
-            await _db.SaveChangesAsync(cancel);
-        }
-        catch (DbUpdateException) when (_db.Entry(user).State == EntityState.Added)
-        {
-            // the same new person signed in twice at once and the other request was faster: the login name is taken now
-            _db.Entry(user).State = EntityState.Detached;
-            if (await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Username == login, cancel))
-            {
-                return (null, $"The login name “{login}” is already in use.");
-            }
-
-            throw;
-        }
-
+        await _db.SaveChangesAsync(cancel);
         await SetRolesAsync(user, roleIds ?? dir.DefaultRoleIds, cancel);
-        await _log.InfoAsync(ActivityCategory.Admin, $"User '{login}' was made from the directory '{dir.Name}'.", tenantId: dir.TenantId, userId: user.Id);
-
-        if (createMailbox ?? dir.CreateMailbox)
+        string? withoutAddress = createMailbox ?? dir.CreateMailbox ? await CreateMailboxAsync(dir, entry, user, cancel) : null;
+        if (own is not null)
         {
-            await CreateMailboxAsync(dir, entry, user, cancel);
+            await own.CommitAsync(cancel);
+        }
+
+        await _log.InfoAsync(ActivityCategory.Admin, $"User '{login}' was made from the directory '{dir.Name}'.", tenantId: dir.TenantId, userId: user.Id);
+        if (withoutAddress is not null)
+        {
+            await _log.WarnAsync(ActivityCategory.Admin, $"The mailbox of '{user.AccountName}' has no address: {withoutAddress}", tenantId: dir.TenantId, userId: user.Id);
         }
 
         return (user, null);
@@ -325,13 +340,30 @@ public sealed class DirectoryProvisioner
             return $"“{user.AccountName}” belongs to another tenant.";
         }
 
+        await using IDbContextTransaction? own = await _names.BeginAsync(cancel);
+        if (user.Username is null)
+        {
+            // an account known by its address alone: the directory finds it by the login
+            string login = AccountNames.Normalize(entry.Login);
+            if (await _names.CheckUsernameAsync(login, user.Id, dir.TenantId, cancel) is { } refusal)
+            {
+                return refusal;
+            }
+
+            user.Username = login;
+        }
+
         Apply(dir, entry, user);
-        user.Username ??= AccountNames.Normalize(entry.Login);   // an account known by its address alone: the directory finds it by the login
         user.DirectoryId = dir.Id;
         user.DirectoryDisabledDate = null;
         user.MustChangePassword = false;
         user.PasswordHash = _hasher.HashPassword(user, Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)));
         await _db.SaveChangesAsync(cancel);
+        if (own is not null)
+        {
+            await own.CommitAsync(cancel);
+        }
+
         await EndSessionsAsync(user, cancel);
         await _log.InfoAsync(ActivityCategory.Admin, $"User '{user.AccountName}' signs in through the directory '{dir.Name}' from now on.", tenantId: dir.TenantId, userId: user.Id);
         return null;
@@ -350,28 +382,26 @@ public sealed class DirectoryProvisioner
         await _db.SaveChangesAsync(cancel);
     }
 
-    /// <summary>A personal mailbox, with the address of the directory when it is one of the tenant's domains (else the mailbox has none and an administrator gives it one).</summary>
-    private async Task CreateMailboxAsync(DirectoryConnection dir, DirectoryUser entry, User user, CancellationToken cancel)
+    /// <summary>
+    /// A personal mailbox, with the address of the directory when it is one of the tenant's domains (else the mailbox has none and an administrator
+    /// gives it one). Returns why the mailbox did not get the address, or null.
+    /// </summary>
+    private async Task<string?> CreateMailboxAsync(DirectoryConnection dir, DirectoryUser entry, User user, CancellationToken cancel)
     {
         Mailbox mailbox = await _mailboxes.CreateMailboxAsync(user.DisplayName, MailboxType.Personal, user.Id, dir.TenantId);
         string? address = entry.Email?.Trim().ToLowerInvariant();
         if (address is null || !MailAddresses.IsValid(address))
         {
-            return;
+            return null;
         }
 
         string domain = address[(address.LastIndexOf('@') + 1)..];
         if (!await _db.Domains.IgnoreQueryFilters().AnyAsync(d => d.TenantId == dir.TenantId && d.Name == domain, cancel))
         {
-            await _log.InfoAsync(ActivityCategory.Admin, $"The mailbox of '{user.AccountName}' has no address: {domain} is not a domain of the tenant.", tenantId: dir.TenantId, userId: user.Id);
-            return;
+            return $"{domain} is not a domain of the tenant.";
         }
 
-        string? error = await _mailboxes.AddAddressAsync(mailbox, address, isPrimary: true);
-        if (error is not null)
-        {
-            await _log.WarnAsync(ActivityCategory.Admin, $"The mailbox of '{user.AccountName}' has no address: {error}", tenantId: dir.TenantId, userId: user.Id);
-        }
+        return await _mailboxes.AddAddressAsync(mailbox, address, isPrimary: true);
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -497,10 +527,11 @@ public sealed class DirectoryProvisioner
         }
     }
 
-    /// <summary>The sessions of a user that may not sign in any more end now, not when their cookie runs out.</summary>
+    /// <summary>The sessions of a user that may not sign in any more end now, not when their cookie runs out, and their devices are told nothing any more.</summary>
     private async Task EndSessionsAsync(User user, CancellationToken cancel)
     {
         await _db.UserSessions.Where(s => s.UserId == user.Id).ExecuteDeleteAsync(cancel);
+        await _db.PushSubscriptions.Where(s => s.UserId == user.Id).ExecuteDeleteAsync(cancel);
         _sessions.InvalidateUser(user.Id);
         _cache.Forget(user.Id);
     }

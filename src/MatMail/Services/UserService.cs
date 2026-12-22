@@ -1,13 +1,20 @@
 using MatMail.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace MatMail.Services;
 
 /// <summary>What the user form edits.</summary>
 public sealed class UserInput
 {
+    /// <summary>The address the person signs in with and is known by. Empty: the address of the mailbox, else an account that has a username only.</summary>
+    public string? Email { get; set; }
+
+    /// <summary>The optional second name to sign in with.</summary>
     public string? Username { get; set; }
     public string DisplayName { get; set; } = string.Empty;
+
+    /// <summary>The contact address from before the account address; nobody signs in with it.</summary>
     public string? ContactEmail { get; set; }
     public string? JobTitle { get; set; }
     public string? Phone { get; set; }
@@ -26,177 +33,253 @@ public sealed class UserInput
     public bool MustChangePassword { get; set; }
     public long[] RoleIds { get; set; } = Array.Empty<long>();
 
-    /// <summary>New users only: create a personal mailbox and, optionally, its primary address.</summary>
+    /// <summary>New users only: create a personal mailbox.</summary>
     public bool CreateMailbox { get; set; } = true;
+
+    /// <summary>New users only: the address of the mailbox; empty = <see cref="Email"/>.</summary>
     public string? PrimaryAddress { get; set; }
+
+    /// <summary>New users only: the mailbox without an owner that has the address (<see cref="UserService.WaitingMailboxAsync"/>), when somebody said that the person gets it.</summary>
+    public long? TakeMailboxId { get; set; }
+
+    /// <summary>New users only: whoever sets up the installation says who they are, there is nobody else to take the address away from.</summary>
+    internal bool EmailIsConfirmed { get; set; }
 }
 
-/// <summary>Business functions around users: create, update, password, delete. Errors come back as English source strings.</summary>
+/// <summary>A personal mailbox that has no owner any more, for the question whether a new person gets it.</summary>
+/// <param name="People">Who else has access to it, and keeps it.</param>
+public sealed record WaitingMailbox(long Id, string Name, int Messages, IReadOnlyList<string> People);
+
+/// <summary>
+/// Business functions around users: create, update, password, delete. Errors come back as English source strings. Everything is checked before
+/// anything is written, and written in one transaction: an error leaves nothing behind.
+/// </summary>
 public sealed class UserService
 {
     /// <summary>What a person is told who tries to set the password of somebody a directory (Active Directory, LDAP) signs in.</summary>
-    public const string DirectoryPasswordMessage = "The password of this user is managed in the directory.";
+    public const string DirectoryPasswordMessage = "The password is managed in the directory.";
+
+    public const string DirectoryUsername = "The username comes from the directory.";
+    public const string OnlyPlatform = "Only platform administrators can do this.";
+    public const string NoSuchPerson = "The person does not exist.";
+    public const string EmailMissing = "Enter an e-mail address.";
+    public const string NameMissing = "Name is required.";
+    public const string ContactInvalid = "The contact address is not valid.";
+    public const string MailboxWaits = "There is a mailbox without an owner with this address.";
+    public const string MailboxWaitsForSomebody = "A mailbox without an owner has this address. Ask somebody who manages the mailboxes.";
+    private const string LastPlatformAdministrator = "There must be at least one active platform administrator.";
 
     private readonly MatMailDbContext _db;
     private readonly CurrentUser _current;
+    private readonly AccountNames _names;
     private readonly SignInService _signIn;
     private readonly MailboxService _mailboxes;
     private readonly SessionCache _cache;
+    private readonly ActivityLogger _log;
 
-    public UserService(MatMailDbContext db, CurrentUser current, SignInService signIn, MailboxService mailboxes, SessionCache cache)
+    public UserService(
+        MatMailDbContext db, CurrentUser current, AccountNames names, SignInService signIn, MailboxService mailboxes, SessionCache cache, ActivityLogger log)
     {
         _db = db;
         _current = current;
+        _names = names;
         _signIn = signIn;
         _mailboxes = mailboxes;
         _cache = cache;
+        _log = log;
     }
+
+    /// <summary>The property of <see cref="UserInput"/> an error belongs to, so that a page can show it at its field; null: none of them.</summary>
+    public static string? FieldOf(string? error) => error switch
+    {
+        NameMissing => nameof(UserInput.DisplayName),
+        EmailMissing or AccountNames.EmailInvalid or AccountNames.EmailTaken => nameof(UserInput.Email),
+        AccountNames.UsernameTaken or AccountNames.UsernameInvalid or DirectoryUsername => nameof(UserInput.Username),
+        ContactInvalid => nameof(UserInput.ContactEmail),
+        SignInService.PasswordTooShortMessage or DirectoryPasswordMessage => nameof(UserInput.Password),
+        MailboxService.NoDomainYet or MailboxService.NotOurDomain or MailboxService.ForeignDomain or MailboxService.AddressTaken or MailboxService.HasMailbox
+            or AccountNames.AddressSignsIn or MailboxWaits or MailboxWaitsForSomebody => nameof(UserInput.PrimaryAddress),
+        _ => null,
+    };
 
     /// <summary>A user of any tenant by id, or null. Not tracked.</summary>
     public Task<User?> FindAsync(long id, CancellationToken cancel = default)
         => _db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, cancel);
 
+    /// <summary>Whether somebody of the open tenant works in other tenants as well: deleting them ends that, too.</summary>
+    public async Task<bool> HasOtherCompaniesAsync(long id, CancellationToken cancel = default)
+        => await _db.Users.AnyAsync(u => u.Id == id, cancel)
+           && await _db.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => m.UserId == id, cancel);
+
+    // ---- a new person ----------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The personal mailbox of the open tenant that has this address and no owner (somebody left, somebody follows). A new person with the address
+    /// gets it, never silently: <see cref="CreateAsync"/> refuses until <see cref="UserInput.TakeMailboxId"/> names it. Only for somebody who manages
+    /// the mailboxes: nobody else learns what is in it and who has access.
+    /// </summary>
+    public Task<WaitingMailbox?> WaitingMailboxAsync(string address, CancellationToken cancel = default)
+        => _current.TenantId is long tenant && _current.Can(Permissions.MailboxesManage)
+            ? WaitingMailboxAsync(address, tenant, cancel)
+            : Task.FromResult<WaitingMailbox?>(null);
+
+    private async Task<WaitingMailbox?> WaitingMailboxAsync(string address, long tenantId, CancellationToken cancel = default)
+    {
+        string normalized = MailAddresses.Normalize(address);
+        var mailbox = await _db.MailboxAliases.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.Address == normalized && a.TenantId == tenantId && a.Mailbox!.Type == MailboxType.Personal && a.Mailbox.OwnerUserId == null)
+            .Select(a => new { a.Mailbox!.Id, a.Mailbox.Name })
+            .FirstOrDefaultAsync(cancel);
+        if (mailbox is null)
+        {
+            return null;
+        }
+
+        // Without the filter: people of other tenants who work here may have access as well.
+        List<string> people = await _db.MailboxPermissions.IgnoreQueryFilters().AsNoTracking()
+            .Where(p => p.MailboxId == mailbox.Id).OrderBy(p => p.User!.DisplayName).Select(p => p.User!.DisplayName).ToListAsync(cancel);
+        int messages = await _db.MailMessages.IgnoreQueryFilters().CountAsync(m => m.MailboxId == mailbox.Id, cancel);
+        return new WaitingMailbox(mailbox.Id, mailbox.Name, messages, people);
+    }
+
+    /// <summary>
+    /// Adds a person, with a mailbox when it is wanted. Inside a transaction of the caller it only joins: the caller commits, and writes to the log
+    /// what is worth it.
+    /// </summary>
     public async Task<(User? User, string? Error)> CreateAsync(UserInput input, long? tenantId = null)
     {
-        long tenant = tenantId ?? _current.TenantId ?? throw new InvalidOperationException("No tenant to create the user in.");
-        string loginName = AccountNames.Normalize(input.Username);
+        long tenant = tenantId ?? _current.TenantId ?? throw new InvalidOperationException("No tenant to create the user in");
+        await using IDbContextTransaction? own = await _names.BeginAsync();
 
-        string? error = ValidateCommon(input, loginName) ?? SignInService.ValidatePasswordStrength(input.Password);
+        string? address = input.CreateMailbox ? NameOrNull(input.PrimaryAddress) ?? NameOrNull(input.Email) : null;
+        string? email = NameOrNull(input.Email) ?? address;
+        string? username = NameOrNull(input.Username);
+        WaitingMailbox? waiting = address is null ? null : await WaitingMailboxAsync(address, tenant);
+
+        string? error = email is null && username is null ? EmailMissing : ValidateProfile(input, null) ?? SignInService.ValidatePasswordStrength(input.Password);
+        error ??= input.IsSystemAdmin && !_current.IsSystemAdmin ? OnlyPlatform : null;
+        error ??= email is null ? null : await _names.CheckEmailAsync(email, null, tenant);
+        error ??= username is null ? null : await _names.CheckUsernameAsync(username, null);
+        error ??= address is null ? null : await CheckMailboxAsync(address, waiting, input.TakeMailboxId, tenant);
         if (error is not null)
         {
             return (null, error);
         }
 
-        if (await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Username == loginName || u.Email == loginName))
-        {
-            return (null, "This login name is already in use.");
-        }
-
-        if (input.IsSystemAdmin && !_current.IsSystemAdmin)
-        {
-            return (null, "Only system administrators can create system administrators.");
-        }
-
-        var user = new User
-        {
-            TenantId = tenant,
-            Username = loginName,
-            DisplayName = input.DisplayName.Trim(),
-            ContactEmail = Clean(input.ContactEmail),
-            JobTitle = Clean(input.JobTitle),
-            Phone = Clean(input.Phone),
-            Salutation = Clean(input.Salutation),
-            Title = Clean(input.Title),
-            FirstName = Clean(input.FirstName),
-            LastName = Clean(input.LastName),
-            Department = Clean(input.Department),
-            Mobile = Clean(input.Mobile),
-            Fax = Clean(input.Fax),
-            IsActive = input.IsActive,
-            IsSystemAdmin = input.IsSystemAdmin,
-            MustChangePassword = input.MustChangePassword,
-        };
+        var user = new User { TenantId = tenant, Username = username, IsActive = input.IsActive, IsSystemAdmin = input.IsSystemAdmin, MustChangePassword = input.MustChangePassword };
+        user.SetEmail(email, input.EmailIsConfirmed ? DateTime.UtcNow : null);
+        ApplyProfile(user, input);
         user.PasswordHash = _signIn.HashPassword(user, input.Password!);
         _db.Users.Add(user);
-        await _db.SaveChangesAsync();
+        error = await _names.SaveAsync();
+        if (error is not null)
+        {
+            return (null, error);
+        }
 
         await SetRolesAsync(user, input.RoleIds);
-
-        if (input.CreateMailbox)
+        (OwnerChange? handedOver, error) = await GiveMailboxAsync(user, input.CreateMailbox, address, waiting);
+        if (error is not null)
         {
-            Mailbox mailbox = await _mailboxes.CreateMailboxAsync(user.DisplayName, MailboxType.Personal, user.Id, tenant);
-            string? address = Clean(input.PrimaryAddress) ?? (MailAddresses.IsValid(loginName) ? loginName : null);
-            if (address is not null)
-            {
-                string? addressError = await _mailboxes.AddAddressAsync(mailbox, address, isPrimary: true, registerDomain: _current.Can(Permissions.DomainsManage));
-                if (addressError is not null)
-                {
-                    return (user, addressError);
-                }
-            }
+            _db.ChangeTracker.Clear();   // rolled back: a later save must not try it again
+            return (null, error);
+        }
+
+        if (email is not null && user.EmailConfirmedDate is null && await _names.IsProvenByMailboxAsync(user.Id, email))
+        {
+            user.SetEmail(email, DateTime.UtcNow);
+            await _db.SaveChangesAsync();
+        }
+
+        if (own is null)
+        {
+            return (user, null);
+        }
+
+        await own.CommitAsync();
+        await LogAsync($"The person '{user.DisplayName}' was added.", tenant);
+        if (handedOver is not null)
+        {
+            await LogAsync($"'{user.DisplayName}' got the mailbox '{waiting!.Name}', which had no owner.", tenant);
+            await _mailboxes.TellAsync(handedOver);
         }
 
         return (user, null);
     }
 
+    private async Task<string?> CheckMailboxAsync(string address, WaitingMailbox? waiting, long? takeMailboxId, long tenantId)
+    {
+        if (waiting is null)
+        {
+            return await _mailboxes.CheckAddressAsync(address, tenantId, ownerUserId: null);
+        }
+
+        return !_current.Can(Permissions.MailboxesManage) ? MailboxWaitsForSomebody
+            : waiting.Id != takeMailboxId ? MailboxWaits
+            : null;
+    }
+
+    private async Task<(OwnerChange? HandedOver, string? Error)> GiveMailboxAsync(User user, bool wanted, string? address, WaitingMailbox? waiting)
+    {
+        if (waiting is not null)
+        {
+            return await _mailboxes.HandOverAsync(waiting.Id, user.Id);
+        }
+
+        if (!wanted)
+        {
+            return (null, null);
+        }
+
+        Mailbox mailbox = await _mailboxes.CreateMailboxAsync(user.DisplayName, MailboxType.Personal, user.Id, user.TenantId);
+        return (null, address is null ? null : await _mailboxes.AddAddressAsync(mailbox, address, isPrimary: true));
+    }
+
+    // ---- changing a person -----------------------------------------------------------------------------------------------------------------
+
     /// <param name="keepSession">The session of the person who makes the change: it stays valid when they change their own password.</param>
     public async Task<string?> UpdateAsync(long id, UserInput input, Guid? keepSession = null)
     {
+        await using IDbContextTransaction? own = await _names.BeginAsync();
         User? user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
         if (user is null)
         {
-            return "The user does not exist.";
+            return NoSuchPerson;
         }
 
-        // Whoever may manage the users of a tenant must not be able to take over the installation by editing a system administrator.
-        if (user.IsSystemAdmin && !_current.IsSystemAdmin)
+        bool inDirectory = user.DirectoryId is not null;
+        bool passwordChanged = !string.IsNullOrEmpty(input.Password);
+        (string? Email, string? Username) before = (user.Email, user.Username);
+        (string? Email, string? Username) after = (NameOrNull(input.Email), NameOrNull(input.Username));
+        if (after.Username == after.Email && !inDirectory)
         {
-            return "Only system administrators can change a system administrator.";
+            after.Username = null;   // the own address is no second name
         }
 
-        string loginName = AccountNames.Normalize(input.Username);
-        string? error = ValidateCommon(input, loginName);
-        if (error is null && !string.IsNullOrEmpty(input.Password))
-        {
+        string? error = await CheckRightsAsync(user, input) ?? ValidateProfile(input, user);
+        error ??= after.Email is null && after.Username is null ? EmailMissing : null;
+        error ??= !passwordChanged ? null
             // The password of somebody who signs in through a directory is the directory's: a hash set here would never be asked for.
-            error = user.DirectoryId is not null ? DirectoryPasswordMessage : SignInService.ValidatePasswordStrength(input.Password);
-        }
-
+            : inDirectory ? DirectoryPasswordMessage
+            : SignInService.ValidatePasswordStrength(input.Password);
+        error ??= await CheckChangedNamesAsync(user, after.Email, after.Username);
         if (error is not null)
         {
             return error;
         }
 
-        if (user.DirectoryId is not null)
+        if (after.Email != before.Email)
         {
-            input.MustChangePassword = false;
+            // Typed by an administrator, so it proves nothing – unless the address is the person's own by their mailbox.
+            bool proven = after.Email is not null && await _names.IsProvenByMailboxAsync(id, after.Email);
+            user.SetEmail(after.Email, proven ? DateTime.UtcNow : null);
         }
 
-        if (loginName != user.Username && await _db.Users.IgnoreQueryFilters().AnyAsync(u => (u.Username == loginName || u.Email == loginName) && u.Id != id))
-        {
-            return "This login name is already in use.";
-        }
-
-        bool isSelf = _current.UserId == id;
-        if (isSelf && !input.IsActive)
-        {
-            return "You cannot deactivate your own account.";
-        }
-
-        if (input.IsSystemAdmin != user.IsSystemAdmin)
-        {
-            if (!_current.IsSystemAdmin)
-            {
-                return "Only system administrators can change this setting.";
-            }
-
-            if (!input.IsSystemAdmin && !await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.IsSystemAdmin && u.Id != id && u.IsActive))
-            {
-                return "There must be at least one active system administrator.";
-            }
-        }
-
-        if (user.IsSystemAdmin && user.IsActive && !input.IsActive && !await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.IsSystemAdmin && u.Id != id && u.IsActive))
-        {
-            return "There must be at least one active system administrator.";
-        }
-
-        user.Username = loginName == user.Email && user.DirectoryId is null ? null : loginName;   // the own address is no second name
-        user.DisplayName = input.DisplayName.Trim();
-        user.ContactEmail = Clean(input.ContactEmail);
-        user.JobTitle = Clean(input.JobTitle);
-        user.Phone = Clean(input.Phone);
-        user.Salutation = Clean(input.Salutation);
-        user.Title = Clean(input.Title);
-        user.FirstName = Clean(input.FirstName);
-        user.LastName = Clean(input.LastName);
-        user.Department = Clean(input.Department);
-        user.Mobile = Clean(input.Mobile);
-        user.Fax = Clean(input.Fax);
+        user.Username = after.Username;
+        ApplyProfile(user, input);
         user.IsActive = input.IsActive;
         user.IsSystemAdmin = input.IsSystemAdmin;
-        user.MustChangePassword = input.MustChangePassword;
-        bool passwordChanged = !string.IsNullOrEmpty(input.Password);
+        user.MustChangePassword = input.MustChangePassword && !inDirectory;
         if (passwordChanged)
         {
             user.PasswordHash = _signIn.HashPassword(user, input.Password!);
@@ -204,21 +287,77 @@ public sealed class UserService
             user.LockedUntilDate = null;
         }
 
-        await _db.SaveChangesAsync();
+        error = await _names.SaveAsync();
+        if (error is not null)
+        {
+            return error;
+        }
+
         await SetRolesAsync(user, input.RoleIds);
 
         // A deactivated user and a new password end the sessions that were signed in before (a stolen session must not survive a reset).
-        if (!input.IsActive)
+        if (!input.IsActive || passwordChanged)
         {
-            await _db.UserSessions.Where(s => s.UserId == id).ExecuteDeleteAsync();
+            await EndSessionsAsync(id, input.IsActive ? keepSession : null);
         }
-        else if (passwordChanged)
+
+        if (own is not null)
         {
-            await _db.UserSessions.Where(s => s.UserId == id && (keepSession == null || s.Token != keepSession)).ExecuteDeleteAsync();
+            await own.CommitAsync();
         }
 
         _cache.InvalidateUser(id);
+        await LogChangesAsync(user, before, passwordChanged);
         return null;
+    }
+
+    /// <summary>Whoever may manage the users of a tenant must not be able to take over the installation by editing a platform administrator, nor lock themselves out.</summary>
+    private async Task<string?> CheckRightsAsync(User user, UserInput input)
+    {
+        if (!_current.IsSystemAdmin && (user.IsSystemAdmin || input.IsSystemAdmin))
+        {
+            return OnlyPlatform;
+        }
+
+        if (_current.UserId == user.Id && !input.IsActive)
+        {
+            return "You cannot deactivate your own account.";
+        }
+
+        bool stops = user.IsSystemAdmin && (!input.IsSystemAdmin || (user.IsActive && !input.IsActive));
+        return stops && !await OtherPlatformAdministratorAsync(user.Id) ? LastPlatformAdministrator : null;
+    }
+
+    private Task<bool> OtherPlatformAdministratorAsync(long userId)
+        => _db.Users.IgnoreQueryFilters().AnyAsync(u => u.IsSystemAdmin && u.IsActive && u.Id != userId);
+
+    /// <summary>Only names that changed: a domain another tenant registers later must not keep anybody from changing a phone number.</summary>
+    private async Task<string?> CheckChangedNamesAsync(User user, string? email, string? username)
+    {
+        if (username != user.Username && user.DirectoryId is not null)
+        {
+            return DirectoryUsername;
+        }
+
+        string? error = email is null || email == user.Email ? null : await _names.CheckEmailAsync(email, user.Id, user.TenantId);
+        return error ?? (username is null || username == user.Username ? null : await _names.CheckUsernameAsync(username, user.Id));
+    }
+
+    private async Task LogChangesAsync(User user, (string? Email, string? Username) before, bool passwordChanged)
+    {
+        await LogAsync($"The person '{user.DisplayName}' was changed.", user.TenantId);
+        foreach ((string? old, string? now) in new[] { (before.Email, user.Email), (before.Username, user.Username) })
+        {
+            if (old != now)
+            {
+                await LogAsync($"The sign-in name of '{user.DisplayName}' was changed from {old ?? "–"} to {now ?? "–"}.", user.TenantId);
+            }
+        }
+
+        if (passwordChanged)
+        {
+            await LogAsync($"The password of '{user.DisplayName}' was set.", user.TenantId);
+        }
     }
 
     /// <summary>Sets a new password for the user and ends all of their other sessions.</summary>
@@ -233,7 +372,7 @@ public sealed class UserService
         User? user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
         if (user is null)
         {
-            return "The user does not exist.";
+            return NoSuchPerson;
         }
 
         if (user.DirectoryId is not null)
@@ -245,12 +384,28 @@ public sealed class UserService
         user.MustChangePassword = false;
         await _db.SaveChangesAsync();
 
-        await _db.UserSessions.Where(s => s.UserId == userId && (keepSession == null || s.Token != keepSession)).ExecuteDeleteAsync();
+        await EndSessionsAsync(userId, keepSession);
         _cache.InvalidateUser(userId);
         return null;
     }
 
-    /// <summary>Deletes a user. The personal mailbox is deleted with them or kept as an owner-less mailbox.</summary>
+    /// <summary>
+    /// Ends the sessions of a person except one that may stay. When all of them end, their devices get no notifications any more either: a lost
+    /// phone must not go on showing who writes.
+    /// </summary>
+    private async Task EndSessionsAsync(long userId, Guid? keepSession)
+    {
+        await _db.UserSessions.Where(s => s.UserId == userId && (keepSession == null || s.Token != keepSession)).ExecuteDeleteAsync();
+        if (keepSession is null)
+        {
+            await _db.PushSubscriptions.Where(s => s.UserId == userId).ExecuteDeleteAsync();
+        }
+    }
+
+    /// <summary>
+    /// Deletes a user. The personal mailbox is deleted with them or kept as an owner-less mailbox; what forwards mail out of it, or out of the
+    /// mailboxes they had access to, is switched off.
+    /// </summary>
     public async Task<string?> DeleteAsync(long id, bool deleteMailbox)
     {
         if (_current.UserId == id)
@@ -258,43 +413,60 @@ public sealed class UserService
             return "You cannot delete your own account.";
         }
 
+        await using IDbContextTransaction? own = await _names.BeginAsync();
         User? user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
         if (user is null)
         {
-            return "The user does not exist.";
+            return NoSuchPerson;
         }
 
         if (user.IsSystemAdmin && !_current.IsSystemAdmin)
         {
-            return "Only system administrators can change a system administrator.";
+            return OnlyPlatform;
         }
 
-        if (user.IsSystemAdmin && !await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.IsSystemAdmin && u.Id != id && u.IsActive))
+        if (user.IsSystemAdmin && !await OtherPlatformAdministratorAsync(id))
         {
-            return "There must be at least one active system administrator.";
+            return LastPlatformAdministrator;
         }
 
         if (deleteMailbox)
         {
-            await _db.Mailboxes.Where(m => m.OwnerUserId == id && m.Type == MailboxType.Personal).ExecuteDeleteAsync();
+            // Only the one here: a mailbox in another tenant belongs to that tenant.
+            await _db.Mailboxes.IgnoreQueryFilters().Where(m => m.TenantId == user.TenantId && m.OwnerUserId == id && m.Type == MailboxType.Personal).ExecuteDeleteAsync();
         }
 
+        IReadOnlyList<StoppedForwarding> stopped = await _mailboxes.StopForwardingOfAsync(id);
         _db.Users.Remove(user);
         await _db.SaveChangesAsync();
+        if (own is not null)
+        {
+            await own.CommitAsync();
+        }
+
         _cache.InvalidateUser(id);
+        await LogAsync(deleteMailbox ? $"The person '{user.DisplayName}' was deleted with the personal mailbox." : $"The person '{user.DisplayName}' was deleted.", user.TenantId);
+        foreach (StoppedForwarding forwarding in stopped)
+        {
+            await _mailboxes.TellAsync(forwarding);
+        }
+
         return null;
     }
+
+    private Task LogAsync(string message, long tenantId) => _log.InfoAsync(ActivityCategory.Admin, message, tenantId: tenantId, userId: _current.UserId);
 
     private async Task SetRolesAsync(User user, long[] roleIds)
     {
         // Only roles of the user's own tenant can be assigned, and nobody hands out (or takes away) rights they do not hold themselves:
-        // a role with a permission the acting person lacks stays exactly as it is.
+        // a role with a permission the acting person lacks stays exactly as it is. The roles the person has in other tenants are none of our business.
         List<Role> tenantRoles = await _db.Roles.IgnoreQueryFilters().AsNoTracking().Where(r => r.TenantId == user.TenantId).ToListAsync();
         bool Manageable(Role role) => _current.IsSystemAdmin || role.Permissions.All(_current.Can);
+        HashSet<long> ofTenant = tenantRoles.Select(r => r.Id).ToHashSet();
         HashSet<long> allowed = tenantRoles.Where(r => roleIds.Contains(r.Id) && Manageable(r)).Select(r => r.Id).ToHashSet();
         HashSet<long> untouchable = tenantRoles.Where(r => !Manageable(r)).Select(r => r.Id).ToHashSet();
 
-        List<UserRole> current = await _db.UserRoles.Where(ur => ur.UserId == user.Id).ToListAsync();
+        List<UserRole> current = await _db.UserRoles.Where(ur => ur.UserId == user.Id && ofTenant.Contains(ur.RoleId)).ToListAsync();
         _db.UserRoles.RemoveRange(current.Where(ur => !allowed.Contains(ur.RoleId) && !untouchable.Contains(ur.RoleId)));
 
         HashSet<long> have = current.Select(ur => ur.RoleId).ToHashSet();
@@ -306,30 +478,34 @@ public sealed class UserService
         await _db.SaveChangesAsync();
     }
 
-    private static string? ValidateCommon(UserInput input, string loginName)
+    /// <param name="user">Whose profile changes; null: a new person.</param>
+    private static string? ValidateProfile(UserInput input, User? user)
     {
-        if (loginName.Length == 0)
-        {
-            return "Login name is required.";
-        }
-
-        if (loginName.Length > 320 || loginName.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
-        {
-            return "The login name must not contain spaces.";
-        }
-
         if (string.IsNullOrWhiteSpace(input.DisplayName))
         {
-            return "Name is required.";
+            return NameMissing;
         }
 
-        if (!string.IsNullOrWhiteSpace(input.ContactEmail) && !MailAddresses.IsValid(input.ContactEmail))
-        {
-            return "The e-mail address is not valid.";
-        }
-
-        return null;
+        string? contact = Clean(input.ContactEmail);
+        return contact is null || contact == user?.ContactEmail || MailAddresses.IsValid(contact) ? null : ContactInvalid;
     }
+
+    private static void ApplyProfile(User user, UserInput input)
+    {
+        user.DisplayName = input.DisplayName.Trim();
+        user.ContactEmail = Clean(input.ContactEmail);
+        user.JobTitle = Clean(input.JobTitle);
+        user.Phone = Clean(input.Phone);
+        user.Salutation = Clean(input.Salutation);
+        user.Title = Clean(input.Title);
+        user.FirstName = Clean(input.FirstName);
+        user.LastName = Clean(input.LastName);
+        user.Department = Clean(input.Department);
+        user.Mobile = Clean(input.Mobile);
+        user.Fax = Clean(input.Fax);
+    }
+
+    private static string? NameOrNull(string? typed) => AccountNames.Normalize(typed) is { Length: > 0 } name ? name : null;
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

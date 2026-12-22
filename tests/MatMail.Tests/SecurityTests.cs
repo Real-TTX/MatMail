@@ -31,7 +31,7 @@ public class UserAdministrationSecurityTests : IAsyncLifetime
 
     private static UserInput InputOf(User user, string? password = null, bool isActive = true) => new()
     {
-        Username = user.Username, DisplayName = user.DisplayName, IsActive = isActive, IsSystemAdmin = user.IsSystemAdmin, Password = password,
+        Email = user.Email, Username = user.Username, DisplayName = user.DisplayName, IsActive = isActive, IsSystemAdmin = user.IsSystemAdmin, Password = password,
     };
 
     [DbFact]
@@ -40,9 +40,9 @@ public class UserAdministrationSecurityTests : IAsyncLifetime
         using IServiceScope scope = _host.ScopeAs(_seed.Alice, Permissions.UsersManage, Permissions.MailUse);
         var users = scope.ServiceProvider.GetRequiredService<UserService>();
 
-        Assert.Equal("Only system administrators can change a system administrator.", await users.UpdateAsync(_systemAdmin.Id, InputOf(_systemAdmin, "Another-Passw0rd!")));
-        Assert.Equal("Only system administrators can change a system administrator.", await users.UpdateAsync(_systemAdmin.Id, InputOf(_systemAdmin, isActive: false)));
-        Assert.Equal("Only system administrators can change a system administrator.", await users.DeleteAsync(_systemAdmin.Id, deleteMailbox: false));
+        Assert.Equal("Only platform administrators can do this.", await users.UpdateAsync(_systemAdmin.Id, InputOf(_systemAdmin, "Another-Passw0rd!")));
+        Assert.Equal("Only platform administrators can do this.", await users.UpdateAsync(_systemAdmin.Id, InputOf(_systemAdmin, isActive: false)));
+        Assert.Equal("Only platform administrators can do this.", await users.DeleteAsync(_systemAdmin.Id, deleteMailbox: false));
 
         // The password still is the old one.
         using IServiceScope check = _host.Scope();
@@ -60,8 +60,8 @@ public class UserAdministrationSecurityTests : IAsyncLifetime
         // Root is the only system administrator; another one acting would be needed to switch root off.
         using IServiceScope other = _host.Scope();
         var otherUsers = other.ServiceProvider.GetRequiredService<UserService>();
-        Assert.Equal("There must be at least one active system administrator.", await otherUsers.UpdateAsync(_systemAdmin.Id, InputOf(_systemAdmin, isActive: false)));
-        Assert.Equal("There must be at least one active system administrator.", await otherUsers.DeleteAsync(_systemAdmin.Id, deleteMailbox: false));
+        Assert.Equal("There must be at least one active platform administrator.", await otherUsers.UpdateAsync(_systemAdmin.Id, InputOf(_systemAdmin, isActive: false)));
+        Assert.Equal("There must be at least one active platform administrator.", await otherUsers.DeleteAsync(_systemAdmin.Id, deleteMailbox: false));
         Assert.Equal("You cannot deactivate your own account.", await users.UpdateAsync(_systemAdmin.Id, InputOf(_systemAdmin, isActive: false)));
     }
 

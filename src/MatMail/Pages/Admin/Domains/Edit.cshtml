@@ -9,13 +9,18 @@
     var mailboxChoices = Model.MailboxItems.Prepend(new SelectListItem(L["Unassigned (an administrator distributes it)"].Value, string.Empty)).ToList();
 }
 
+@if (Model.Waits)
+{
+    <mm-alert kind="info" id="domain-waits"><strong>@L["Not confirmed"]</strong> @L["A platform administrator still has to confirm this domain. Mail arrives already."]</mm-alert>
+}
+
 <mm-form>
     <input type="hidden" asp-for="Id" />
 
     <mm-form-section title='@L["Domain"]' icon="globe">
         <mm-field asp-for="Input.Name" label='@L["Domain name"]' placeholder="example.com" autofocus="autofocus"
-                  readonly="@(Model.IsEdit && Model.AddressCount > 0 ? "readonly" : null)"
-                  help='@(Model.IsEdit && Model.AddressCount > 0 ? L["The name cannot be changed while the domain has addresses."].Value : L["Only the part after the @, e.g. example.com."].Value)' />
+                  readonly="@(Model.IsEdit ? "readonly" : null)"
+                  help='@(Model.IsEdit ? L["For another name add another domain."].Value : L["Only add domains that belong to you."].Value)' />
         <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' />
         <mm-field asp-for="Input.Notes" kind="textarea" rows="2" label='@L["Notes"]' />
     </mm-form-section>

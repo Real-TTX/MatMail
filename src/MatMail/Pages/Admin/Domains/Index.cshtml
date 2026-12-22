@@ -40,7 +40,7 @@
                     </td>
                     <td class="mat-num mat-hide-sm">@domain.Addresses</td>
                     <td class="mat-hide-sm">@(domain.CatchAllMailbox is null ? L["Go to “Unassigned”"].Value : domain.CatchAllMailbox)</td>
-                    <td>@if (domain.IsActive) { <mm-badge kind="ok">@L["Active"]</mm-badge> } else { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</td>
+                    <td>@if (domain.IsActive) { <mm-badge kind="ok">@L["Active"]</mm-badge> } else { <mm-badge kind="muted">@L["Inactive"]</mm-badge> } @if (domain.Waits) { <mm-badge kind="warn">@L["Not confirmed"]</mm-badge> }</td>
                     <td class="mat-table__cell-actions">
                         <div class="mat-table__actions">
                             <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Admin/Domains/Edit?id=@domain.Id" data-tip="@L["Edit"]" aria-label="@L["Edit"]"><mm-icon name="edit" /></a>

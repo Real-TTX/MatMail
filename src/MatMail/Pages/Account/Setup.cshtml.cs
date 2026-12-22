@@ -47,8 +47,8 @@ public class SetupModel(
     {
         public string TenantName { get; set; } = string.Empty;
         public string DisplayName { get; set; } = string.Empty;
-        public string Username { get; set; } = string.Empty;
-        public string? MailAddress { get; set; }
+        public string Email { get; set; } = string.Empty;
+        public bool CreateMailbox { get; set; }
         public string Password { get; set; } = string.Empty;
         public string PasswordRepeat { get; set; } = string.Empty;
     }
@@ -169,14 +169,13 @@ public class SetupModel(
             ModelState.AddModelError("Input.DisplayName", l["Name is required."]);
         }
 
-        if (string.IsNullOrWhiteSpace(Input.Username))
+        if (string.IsNullOrWhiteSpace(Input.Email))
         {
-            ModelState.AddModelError("Input.Username", l["Login name is required."]);
+            ModelState.AddModelError("Input.Email", l[UserService.EmailMissing]);
         }
-
-        if (!string.IsNullOrWhiteSpace(Input.MailAddress) && !MailAddresses.IsValid(Input.MailAddress))
+        else if (!MailAddresses.IsValid(Input.Email))
         {
-            ModelState.AddModelError("Input.MailAddress", l["The e-mail address is not valid."]);
+            ModelState.AddModelError("Input.Email", l[AccountNames.EmailInvalid]);
         }
 
         string? passwordError = SignInService.ValidatePasswordStrength(Input.Password);
@@ -194,14 +193,14 @@ public class SetupModel(
             return Page();
         }
 
-        string? error = await setup.CreateFirstAdministratorAsync(Input.TenantName, Input.DisplayName, Input.Username, Input.MailAddress, Input.Password);
-        if (error is not null)
+        (long? userId, string? error) = await setup.CreateFirstAdministratorAsync(Input.TenantName, Input.DisplayName, Input.Email, Input.CreateMailbox, Input.Password);
+        if (userId is null)
         {
-            ModelState.AddModelError(string.Empty, l[error]);
+            ModelState.AddModelError(UserService.FieldOf(error) == nameof(UserInput.Email) ? "Input.Email" : string.Empty, l[error!]);
             return Page();
         }
 
-        User user = await db.Users.IgnoreQueryFilters().FirstAsync(u => u.Username == AccountNames.Normalize(Input.Username));
+        User user = await db.Users.IgnoreQueryFilters().FirstAsync(u => u.Id == userId);
         await signIn.SignInAsync(user);
         await serverName.LearnFromAsync(Request, user.Id);
         return Redirect("/");

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using MatMail.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace MatMail.Services;
 
@@ -51,7 +52,7 @@ public static class PlatformRoles
 /// exactly as before. Whether the user may sign in at all is <see cref="SignInService.CanSignInAsync"/>, as for every sign-in.
 /// </para>
 /// </summary>
-public sealed class ExternalSignInService(MatMailDbContext db, SignInService signIn, PasswordHasher<User> hasher, SessionCache cache, ActivityLogger log)
+public sealed class ExternalSignInService(MatMailDbContext db, AccountNames names, SignInService signIn, PasswordHasher<User> hasher, SessionCache cache, ActivityLogger log)
 {
     public const int MaxSubjectLength = 200;
 
@@ -195,7 +196,8 @@ public sealed class ExternalSignInService(MatMailDbContext db, SignInService sig
             return null;
         }
 
-        string loginName = await FreeLoginNameAsync(email, person.PreferredUserName, subject, cancel);
+        await using IDbContextTransaction? own = await names.BeginAsync(cancel);
+        string loginName = await FreeLoginNameAsync(email, person.PreferredUserName, subject, tenant.Id, cancel);
         string displayName = FirstText(person.Name, person.PreferredUserName, email, loginName)!;
         var user = new User
         {
@@ -216,6 +218,11 @@ public sealed class ExternalSignInService(MatMailDbContext db, SignInService sig
         {
             db.UserRoles.Add(new UserRole { UserId = user.Id, RoleId = roleId });
             await db.SaveChangesAsync(cancel);
+        }
+
+        if (own is not null)
+        {
+            await own.CommitAsync(cancel);
         }
 
         await log.InfoAsync(ActivityCategory.Auth, $"'{loginName}' was created at the first sign-in through MatIdentity.", tenantId: tenant.Id, userId: user.Id, remoteIp: remoteIp);
@@ -276,7 +283,7 @@ public sealed class ExternalSignInService(MatMailDbContext db, SignInService sig
             .FirstOrDefaultAsync(cancel);
 
     /// <summary>The e-mail address, else the preferred user name, else a name made from the subject; with a number when it is taken.</summary>
-    private async Task<string> FreeLoginNameAsync(string? email, string? preferredUserName, string subject, CancellationToken cancel)
+    private async Task<string> FreeLoginNameAsync(string? email, string? preferredUserName, string subject, long tenantId, CancellationToken cancel)
     {
         string preferred = AccountNames.Normalize(preferredUserName);
         string fromSubject = "matidentity-" + new string(subject.ToLowerInvariant().Where(char.IsAsciiLetterOrDigit).Take(24).ToArray());
@@ -285,7 +292,7 @@ public sealed class ExternalSignInService(MatMailDbContext db, SignInService sig
         for (int n = 1; ; n++)
         {
             string candidate = n == 1 ? baseName : $"{baseName}-{n}";
-            if (!await db.Users.IgnoreQueryFilters().AnyAsync(u => u.Username == candidate || u.Email == candidate, cancel))
+            if (await names.CheckUsernameAsync(candidate, null, tenantId, cancel) is null)   // MatIdentity gives the name, as a directory would
             {
                 return candidate;
             }

@@ -376,18 +376,12 @@ public sealed class MembershipService(IServiceScopeFactory scopes, CurrentUser c
     }
 
     /// <summary>
-    /// The logins and addresses an invitation can be addressed to for this person: their names and the addresses of the personal
-    /// mailboxes they own in their home tenant. Never the contact address of the profile: the person types that themselves, so
-    /// anybody could read other people's invitations by entering their address there.
+    /// The names and addresses an invitation can be addressed to for this person: only what proves who they are (<see cref="AccountNames"/>).
+    /// Never the contact address of the profile nor an address nobody has confirmed: anybody could read other people's invitations by
+    /// entering their address there.
     /// </summary>
     private static async Task<string[]> IdentifiersOfAsync(MatMailDbContext context, User user)
-    {
-        List<string> addresses = await context.MailboxAliases.IgnoreQueryFilters().AsNoTracking()
-            .Where(a => a.Mailbox!.OwnerUserId == user.Id && a.Mailbox.Type == MailboxType.Personal && a.Mailbox.TenantId == user.TenantId)
-            .Select(a => a.Address)
-            .ToListAsync();
-        return addresses.Concat(new[] { user.Email, user.Username }.OfType<string>()).Select(a => a.ToLowerInvariant()).Distinct().ToArray();
-    }
+        => [.. await new AccountNames(context).ProvenNamesAsync(user)];
 
     /// <summary>The invitation, if it is open, not expired, meant for this person and for a tenant that is on and that they do not belong to yet.</summary>
     private static async Task<TenantInvitation?> FindOfferAsync(MatMailDbContext context, User? user, long invitationId)

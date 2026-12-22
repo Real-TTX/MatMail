@@ -23,7 +23,7 @@
         <input type="hidden" name="HandOverTo" value="@Model.Input.OwnerUserId" />
     }
 
-    <mm-form-section title='@L["Mailbox"]' icon="inbox">
+    <mm-form-section>
         @if (Model.IsEdit)
         {
             <mm-field asp-for="Input.Name" label='@L["Name"]' />
@@ -65,7 +65,7 @@
             <mm-field asp-for="Input.Name" label='@L["Name"]' autocomplete="off" />
             @if (Model.Domains.Count > 0)
             {
-                <mm-field asp-for="Input.Address" kind="email" label='@L["Address"]' autocomplete="off" placeholder="@($"info@{Model.Domains[0]}")" />
+                <mm-field asp-for="Input.Address" kind="email" label='@L["Address"]' autocomplete="off" placeholder="@($"name@{Model.Domains[0]}")" />
             }
             else
             {
@@ -83,7 +83,7 @@
     @if (Model.IsEdit)
     {
         <mm-form-section title='@L["Storage"]' icon="hard-drive">
-            <dl class="mat-kv">
+            <dl class="mat-kv mm-facts">
                 <dt>@L["In use"]</dt>
                 <dd>
                     @if (Model.QuotaBytesStored is long quota)

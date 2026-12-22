@@ -136,7 +136,7 @@ public class EditModel(
         NamesLost = NamesAgreed == wanted ? null : await LostNamesAsync(input);
         if (NamesLost is not null)
         {
-            (NamesAgreed, Kept) = (wanted, kept.Keep(password));
+            (NamesAgreed, Kept, Tab) = (wanted, kept.Keep(password), "person");   // the question stands there
             return Page();
         }
 

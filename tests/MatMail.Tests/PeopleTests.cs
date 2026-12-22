@@ -536,6 +536,44 @@ public class PeopleTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task A_whole_department_is_added_in_the_confirmed_domain_of_the_company()
+    {
+        await _host.WriteAsync(db => Task.FromResult(db.Domains.Add(new Domain { TenantId = _a, Name = "waiting.example" })));
+        for (int i = 0; i < 40; i++)
+        {
+            Assert.Equal(NewPersonAnswer.Free, (await CheckAsync($"person{i}@example.test")).Answer);
+        }
+
+        // none of these was counted; a domain nobody has confirmed is a domain like any other
+        for (int i = 0; i < 30; i++)
+        {
+            Assert.Equal(NewPersonAnswer.Free, (await CheckAsync($"person{i}@waiting.example")).Answer);
+        }
+
+        Assert.Equal(NewPersonAnswer.TooMany, (await CheckAsync("one-too-many@waiting.example")).Answer);
+        Assert.Equal(NewPersonAnswer.Free, (await CheckAsync("one-more@example.test")).Answer);
+    }
+
+    [DbFact]
+    public async Task A_kept_password_is_only_for_the_administrator_who_typed_it()
+    {
+        User other = await _host.CreateUserAsync(_a, "other", roleIds: _administratorRole);
+        using IServiceScope mine = _host.ScopeAs(_admin, Everything), theirs = _host.ScopeAs(other, Everything);
+        KeptPassword kept = mine.ServiceProvider.GetRequiredService<KeptPassword>();
+
+        string held = kept.Keep(Password)!;
+        Assert.DoesNotContain(Password, held);
+        Assert.Equal((Password, null), kept.Read(null, held));
+        Assert.Equal(("Another-Passw0rd!", null), kept.Read("Another-Passw0rd!", held));   // what is typed now counts
+        Assert.Equal((null, KeptPassword.Expired), kept.Read(null, "changed on the way"));
+        Assert.Equal((null, KeptPassword.Expired), theirs.ServiceProvider.GetRequiredService<KeptPassword>().Read(null, held));
+
+        // nothing typed, nothing kept
+        Assert.Null(kept.Keep(""));
+        Assert.Equal((null, null), kept.Read(null, null));
+    }
+
+    [DbFact]
     public async Task A_role_with_more_than_somebody_may_do_is_shown_and_not_theirs_to_give()
     {
         await _host.CreateRoleAsync(_a, "Archive", requiresTwoFactor: false, Permissions.MailUse);
@@ -544,7 +582,7 @@ public class PeopleTests : IAsyncLifetime
         using IServiceScope scope = _host.ScopeAs(_seed.Alice, Permissions.MailUse, Permissions.UsersManage);
         IReadOnlyList<RoleChoice> roles = await scope.ServiceProvider.GetRequiredService<PeopleService>().ListRolesAsync();
 
-        Assert.Equal([("Administrator", false), ("User", true), ("Archive", true)], roles.Select(r => (r.Role.Name, r.Grantable)));
+        Assert.Equal([("User", true), ("Administrator", false), ("Archive", true)], roles.Select(r => (r.Role.Name, r.Grantable)));
         Assert.All(await AskAsync(s => s.ListRolesAsync()), r => Assert.True(r.Grantable));
     }
 

@@ -2,7 +2,7 @@
 @model MatMail.Pages.Admin.Mailboxes.DelegateModel
 @{
     // Four parts, so that no part links by itself: the address of the page says "Mailboxes", also when one comes from a person.
-    ViewData["Breadcrumb"] = Model.FromPerson ? "Administration / People / Mailboxes / Give access" : "Administration / Mailboxes / Access / Give access";
+    ViewData["Breadcrumb"] = (Model.FromPerson ? "Administration / People / Mailboxes / " : "Administration / Mailboxes / Access / ") + (Model.IsEdit ? "Change access" : "Give access");
     ViewData["Parent"] = Model.Back;
     ViewData["ActiveHref"] = Model.FromPerson ? "/Admin/Users" : "/Admin/Mailboxes";
     ViewData["Title"] = Model.IsEdit ? string.Format(L["Access of {0} to “{1}”"].Value, Model.PersonName, Model.MailboxName)
@@ -17,7 +17,7 @@
     <input type="hidden" asp-for="MailboxId" />
     <input type="hidden" asp-for="UserId" />
 
-    <mm-form-section title='@L["Access"]' icon="users">
+    <mm-form-section>
         @if (nothingLeft)
         {
             <p>@(Model.FromPerson ? L["There is no other mailbox."] : L["Everybody already has access."])</p>

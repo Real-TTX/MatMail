@@ -187,6 +187,7 @@
   var email = field && document.querySelector('[name="' + field.getAttribute("data-mailbox-address") + '"]');
   if (!email) { return; }
   var domains = field.getAttribute("data-mailbox-domains").split(" ");
+  var hint = field.closest(".mat-field").querySelector(".mat-hint");
   var proposed = "";
 
   function follow() {
@@ -198,6 +199,7 @@
       field.value = proposed;
     }
     field.closest(".mat-field").hidden = !needed && field.value === "" && !field.classList.contains("is-invalid");
+    if (hint) { hint.hidden = needed; }   // "Empty: the e-mail above" is wrong then
   }
 
   email.addEventListener("input", follow);

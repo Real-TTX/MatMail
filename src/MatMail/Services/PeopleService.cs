@@ -213,7 +213,7 @@ public sealed class PeopleService(MatMailDbContext db, CurrentUser current, Acco
                     .Select(a => a.Address).FirstOrDefault()))
             .FirstOrDefaultAsync(cancel);
 
-    /// <summary>The roles of the open tenant, the built-in ones first.</summary>
+    /// <summary>The roles of the open tenant: the one everybody gets, the other built-in one, then those somebody made.</summary>
     public async Task<IReadOnlyList<RoleChoice>> ListRolesAsync(CancellationToken cancel = default)
     {
         if (!Administers(out long here))
@@ -221,7 +221,7 @@ public sealed class PeopleService(MatMailDbContext db, CurrentUser current, Acco
             return [];
         }
 
-        List<Role> roles = await db.Roles.AsNoTracking().Where(r => r.TenantId == here).OrderByDescending(r => r.IsBuiltIn).ThenBy(r => r.Name).ToListAsync(cancel);
+        List<Role> roles = await db.Roles.AsNoTracking().Where(r => r.TenantId == here).OrderByDescending(r => r.IsBuiltIn).ThenByDescending(r => r.IsBuiltIn && r.Name == TenantService.UserRoleName).ThenBy(r => r.Name).ToListAsync(cancel);
         return roles.ConvertAll(r => new RoleChoice(r.Id, new RoleLabel(r.Name, r.IsBuiltIn), r.Description, current.IsSystemAdmin || r.Permissions.All(current.Can)));
     }
 

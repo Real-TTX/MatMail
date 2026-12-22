@@ -421,6 +421,101 @@ public class MailboxAccessTests : IAsyncLifetime
         Assert.Equal(_seed.Alice.Id, await _host.ReadAsync(db => db.Mailboxes.Where(m => m.Id == _seed.AliceMailbox.Id).Select(m => m.OwnerUserId).SingleAsync()));
     }
 
+    // ---- the mailboxes themselves ----------------------------------------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task The_list_of_mailboxes_filters_sorts_and_keeps_unassigned_at_the_end()
+    {
+        await SetAsync(_adminA, _a, _seed.Info.Id, _seed.Bob.Id, MailboxAccess.Read);
+        await _host.WriteAsync(async db => await db.MailboxAliases.AddAsync(new MailboxAlias { TenantId = _a, MailboxId = _seed.Info.Id, Address = "a-first@example.test" }));
+
+        async Task<string> NamesAsync(MailboxQuery query) => string.Join(", ", (await MailboxesAsync(_adminA, s => s.ListAsync(query))).Rows.Select(m => m.Name));
+
+        Assert.Equal("Alice, Bob, Info, Unassigned", await NamesAsync(new MailboxQuery()));
+        Assert.Equal("Info, Bob, Alice, Unassigned", await NamesAsync(new MailboxQuery(Sort: "name_desc")));
+        Assert.Equal("Info", await NamesAsync(new MailboxQuery(Type: MailboxType.Shared)));
+        Assert.Equal("Info", await NamesAsync(new MailboxQuery(Search: "A-FIRST@")));
+        Assert.Equal("", await NamesAsync(new MailboxQuery(Search: "100%")));
+
+        // by a person: what they own and what they were given
+        Assert.Equal("Bob, Info", await NamesAsync(new MailboxQuery(Search: "robert", People: [_seed.Bob.Id])));
+
+        // the primary address stands in the list, not the first by letters
+        MailboxRow info = (await MailboxesAsync(_adminA, s => s.ListAsync(new MailboxQuery(Search: "info")))).Rows.Single();
+        Assert.Equal(($"info@{TestHost.Domain}", 2, false, true), (info.Address, info.AddressCount, info.HasOwner, info.IsActive));
+
+        Assert.Null(await MailboxesAsync(_adminA, s => s.SaveAsync(_seed.Info.Id, new MailboxInput(" Office ", " ", IsActive: false, QuotaBytes: 5000))));
+        Assert.Equal("Office", await NamesAsync(new MailboxQuery(Status: "inactive")));
+        Mailbox saved = (await MailboxesAsync(_adminA, s => s.GetAsync(_seed.Info.Id)))!;
+        Assert.Equal(("Office", null, 5000L), (saved.Name, saved.Description, saved.QuotaBytes));
+        Assert.Equal(MailboxService.NameMissing, await MailboxesAsync(_adminA, s => s.SaveAsync(_seed.Info.Id, new MailboxInput(" ", null, true, null))));
+    }
+
+    [DbFact]
+    public async Task Deleting_or_switching_off_a_mailbox_reads_the_sessions_of_its_people_again()
+    {
+        await SetAsync(_adminA, _a, _seed.AliceMailbox.Id, _seed.Bob.Id, MailboxAccess.Read);
+        var cache = _host.Services.GetRequiredService<SessionCache>();
+        (long User, Guid Token)[] sessions = [(_seed.Alice.Id, Guid.NewGuid()), (_seed.Bob.Id, Guid.NewGuid()), (_adminA.Id, Guid.NewGuid())];
+        void Remember() => Array.ForEach(sessions, s => cache.Set(s.Token, new SessionSnapshot(
+            s.User, _a, "Home", _a, "", "", false, false, [], null, null, null, null, null, null, false, DateTime.UtcNow.AddHours(1), false, false)));
+        bool[] Known() => Array.ConvertAll(sessions, s => cache.TryGet(s.Token, out _));
+
+        Remember();
+        await MailboxesAsync(_adminA, s => s.SaveAsync(_seed.AliceMailbox.Id, new MailboxInput("Alice", "Only words", IsActive: true, null)));
+        Assert.Equal([true, true, true], Known());
+        await MailboxesAsync(_adminA, s => s.SaveAsync(_seed.AliceMailbox.Id, new MailboxInput("Alice", null, IsActive: false, null)));
+        Assert.Equal([false, false, true], Known());
+
+        Remember();
+        Assert.True(await MailboxesAsync(_adminA, s => s.DeleteAsync(_seed.AliceMailbox.Id)));
+        Assert.Equal([false, false, true], Known());
+        Assert.False(await _host.ReadAsync(db => db.MailboxPermissions.AnyAsync()));
+        Assert.Contains(await _host.ReadAsync(db => db.ActivityLogs.Select(l => l.Message).ToListAsync()), m => m == "The mailbox 'Alice' was deleted.");
+        Assert.False(await MailboxesAsync(_adminA, s => s.DeleteAsync(_seed.AliceMailbox.Id)));
+    }
+
+    [DbFact]
+    public async Task Unassigned_and_the_mailboxes_of_other_companies_are_neither_changed_nor_deleted()
+    {
+        foreach (long id in new[] { _seed.UnassignedMailboxId, _sharedB.Id })
+        {
+            Assert.False(await MailboxesAsync(_adminA, s => s.DeleteAsync(id)));
+            Assert.Equal(MailboxService.NoMailbox, await MailboxesAsync(_adminA, s => s.SaveAsync(id, new MailboxInput("Mine", null, false, null))));
+        }
+
+        Assert.Null(await MailboxesAsync(_adminA, s => s.GetAsync(_sharedB.Id)));
+        Assert.Equal(2, await _host.ReadAsync(db => db.Mailboxes.CountAsync(m => (m.Id == _seed.UnassignedMailboxId || m.Id == _sharedB.Id) && m.IsActive && m.Name != "Mine")));
+    }
+
+    [DbFact]
+    public async Task One_address_is_the_primary_one_and_a_catch_all_never_is()
+    {
+        (long second, long catchAll) = await _host.ReadAsync(async db =>
+        {
+            var more = new MailboxAlias { TenantId = _a, MailboxId = _seed.AliceMailbox.Id, Address = "also-alice@example.test" };
+            var all = new MailboxAlias { TenantId = _a, MailboxId = _seed.AliceMailbox.Id, Address = "*@example.test" };
+            db.MailboxAliases.AddRange(more, all);
+            await db.SaveChangesAsync();
+            return (more.Id, all.Id);
+        });
+
+        Task<string> PrimaryAsync() => _host.ReadAsync(async db => string.Join(", ", await db.MailboxAliases.Where(a => a.MailboxId == _seed.AliceMailbox.Id && a.IsPrimary).Select(a => a.Address).ToListAsync()));
+
+        Assert.True(await MailboxesAsync(_adminA, s => s.MakePrimaryAsync(_seed.AliceMailbox.Id, second)));
+        Assert.Equal("also-alice@example.test", await PrimaryAsync());
+        Assert.False(await MailboxesAsync(_adminA, s => s.MakePrimaryAsync(_seed.AliceMailbox.Id, catchAll)));
+        Assert.False(await MailboxesAsync(_adminA, s => s.MakePrimaryAsync(_seed.BobMailbox.Id, second)));   // the address of another mailbox
+        Assert.False(await MailboxesAsync(_adminB, s => s.MakePrimaryAsync(_seed.AliceMailbox.Id, second)));
+        Assert.Equal("also-alice@example.test", await PrimaryAsync());
+    }
+
+    private async Task<T> MailboxesAsync<T>(User user, Func<MailboxService, Task<T>> ask)
+    {
+        using IServiceScope scope = Scope(user, user.TenantId);
+        return await ask(scope.ServiceProvider.GetRequiredService<MailboxService>());
+    }
+
     private Task<string> TextAsync(string key)
     {
         using IServiceScope scope = _host.Scope();

@@ -9,12 +9,11 @@
 
 <partial name="_MailboxTabs" model='(Model.Id, "addresses")' />
 
-@if (Model.Addresses.Count > 0)
-{
-    <p class="mat-muted">@L["Mail to these addresses arrives in this mailbox."]</p>
-}
-
 <mm-list>
+    @if (Model.Addresses.Count > 0)
+    {
+        <p class="mat-muted">@L["Mail to these addresses arrives in this mailbox."]</p>
+    }
     <mm-table item-count="Model.Addresses.Count" empty-text='@L["This mailbox has no address yet."]' empty-icon="at-sign" caption='@L["Addresses"]'>
         <thead>
             <tr>

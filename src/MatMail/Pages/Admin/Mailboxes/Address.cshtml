@@ -15,7 +15,7 @@
     <input type="hidden" asp-for="MailboxId" />
     <input type="hidden" asp-for="Id" />
 
-    <mm-form-section title='@L["Address"]' icon="at-sign">
+    <mm-form-section>
         <mm-field asp-for="Input.Address" kind="email" label='@L["E-mail address"]' placeholder="name@example.com" autocomplete="off"
                   help='@L["*@example.com catches every address of the domain that has no mailbox."]' />
         @if (Model.Holder is { } holder && Model.CanOpenHolder)

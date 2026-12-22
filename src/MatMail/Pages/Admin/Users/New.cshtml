@@ -22,7 +22,7 @@
 
         <mm-form-section title='@L["Invitation"]' icon="mail">
             <p>@L["This person gets an invitation. You can create a mailbox once they have accepted."]</p>
-            <dl class="mat-kv">
+            <dl class="mat-kv mm-facts">
                 <dt>@L["E-mail"]</dt>
                 <dd>@Model.Input.Email</dd>
             </dl>
@@ -58,7 +58,7 @@
     }
     else
     {
-        <mm-form-section title='@L["Person"]' icon="user">
+        <mm-form-section>
             <mm-field asp-for="Input.DisplayName" label='@L["Name"]' autocomplete="off" autofocus="autofocus" />
             <mm-field asp-for="Input.Email" kind="email" label='@L["E-mail"]' autocomplete="off" help='@L["Somebody who has an account already gets an invitation."]' />
             @if (Model.KnownId is long known)
@@ -77,7 +77,7 @@
             else
             {
                 <mm-field asp-for="Input.CreateMailbox" kind="checkbox" label='@L["Create a mailbox"]' />
-                <div data-show-if="Input.CreateMailbox" data-show-value="true">
+                <div class="mm-mailbox-address" data-show-if="Input.CreateMailbox" data-show-value="true">
                     <mm-field asp-for="Input.PrimaryAddress" kind="email" label='@L["Address of the mailbox"]' autocomplete="off" help='@L["Empty: the e-mail above."]'
                               data-mailbox-address="Input.Email" data-mailbox-domains="@string.Join(' ', Model.Domains)" />
                 </div>

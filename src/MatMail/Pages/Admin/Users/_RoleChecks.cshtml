@@ -6,7 +6,7 @@
         @foreach (var choice in Model.Roles)
         {
             <label class="mat-check">
-                <input type="@(Model.One ? "radio" : "checkbox")" name="@Model.Field" value="@choice.Id" checked="@Model.Chosen.Contains(choice.Id)" disabled="@(!choice.Grantable)" />
+                <input type="@(Model.One ? "radio" : "checkbox")" name="@Model.Field" value="@choice.Id" checked="@Model.ChosenIds.Contains(choice.Id)" disabled="@(!choice.Grantable)" />
                 <span class="mat-check__text">@RoleText.Name(choice.Role, L)<small class="mat-muted">@RoleText.Description(choice.Role, choice.Description, L)</small></span>
             </label>
         }

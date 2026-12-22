@@ -9,12 +9,10 @@
 <mm-form>
     <input type="hidden" asp-for="Id" />
 
-    <mm-tabs active="@Model.Tab">
+    <mm-tabs active="@Model.Tab" class="mm-person-tabs">
         <mm-tab-panel title='@L["Guest"]' icon="user" key="person">
-            <mm-form-section title='@L["Guest"]' icon="user">
+            <mm-form-section>
                 <dl class="mat-kv">
-                    <dt>@L["Name"]</dt>
-                    <dd>@Model.Guest.Name</dd>
                     <dt>@(Model.Guest.AccountName?.Contains('@') == true ? L["E-mail"] : L["Username"])</dt>
                     <dd>@(Model.Guest.AccountName ?? "–")</dd>
                     <dt>@L["Guest since"]</dt>
@@ -26,7 +24,7 @@
             </mm-form-section>
 
             <mm-form-section title='@L["Role"]' icon="shield">
-                <partial name="_RoleChecks" model='new RoleChecks("RoleIds", Model.Roles, Model.RoleIds)' />
+                <partial name="_RoleChecks" model='new RoleChecks("RoleIds", Model.Roles, RoleChecks.Chosen(Model.RoleIds, Model.Guest.RoleIds, Model.Roles))' />
             </mm-form-section>
 
             <mm-button-row>

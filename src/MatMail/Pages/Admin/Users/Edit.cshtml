@@ -35,14 +35,14 @@
     <input type="hidden" name="Kept" value="@Model.Kept" />
     <input type="hidden" name="NamesAgreed" value="@Model.NamesAgreed" />
 
-    <mm-tabs active="@Model.Tab">
+    <mm-tabs active="@Model.Tab" class="mm-person-tabs">
         <mm-tab-panel title='@L["Person"]' icon="user" key="person">
             @if (Model.NamesLost is { } lost)
             {
                 <mm-alert kind="warn" id="person-names">@string.Format(L["Mail programs and devices that use “{0}” need the new name."].Value, lost)</mm-alert>
             }
 
-            <mm-form-section title='@L["Person"]' icon="user">
+            <mm-form-section>
                 <mm-field asp-for="Input.DisplayName" label='@L["Name"]' autocomplete="off" help='@(Model.InDirectory ? L["Comes from the directory."].Value : null)' />
                 <mm-field asp-for="Input.Email" kind="email" label='@L["E-mail"]' autocomplete="off"
                           help='@(Model.Account.Email is null && Model.Person.Mailbox?.Address is not null ? L["Suggested: the address of the mailbox."].Value : null)' />
@@ -78,8 +78,8 @@
 
         <mm-tab-panel title='@L["Sign-in and role"]' icon="key" key="signin">
             <mm-form-section title='@L["Sign-in"]' icon="key">
-                <dl class="mat-kv">
-                    <dt>@L["Sign-in"]</dt>
+                <dl class="mat-kv mm-facts">
+                    <dt>@L["Signs in"]</dt>
                     <dd>@Model.SignInText</dd>
                     <dt>@L["Last sign-in"]</dt>
                     <dd>@(Model.Account.LastLoginDate is null ? L["Never"].Value : Fmt.DateTimeText(Model.Account.LastLoginDate))</dd>
@@ -135,7 +135,7 @@
                 {
                     <mm-alert kind="info">@L["MatIdentity sets the role at every sign-in."]</mm-alert>
                 }
-                <partial name="_RoleChecks" model='new RoleChecks("Input.RoleIds", Model.Roles, Model.Input.RoleIds)' />
+                <partial name="_RoleChecks" model='new RoleChecks("Input.RoleIds", Model.Roles, RoleChecks.Chosen(Model.Input.RoleIds, Model.Person.RoleIds, Model.Roles))' />
             </mm-form-section>
 
             <mm-form-section title='@L["Two-factor authentication"]' icon="smartphone">
@@ -168,13 +168,11 @@
         {
             <mm-field asp-for="DeleteMailbox" kind="checkbox" label='@L["Also delete the mailbox with all messages"]' />
         }
-        <p>
-            @L["Forwarding rules are switched off."]
-            @if (Model.WorksElsewhere)
-            {
-                @L["The person also works in other companies. Access there ends too."]
-            }
-        </p>
+        <p>@L["Forwarding rules are switched off."]</p>
+        @if (Model.WorksElsewhere)
+        {
+            <p>@L["The person also works in other companies. Access there ends too."]</p>
+        }
         <p><strong>@L["This cannot be undone."]</strong></p>
         <mm-dialog-foot>
             <mm-button variant="secondary" type="button" data-dialog-close="data-dialog-close">@L["Cancel"]</mm-button>

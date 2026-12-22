@@ -20,7 +20,7 @@
         <thead>
             <tr>
                 <th>@L["Role"]</th>
-                <th class="mat-num">@L["Permissions"]</th>
+                <th class="mat-num mat-hide-sm">@L["Permissions"]</th>
                 <th class="mat-num mat-hide-sm">@L["People"]</th>
             </tr>
         </thead>
@@ -32,7 +32,7 @@
                     <td class="mat-table__primary">
                         <div class="mat-table__name"><span><a href="/Admin/Roles/Edit?id=@role.Id">@RoleText.Name(label, L)</a>@if (RoleText.Description(label, role.Description, L) is { } about) { <small>@about</small> }</span></div>
                     </td>
-                    <td class="mat-num">@role.PermissionCount / @Permissions.All.Count</td>
+                    <td class="mat-num mat-hide-sm">@role.PermissionCount / @Permissions.All.Count</td>
                     <td class="mat-num mat-hide-sm">@role.Users</td>
                 </tr>
             }

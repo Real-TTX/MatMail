@@ -206,5 +206,16 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 .mm-named { flex-wrap: wrap; gap: var(--mat-space-1) var(--mat-space-3); }
 /* The state of what a field holds, close below it. */
 .mm-field-state { margin-top: calc(-1 * var(--mat-space-2)); }
+/* Facts above the fields of the same card. */
+.mm-facts { margin-bottom: var(--mat-space-4); }
+/* Add person: the address of the mailbox is not asked for while the e-mail is one of the company (matmail.js); nothing is left of it, no gap either. */
+.mm-mailbox-address:has(> .mat-field[hidden]) { display: none; }
+/* The tabs of a person on a phone: words without icons, so that "Mailboxes" is not cut off. */
+@media (max-width: 600px) {
+  .mm-person-tabs > .mat-tabs { --mat-tabs-pad-x: var(--mat-space-3); }
+  .mm-person-tabs > .mat-tabs .mat-icon { display: none; }
+}
+/* A chosen text that is longer than its field ends in "…" and not below the button that takes the choice away. */
+.mat-picker__value:not(:has(> *)) { display: block; }
 
 /* ==== Platform ==== */

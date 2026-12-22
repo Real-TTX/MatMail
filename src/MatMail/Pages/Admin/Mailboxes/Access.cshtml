@@ -25,12 +25,11 @@
     </mm-alert>
 }
 
-@if (Model.People.Count > 0)
-{
-    <p class="mat-muted">@L["These people may use the mailbox."]</p>
-}
-
 <mm-list>
+    @if (Model.People.Count > 0)
+    {
+        <p class="mat-muted">@L["These people may use the mailbox."]</p>
+    }
     <mm-table item-count="Model.People.Count" empty-text='@L["Nobody can open this mailbox yet."]' empty-icon="users" caption='@L["Access"]'>
         <thead>
             <tr>

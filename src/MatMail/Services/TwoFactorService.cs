@@ -3,6 +3,7 @@ using System.Text;
 using MatMail.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace MatMail.Services;
 
@@ -22,19 +23,28 @@ public sealed record SecondFactorResult(SecondFactorStatus Status, bool UsedReco
 /// <summary>The second step of a web sign-in: the verdict, and the user when the code was right and they may sign in.</summary>
 public sealed record SecondStepOutcome(SecondFactorResult Result, User? User);
 
+/// <summary>What somebody who is signed in shows to prove that it is them (<see cref="TwoFactorService.ConfirmIdentityAsync"/>).</summary>
+/// <param name="Session">The session they ask from: a fresh one of MatIdentity stands in for the password of somebody who has none here.</param>
+public sealed record Reauthentication(string? Password, string? Code, Guid? Session, string? RemoteIp);
+
 /// <summary>What the security page shows about the signed-in user.</summary>
 public sealed record TwoFactorOverview(TwoFactorStatus Status, DateTime? EnabledSince, int RecoveryCodesLeft, string? PendingSecret);
 
 /// <summary>
 /// Two-factor authentication of a user: enrolling an authenticator app (TOTP) and confirming it, the second step of the web sign-in,
-/// recovery codes, turning it off, the reset by an administrator, and app passwords (which need the password again). Wrong codes
-/// count against the same lockout as wrong passwords. Errors come back as English source strings.
+/// recovery codes, turning it off, the reset by an administrator, app passwords (which need the password again), and the question whether it is
+/// really the person who sits at the open session. Wrong codes count against the same lockout as wrong passwords. Errors come back as English source strings.
 /// </summary>
 public sealed class TwoFactorService
 {
     public const int RecoveryCodeCount = 10;
 
     public const string WrongCodeMessage = "The code is wrong or was already used.";
+
+    /// <summary>For somebody without a password here whose sign-in through MatIdentity is too old to prove who they are.</summary>
+    public const string SignInAgainMessage = "Sign in again first.";
+
+    private static readonly TimeSpan FreshSignIn = TimeSpan.FromMinutes(10);
 
     private const string RecoveryAlphabet = "abcdefghjkmnpqrstuvwxyz23456789";
     private const int RecoveryCodeLength = 10;
@@ -178,15 +188,16 @@ public sealed class TwoFactorService
     /// Starts the set-up for a person at the web page: asks for the password first, because a stolen session must not be able to switch
     /// on a second factor of its own (which would lock the owner out).
     /// </summary>
-    public async Task<(string? Error, string? Secret)> StartEnrolmentAsync(long userId, string? password, string? remoteIp, CancellationToken cancel = default)
+    /// <param name="session">The session they ask from, for somebody without a password here (see <see cref="ConfirmIdentityAsync"/>).</param>
+    public async Task<(string? Error, string? Secret)> StartEnrolmentAsync(long userId, string? password, string? remoteIp, Guid? session = null, CancellationToken cancel = default)
     {
         User? user = await FindUserAsync(userId, cancel);
         if (user is null)
         {
-            return ("The user does not exist.", null);
+            return (UserService.NoSuchPerson, null);
         }
 
-        string? error = await _signIn.ConfirmPasswordAsync(user, password, remoteIp);
+        string? error = await ConfirmPasswordAsync(user, new Reauthentication(password, null, session, remoteIp), cancel);
         return error is not null ? (error, null) : await BeginEnrolmentAsync(userId, cancel);
     }
 
@@ -351,13 +362,83 @@ public sealed class TwoFactorService
     }
 
     // -------------------------------------------------------------------------------------------------------------------
+    // Is it really you?
+    // -------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The one question before something that would hand the account to whoever sits at an open browser of somebody else: another e-mail, connecting
+    /// or disconnecting MatIdentity. The password, and with the second factor on a code, too; wrong ones count like at the sign-in. Somebody who has
+    /// no password here signs in at MatIdentity again. Returns what is wrong (a key) or null.
+    /// </summary>
+    public async Task<string?> ConfirmIdentityAsync(long userId, Reauthentication proof, CancellationToken cancel = default)
+    {
+        User? user = await FindUserAsync(userId, cancel);
+        if (user is null)
+        {
+            return UserService.NoSuchPerson;
+        }
+
+        bool secondFactor = await _db.UserTotps.AnyAsync(t => t.UserId == userId && t.ConfirmedDate != null, cancel);
+        return await ConfirmIdentityAsync(user, proof, secondFactor, cancel);
+    }
+
+    private async Task<string?> ConfirmIdentityAsync(User user, Reauthentication proof, bool secondFactor, CancellationToken cancel)
+    {
+        string? error = await ConfirmPasswordAsync(user, proof, cancel);
+        if (error is not null || !secondFactor)
+        {
+            return error;
+        }
+
+        return (await VerifyAsync(user, proof.Code, proof.RemoteIp, cancel)).Status switch
+        {
+            SecondFactorStatus.Accepted => null,
+            SecondFactorStatus.LockedOut => SignInService.LockedMessage,
+            _ => WrongCodeMessage,
+        };
+    }
+
+    private async Task<string?> ConfirmPasswordAsync(User user, Reauthentication proof, CancellationToken cancel)
+        => user.HasPassword || user.DirectoryId is not null
+            ? await _signIn.ConfirmPasswordAsync(user, proof.Password, proof.RemoteIp)
+            : await CameFromIdentityJustNowAsync(user.Id, proof.Session, cancel) ? null : SignInAgainMessage;
+
+    /// <summary>
+    /// Whether the person has proven themselves at MatIdentity a moment ago. The age of the session here is not enough: whoever has the open browser
+    /// signs out and in again, and MatIdentity asks for nothing while its own session lives. Its token says when it really asked (<c>auth_time</c>).
+    /// </summary>
+    private async Task<bool> CameFromIdentityJustNowAsync(long userId, Guid? session, CancellationToken cancel)
+    {
+        var row = await _db.UserSessions.AsNoTracking()
+            .Where(s => s.Token == session && s.UserId == userId && s.IdentityToken != null)
+            .Select(s => new { s.CreateDate, s.IdentityToken })
+            .FirstOrDefaultAsync(cancel);
+        DateTime oldest = Now.UtcDateTime - FreshSignIn;
+        return row is not null && row.CreateDate > oldest && (AuthenticatedAt(row.IdentityToken!) ?? row.CreateDate) > oldest;
+    }
+
+    /// <summary>The time in a token of MatIdentity (it was checked when the session was made); null: it says none.</summary>
+    private static DateTime? AuthenticatedAt(string token)
+    {
+        try
+        {
+            return new JsonWebToken(token).TryGetPayloadValue(JwtRegisteredClaimNames.AuthTime, out long seconds) ? DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime : null;
+        }
+        catch (ArgumentException)
+        {
+            return null;   // no token that could be read
+        }
+    }
+
+    // -------------------------------------------------------------------------------------------------------------------
     // Recovery codes, turning off, reset
     // -------------------------------------------------------------------------------------------------------------------
 
     /// <summary>New recovery codes instead of the old ones. Needs the password and a current code (or a recovery code).</summary>
-    public async Task<(string? Error, IReadOnlyList<string> RecoveryCodes)> RegenerateRecoveryCodesAsync(long userId, string? password, string? code, string? remoteIp, CancellationToken cancel = default)
+    public async Task<(string? Error, IReadOnlyList<string> RecoveryCodes)> RegenerateRecoveryCodesAsync(
+        long userId, string? password, string? code, string? remoteIp, Guid? session = null, CancellationToken cancel = default)
     {
-        (User? user, string? error) = await ReauthenticateAsync(userId, password, code, remoteIp, cancel);
+        (User? user, string? error) = await ReauthenticateAsync(userId, new Reauthentication(password, code, session, remoteIp), cancel);
         if (user is null)
         {
             return (error, Array.Empty<string>());
@@ -369,9 +450,9 @@ public sealed class TwoFactorService
     }
 
     /// <summary>Turns two-factor authentication off. Needs the password and a current code (or a recovery code); the recovery codes are deleted.</summary>
-    public async Task<string?> DisableAsync(long userId, string? password, string? code, string? remoteIp, CancellationToken cancel = default)
+    public async Task<string?> DisableAsync(long userId, string? password, string? code, string? remoteIp, Guid? session = null, CancellationToken cancel = default)
     {
-        (User? user, string? error) = await ReauthenticateAsync(userId, password, code, remoteIp, cancel);
+        (User? user, string? error) = await ReauthenticateAsync(userId, new Reauthentication(password, code, session, remoteIp), cancel);
         if (user is null)
         {
             return error;
@@ -385,8 +466,9 @@ public sealed class TwoFactorService
 
     /// <summary>
     /// An administrator takes two-factor authentication away from a user (a lost phone): the authenticator and the recovery codes are
-    /// deleted and the sessions end, so the user signs in with the password again (and sets it up again if it is required). App
-    /// passwords stay. Needs "manage users"; only a system administrator may do this for a system administrator, and nobody for themselves.
+    /// deleted and the sessions end, so the user signs in with the password again (and sets it up again if it is required). With the sessions the
+    /// devices go that show notifications: a lost phone must not go on showing who writes. App passwords stay. Needs "manage users"; only a system
+    /// administrator may do this for a system administrator, and nobody for themselves.
     /// </summary>
     public async Task<string?> ResetAsync(long userId, CancellationToken cancel = default)
     {
@@ -399,12 +481,12 @@ public sealed class TwoFactorService
         User? user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancel);
         if (user is null)
         {
-            return "The user does not exist.";
+            return UserService.NoSuchPerson;
         }
 
         if (user.IsSystemAdmin && !_current.IsSystemAdmin)
         {
-            return "Only system administrators can change a system administrator.";
+            return UserService.OnlyPlatform;
         }
 
         if (_current.UserId == userId)
@@ -414,11 +496,12 @@ public sealed class TwoFactorService
 
         if (!await _db.UserTotps.AnyAsync(t => t.UserId == userId, cancel))
         {
-            return "Two-factor authentication is not on for this user.";
+            return "Two-factor authentication is not on for this person.";
         }
 
         await RemoveAsync(userId, cancel);
         await _db.UserSessions.Where(s => s.UserId == userId).ExecuteDeleteAsync(cancel);
+        await _db.PushSubscriptions.Where(s => s.UserId == userId).ExecuteDeleteAsync(cancel);
         _cache.InvalidateUser(userId);
 
         await _log.InfoAsync(
@@ -441,12 +524,14 @@ public sealed class TwoFactorService
     /// second factor and outlives the web session, so a stolen session must not be able to mint one. Not before the second factor
     /// is set up when the user is bound to it.
     /// </summary>
-    public async Task<(string? Error, string? Password)> CreateAppPasswordAsync(long userId, string? name, string? password, string? remoteIp, CancellationToken cancel = default)
+    /// <param name="session">The session they ask from, for somebody without a password here (see <see cref="ConfirmIdentityAsync"/>).</param>
+    public async Task<(string? Error, string? Password)> CreateAppPasswordAsync(
+        long userId, string? name, string? password, string? remoteIp, Guid? session = null, CancellationToken cancel = default)
     {
         User? user = await FindUserAsync(userId, cancel);
         if (user is null)
         {
-            return ("The user does not exist.", null);
+            return (UserService.NoSuchPerson, null);
         }
 
         if ((await _policy.GetStatusAsync(user, cancel)).SetupRequired)
@@ -454,7 +539,7 @@ public sealed class TwoFactorService
             return ("Set up two-factor authentication first.", null);
         }
 
-        string? error = await _signIn.ConfirmPasswordAsync(user, password, remoteIp);
+        string? error = await ConfirmPasswordAsync(user, new Reauthentication(password, null, session, remoteIp), cancel);
         if (error is not null)
         {
             return (error, null);
@@ -466,7 +551,7 @@ public sealed class TwoFactorService
     public async Task<string?> RevokeAppPasswordAsync(long userId, Guid token, CancellationToken cancel = default)
     {
         User? user = await FindUserAsync(userId, cancel);
-        return user is null ? "The user does not exist." : await _appPasswords.RevokeAsync(user, token, cancel);
+        return user is null ? UserService.NoSuchPerson : await _appPasswords.RevokeAsync(user, token, cancel);
     }
 
     // -------------------------------------------------------------------------------------------------------------------
@@ -474,12 +559,12 @@ public sealed class TwoFactorService
     // -------------------------------------------------------------------------------------------------------------------
 
     /// <summary>Password and a current code: what sensitive changes to the second factor ask for.</summary>
-    private async Task<(User? User, string? Error)> ReauthenticateAsync(long userId, string? password, string? code, string? remoteIp, CancellationToken cancel)
+    private async Task<(User? User, string? Error)> ReauthenticateAsync(long userId, Reauthentication proof, CancellationToken cancel)
     {
         User? user = await FindUserAsync(userId, cancel);
         if (user is null)
         {
-            return (null, "The user does not exist.");
+            return (null, UserService.NoSuchPerson);
         }
 
         if (!await _db.UserTotps.AnyAsync(t => t.UserId == userId && t.ConfirmedDate != null, cancel))
@@ -487,19 +572,8 @@ public sealed class TwoFactorService
             return (null, "Two-factor authentication is not on.");
         }
 
-        string? passwordError = await _signIn.ConfirmPasswordAsync(user, password, remoteIp);
-        if (passwordError is not null)
-        {
-            return (null, passwordError);
-        }
-
-        SecondFactorResult result = await VerifyAsync(user, code, remoteIp, cancel);
-        return result.Status switch
-        {
-            SecondFactorStatus.Accepted => (user, null),
-            SecondFactorStatus.LockedOut => (null, SignInService.LockedMessage),
-            _ => (null, WrongCodeMessage),
-        };
+        string? error = await ConfirmIdentityAsync(user, proof, secondFactor: true, cancel);
+        return error is null ? (user, null) : (null, error);
     }
 
     /// <summary>Deletes the authenticator and the recovery codes of a user.</summary>

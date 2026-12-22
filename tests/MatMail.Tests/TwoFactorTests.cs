@@ -55,6 +55,44 @@ public class TwoFactorTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task Somebody_without_a_password_can_set_up_the_second_factor()
+    {
+        await _host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Id == _seed.Alice.Id)).PasswordHash = string.Empty);
+        Guid session = Guid.NewGuid();
+        await _host.WriteAsync(db =>
+        {
+            db.UserSessions.Add(new UserSession
+            {
+                Token = session, UserId = _seed.Alice.Id, TenantId = _seed.Tenant.Id, ExpiresDate = DateTime.UtcNow.AddDays(1), LastSeenDate = DateTime.UtcNow, IdentityToken = "from-matidentity",
+            });
+            return Task.CompletedTask;
+        });
+        using IServiceScope scope = _host.Scope();
+        var service = scope.ServiceProvider.GetRequiredService<TwoFactorService>();
+        long alice = _seed.Alice.Id;
+
+        // she has just come from MatIdentity: that takes the place of the password – not for somebody who only guesses one
+        Assert.Equal((TwoFactorService.SignInAgainMessage, null), await service.StartEnrolmentAsync(alice, "guessed-password", null));
+        (string? error, string? secret) = await service.StartEnrolmentAsync(alice, null, null, session);
+        Assert.Null(error);
+        Assert.True(Base32.TryDecode(secret, out byte[] key));
+        (error, IReadOnlyList<string> codes) = await service.ConfirmEnrolmentAsync(alice, Totp.Compute(key, _clock.Step), session, null);
+        Assert.Null(error);
+
+        (error, string? appPassword) = await service.CreateAppPasswordAsync(alice, "Phone", null, null, session);
+        Assert.Null(error);
+        Assert.True((await _host.SignInAsync("alice", appPassword, SignInPurpose.Protocol)).Succeeded);
+        Assert.Equal(TwoFactorService.WrongCodeMessage, await service.DisableAsync(alice, null, null, null, session));
+        (error, codes) = await service.RegenerateRecoveryCodesAsync(alice, null, codes[0], null, session);
+        Assert.Null(error);
+
+        _clock.Advance(TimeSpan.FromMinutes(11));   // too long ago: the browser may have been left open
+        Assert.Equal(TwoFactorService.SignInAgainMessage, await service.DisableAsync(alice, null, codes[0], null, session));
+        Assert.Equal((TwoFactorService.SignInAgainMessage, null), await service.CreateAppPasswordAsync(alice, "Laptop", null, null, session));
+        Assert.True((await StatusAsync(_seed.Alice)).Enabled);
+    }
+
+    [DbFact]
     public async Task The_secret_is_stored_encrypted_and_the_recovery_codes_only_as_hashes()
     {
         EnrolledUser alice = await _host.EnrolAsync(_clock, _seed.Alice);
@@ -430,6 +468,8 @@ public class TwoFactorTests : IAsyncLifetime
         {
             var db = setup.ServiceProvider.GetRequiredService<MatMailDbContext>();
             db.UserSessions.Add(new UserSession { Token = Guid.NewGuid(), UserId = _seed.Alice.Id, TenantId = _seed.Tenant.Id, ExpiresDate = DateTime.UtcNow.AddDays(1), LastSeenDate = DateTime.UtcNow });
+            db.PushSubscriptions.Add(new PushSubscription { UserId = _seed.Alice.Id, Endpoint = "https://push.example.test/alice", DeviceName = "The lost phone" });
+            db.PushSubscriptions.Add(new PushSubscription { UserId = _seed.Bob.Id, Endpoint = "https://push.example.test/bob", DeviceName = "Another phone" });
             await db.SaveChangesAsync();
         }
 
@@ -442,6 +482,7 @@ public class TwoFactorTests : IAsyncLifetime
         Assert.Equal(0, await _host.ReadAsync(db => db.UserRecoveryCodes.CountAsync(c => c.UserId == _seed.Alice.Id)));
         Assert.Equal(0, await _host.ReadAsync(db => db.UserSessions.CountAsync(s => s.UserId == _seed.Alice.Id)));
         Assert.Equal(1, await _host.ReadAsync(db => db.AppPasswords.CountAsync(a => a.UserId == _seed.Alice.Id)));
+        Assert.Equal(_seed.Bob.Id, (await _host.ReadAsync(db => db.PushSubscriptions.AsNoTracking().SingleAsync())).UserId);   // the lost phone shows nothing any more
 
         // The password is enough again, the app password still works for mail programs, the old codes are gone.
         Assert.False((await _host.SignInAsync("alice", TwoFactorTestExtensions.Password, SignInPurpose.Web)).SecondFactorPending);
@@ -479,7 +520,7 @@ public class TwoFactorTests : IAsyncLifetime
         User stranger = await _host.CreateUserAsync(otherTenant, "stranger");
         using (IServiceScope outsider = _host.ScopeAs(stranger, Permissions.UsersManage))
         {
-            Assert.Equal("The user does not exist.", await outsider.ServiceProvider.GetRequiredService<TwoFactorService>().ResetAsync(_seed.Alice.Id));
+            Assert.Equal("The person does not exist.", await outsider.ServiceProvider.GetRequiredService<TwoFactorService>().ResetAsync(_seed.Alice.Id));
         }
 
         Assert.True((await StatusAsync(_seed.Alice)).Enabled);
@@ -494,7 +535,7 @@ public class TwoFactorTests : IAsyncLifetime
         using (IServiceScope manager = _host.ScopeAs(_seed.Alice, Permissions.UsersManage))
         {
             Assert.Equal(
-                "Only system administrators can change a system administrator.",
+                "Only platform administrators can do this.",
                 await manager.ServiceProvider.GetRequiredService<TwoFactorService>().ResetAsync(root.Id));
         }
 
@@ -514,7 +555,7 @@ public class TwoFactorTests : IAsyncLifetime
     {
         using IServiceScope manager = _host.ScopeAs(_seed.Alice, Permissions.UsersManage);
 
-        Assert.Equal("Two-factor authentication is not on for this user.", await manager.ServiceProvider.GetRequiredService<TwoFactorService>().ResetAsync(_seed.Bob.Id));
+        Assert.Equal("Two-factor authentication is not on for this person.", await manager.ServiceProvider.GetRequiredService<TwoFactorService>().ResetAsync(_seed.Bob.Id));
     }
 
     // -------------------------------------------------------------------------------------------------------------------

@@ -78,7 +78,7 @@ public sealed class TwoFactorPolicy
         Tenant? tenant = await _db.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId, cancel);
         if (tenant is null)
         {
-            return "The tenant does not exist.";
+            return "The company does not exist.";
         }
 
         if (tenant.TwoFactorMode == mode)

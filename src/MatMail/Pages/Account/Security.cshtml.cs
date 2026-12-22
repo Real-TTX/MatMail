@@ -89,7 +89,7 @@ public class SecurityModel(
 
     public async Task<IActionResult> OnPostStartAsync()
     {
-        (string? error, _) = await twoFactor.StartEnrolmentAsync(UserId, Start.Password, HttpContext.ClientAddress());
+        (string? error, _) = await twoFactor.StartEnrolmentAsync(UserId, Start.Password, HttpContext.ClientAddress(), CurrentSession());
         if (error is not null)
         {
             await LoadAsync();
@@ -125,7 +125,7 @@ public class SecurityModel(
 
     public async Task<IActionResult> OnPostRenewAsync()
     {
-        (string? error, IReadOnlyList<string> codes) = await twoFactor.RegenerateRecoveryCodesAsync(UserId, Renew.Password, Renew.Code, HttpContext.ClientAddress());
+        (string? error, IReadOnlyList<string> codes) = await twoFactor.RegenerateRecoveryCodesAsync(UserId, Renew.Password, Renew.Code, HttpContext.ClientAddress(), CurrentSession());
         await LoadAsync();
         if (error is not null)
         {
@@ -140,7 +140,7 @@ public class SecurityModel(
 
     public async Task<IActionResult> OnPostDisableAsync()
     {
-        string? error = await twoFactor.DisableAsync(UserId, Disable.Password, Disable.Code, HttpContext.ClientAddress());
+        string? error = await twoFactor.DisableAsync(UserId, Disable.Password, Disable.Code, HttpContext.ClientAddress(), CurrentSession());
         if (error is not null)
         {
             await LoadAsync();
@@ -154,7 +154,7 @@ public class SecurityModel(
 
     public async Task<IActionResult> OnPostCreateAppPasswordAsync()
     {
-        (string? error, string? password) = await twoFactor.CreateAppPasswordAsync(UserId, NewAppPassword.Name, NewAppPassword.Password, HttpContext.ClientAddress());
+        (string? error, string? password) = await twoFactor.CreateAppPasswordAsync(UserId, NewAppPassword.Name, NewAppPassword.Password, HttpContext.ClientAddress(), CurrentSession());
         await LoadAsync();
         if (error is not null)
         {
@@ -178,7 +178,7 @@ public class SecurityModel(
 
     private long UserId => currentUser.UserId ?? 0;
 
-    private static bool IsPasswordError(string error) => error == SignInService.WrongPasswordMessage || error == SignInService.LockedMessage;
+    private static bool IsPasswordError(string error) => error is SignInService.WrongPasswordMessage or SignInService.LockedMessage or TwoFactorService.SignInAgainMessage;
 
     /// <summary>The error goes under the field it is about (password or code); a code that was refused is not kept in the field.</summary>
     private void AddReauthError(ReauthInput input, string form, string error)

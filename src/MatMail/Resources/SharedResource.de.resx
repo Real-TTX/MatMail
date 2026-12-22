@@ -345,6 +345,7 @@
   <data name="Condition {0}: {1}" xml:space="preserve"><value>Bedingung {0}: {1}</value></data>
   <data name="Confirm" xml:space="preserve"><value>Bestätigen</value></data>
   <data name="Confirm that the current data is replaced." xml:space="preserve"><value>Bestätigen Sie, dass die aktuellen Daten ersetzt werden.</value></data>
+  <data name="Confirm your e-mail address" xml:space="preserve"><value>E-Mail-Adresse bestätigen</value></data>
   <data name="Connected account" xml:space="preserve"><value>Verbundenes Konto</value></data>
   <data name="Connected accounts" xml:space="preserve"><value>Verbundene Konten</value></data>
   <data name="Connected accounts of all tenants" xml:space="preserve"><value>Verbundene Konten aller Mandanten</value></data>
@@ -612,6 +613,7 @@
   <data name="I know that the current data is replaced and that MatMail restarts" xml:space="preserve"><value>Mir ist klar, dass die aktuellen Daten ersetzt werden und MatMail neu startet</value></data>
   <data name="If" xml:space="preserve"><value>Wenn</value></data>
   <data name="If one of" xml:space="preserve"><value>Wenn eines davon zutrifft:</value></data>
+  <data name="If this was not you, there is nothing to do." xml:space="preserve"><value>Wenn Sie das nicht waren, brauchen Sie nichts zu tun.</value></data>
   <data name="If you lose your phone, a recovery code takes the place of the code of the app. Creating new codes makes the old ones worthless." xml:space="preserve"><value>Wenn Sie Ihr Smartphone verlieren, ersetzt ein Wiederherstellungscode den Code der App. Neue Codes machen die alten wertlos.</value></data>
   <data name="IMAP / SMTP settings" xml:space="preserve"><value>IMAP-/SMTP-Einstellungen</value></data>
   <data name="IMAP server enabled" xml:space="preserve"><value>IMAP-Server aktiv</value></data>
@@ -954,6 +956,7 @@
   <data name="One user" xml:space="preserve"><value>Ein Benutzer</value></data>
   <data name="Only .eml and .msg files can be opened." xml:space="preserve"><value>Nur .eml- und .msg-Dateien können geöffnet werden.</value></data>
   <data name="Only add domains that belong to you." xml:space="preserve"><value>Fügen Sie nur Domänen hinzu, die Ihnen gehören.</value></data>
+  <data name="Only an administrator can give you this address." xml:space="preserve"><value>Diese Adresse kann Ihnen nur ein Administrator geben.</value></data>
   <data name="Only for this smart host rule" xml:space="preserve"><value>Nur für diese Smarthost-Regel</value></data>
   <data name="Only messages without an HTML version (devices, scripts, simple programs)" xml:space="preserve"><value>Nur Nachrichten ohne HTML-Fassung (Geräte, Skripte, einfache Programme)</value></data>
   <data name="Only my own mailbox" xml:space="preserve"><value>Nur mein eigenes Postfach</value></data>
@@ -1217,6 +1220,7 @@
   <data name="Show the subject of a message in the mail transfer log" xml:space="preserve"><value>Betreff einer Nachricht im Mail-Transferprotokoll anzeigen</value></data>
   <data name="Show trimmed content" xml:space="preserve"><value>Ausgeblendeten Inhalt anzeigen</value></data>
   <data name="Sign in" xml:space="preserve"><value>Anmelden</value></data>
+  <data name="Sign in again first." xml:space="preserve"><value>Melden Sie sich zuerst noch einmal an.</value></data>
   <data name="Sign in and connect" xml:space="preserve"><value>Anmelden und verbinden</value></data>
   <data name="Sign in with a password" xml:space="preserve"><value>Mit Passwort anmelden</value></data>
   <data name="Sign in with MatIdentity" xml:space="preserve"><value>Mit MatIdentity anmelden</value></data>
@@ -1253,6 +1257,7 @@
   <data name="SMTP: signed in at {0}." xml:space="preserve"><value>SMTP: Anmeldung bei {0} erfolgreich.</value></data>
   <data name="Somebody signs in with this address." xml:space="preserve"><value>Mit dieser Adresse meldet sich schon eine Person an.</value></data>
   <data name="Somebody the directory lets in gets a user when they sign in for the first time" xml:space="preserve"><value>Wen das Verzeichnis hineinlässt, bekommt bei der ersten Anmeldung einen Benutzer</value></data>
+  <data name="Somebody wants to sign in to MatMail at {0} with this address. Confirm it with this link (valid for 24 hours): {1}" xml:space="preserve"><value>Jemand möchte sich bei MatMail auf {0} mit dieser Adresse anmelden. Bestätigen Sie das mit diesem Link (24 Stunden gültig): {1}</value></data>
   <data name="Someone who lost their phone can be helped on the user page: “Reset two-factor authentication”." xml:space="preserve"><value>Wer sein Smartphone verloren hat, dem hilft die Benutzerseite: „Zwei-Faktor-Authentifizierung zurücksetzen“.</value></data>
   <data name="Something else is running (a backup or another restore). Wait until it is done." xml:space="preserve"><value>Es läuft gerade etwas anderes (ein Backup oder eine andere Wiederherstellung). Warten Sie, bis es fertig ist.</value></data>
   <data name="Something else is running. Wait until it is done." xml:space="preserve"><value>Es läuft gerade etwas anderes. Warten Sie, bis es fertig ist.</value></data>
@@ -1345,6 +1350,7 @@
   <data name="The code is wrong or was already used." xml:space="preserve"><value>Der Code ist falsch oder wurde schon verwendet.</value></data>
   <data name="The code is wrong. Check that the time on your phone is right, then try again." xml:space="preserve"><value>Der Code ist falsch. Prüfen Sie, ob die Uhrzeit auf Ihrem Smartphone stimmt, und versuchen Sie es erneut.</value></data>
   <data name="The colour must look like #1a73e8." xml:space="preserve"><value>Die Farbe muss so aussehen: #1a73e8.</value></data>
+  <data name="The company does not exist." xml:space="preserve"><value>Die Firma gibt es nicht.</value></data>
   <data name="The configuration file could not be written: {0}" xml:space="preserve"><value>Die Konfigurationsdatei konnte nicht geschrieben werden: {0}</value></data>
   <data name="The connected provider account whose SMTP server delivers mail sent as this address." xml:space="preserve"><value>Das verbundene Anbieter-Konto, dessen SMTP-Server die mit dieser Adresse gesendeten Nachrichten zustellt.</value></data>
   <data name="The contact address is not valid." xml:space="preserve"><value>Die Kontaktadresse ist nicht gültig.</value></data>
@@ -1361,6 +1367,7 @@
   <data name="The domain was created." xml:space="preserve"><value>Die Domäne wurde angelegt.</value></data>
   <data name="The domain was deleted." xml:space="preserve"><value>Die Domäne wurde gelöscht.</value></data>
   <data name="The domain was saved." xml:space="preserve"><value>Die Domäne wurde gespeichert.</value></data>
+  <data name="The e-mail address comes from the directory." xml:space="preserve"><value>Die E-Mail-Adresse kommt aus dem Verzeichnis.</value></data>
   <data name="The e-mail address is not valid." xml:space="preserve"><value>Die E-Mail-Adresse ist ungültig.</value></data>
   <data name="The entry was removed." xml:space="preserve"><value>Der Eintrag wurde entfernt.</value></data>
   <data name="The events of every tenant and of the installation itself (start, backups, mail for unknown domains). Old entries are removed automatically." xml:space="preserve"><value>Die Ereignisse aller Mandanten und der Installation selbst (Start, Backups, Mail für unbekannte Domänen). Alte Einträge werden automatisch entfernt.</value></data>
@@ -1566,6 +1573,7 @@
   <data name="This file is no longer available. Open it again." xml:space="preserve"><value>Diese Datei ist nicht mehr verfügbar. Öffnen Sie sie erneut.</value></data>
   <data name="This is not a valid address or network." xml:space="preserve"><value>Das ist keine gültige Adresse und kein gültiges Netzwerk.</value></data>
   <data name="This is not a valid domain name." xml:space="preserve"><value>Das ist kein gültiger Domänenname.</value></data>
+  <data name="This link is no longer valid. Send a new one." xml:space="preserve"><value>Dieser Link gilt nicht mehr. Senden Sie einen neuen.</value></data>
   <data name="This login name is already in use." xml:space="preserve"><value>Dieser Anmeldename wird bereits verwendet.</value></data>
   <data name="This mailbox has no address yet." xml:space="preserve"><value>Dieses Postfach hat noch keine Adresse.</value></data>
   <data name="This mailbox is full: it takes no new mail until something is deleted." xml:space="preserve"><value>Dieses Postfach ist voll: Es nimmt keine neue Post an, bis etwas gelöscht wird.</value></data>
@@ -1612,6 +1620,7 @@
   <data name="Two-factor authentication" xml:space="preserve"><value>Zwei-Faktor-Authentifizierung</value></data>
   <data name="Two-factor authentication is" xml:space="preserve"><value>Die Zwei-Faktor-Authentifizierung ist</value></data>
   <data name="Two-factor authentication is already on." xml:space="preserve"><value>Die Zwei-Faktor-Authentifizierung ist bereits eingeschaltet.</value></data>
+  <data name="Two-factor authentication is not on for this person." xml:space="preserve"><value>Für diese Person ist die Zwei-Faktor-Authentifizierung nicht eingeschaltet.</value></data>
   <data name="Two-factor authentication is not on for this user." xml:space="preserve"><value>Für diesen Benutzer ist die Zwei-Faktor-Authentifizierung nicht eingeschaltet.</value></data>
   <data name="Two-factor authentication is not on." xml:space="preserve"><value>Die Zwei-Faktor-Authentifizierung ist nicht eingeschaltet.</value></data>
   <data name="Two-factor authentication is off." xml:space="preserve"><value>Die Zwei-Faktor-Authentifizierung ist ausgeschaltet.</value></data>
@@ -1714,19 +1723,23 @@
   <data name="You are using the app." xml:space="preserve"><value>Sie nutzen die App.</value></data>
   <data name="You are working in the tenant {0} as a platform administrator. What you change here is recorded in its activity log." xml:space="preserve"><value>Du arbeitest als Plattform-Admin im Mandanten {0}. Was du hier änderst, wird in seinem Aktivitätslog festgehalten.</value></data>
   <data name="You can have at most 20 app passwords. Revoke one you no longer need." xml:space="preserve"><value>Sie können höchstens 20 App-Passwörter haben. Widerrufen Sie eines, das Sie nicht mehr brauchen.</value></data>
+  <data name="You can sign in with this address already." xml:space="preserve"><value>Mit dieser Adresse können Sie sich schon anmelden.</value></data>
   <data name="You cannot deactivate the tenant you are working in." xml:space="preserve"><value>Sie können den Mandanten, in dem Sie gerade arbeiten, nicht deaktivieren.</value></data>
   <data name="You cannot deactivate your own account." xml:space="preserve"><value>Das eigene Konto kann nicht deaktiviert werden.</value></data>
   <data name="You cannot delete the tenant you are working in. Switch to another tenant first." xml:space="preserve"><value>Sie können den Mandanten, in dem Sie arbeiten, nicht löschen. Wechseln Sie zuerst in einen anderen Mandanten.</value></data>
   <data name="You cannot delete your own account." xml:space="preserve"><value>Das eigene Konto kann nicht gelöscht werden.</value></data>
   <data name="You cannot hand out a role with permissions you do not hold yourself." xml:space="preserve"><value>Du kannst keine Rolle mit Berechtigungen vergeben, die du selbst nicht hast.</value></data>
   <data name="You cannot reset your own two-factor authentication here. Turn it off under Security in your account." xml:space="preserve"><value>Die eigene Zwei-Faktor-Authentifizierung können Sie hier nicht zurücksetzen. Schalten Sie sie in Ihrem Konto unter „Sicherheit“ aus.</value></data>
+  <data name="You have asked for many links. Try again later." xml:space="preserve"><value>Sie haben viele Links angefordert. Versuchen Sie es später noch einmal.</value></data>
   <data name="You have no drafts." xml:space="preserve"><value>Sie haben keine Entwürfe.</value></data>
   <data name="You have no mailbox whose rules you may change." xml:space="preserve"><value>Sie haben kein Postfach, dessen Regeln Sie ändern dürfen.</value></data>
   <data name="You have no mailbox yet. Ask an administrator to create one for you." xml:space="preserve"><value>Sie haben noch kein Postfach. Bitten Sie einen Administrator, eines für Sie anzulegen.</value></data>
+  <data name="You have no password here yet. An administrator can give you one." xml:space="preserve"><value>Sie haben hier noch kein Passwort. Ein Administrator kann eines festlegen.</value></data>
   <data name="You have sent a lot of invitations just now. Try again in a while." xml:space="preserve"><value>Du hast gerade viele Einladungen verschickt. Versuche es in einer Weile noch einmal.</value></data>
   <data name="You have the backup of another MatMail (or of this one)? Restore it instead of setting up: users, mailboxes, settings and keys come back." xml:space="preserve"><value>Sie haben das Backup eines anderen MatMail (oder dieses)? Stellen Sie es statt der Einrichtung wieder her: Benutzer, Postfächer, Einstellungen und Schlüssel kommen zurück.</value></data>
   <data name="You have to choose a new password before you continue." xml:space="preserve"><value>Sie müssen ein neues Passwort wählen, bevor Sie fortfahren.</value></data>
   <data name="You sign in through the directory “{0}”. Your password is the one of that directory: change it there, in the way your organisation does it. For mail programs you can still make app passwords under Security." xml:space="preserve"><value>Sie melden sich über das Verzeichnis „{0}“ an. Ihr Passwort ist das dieses Verzeichnisses: Ändern Sie es dort, so wie es Ihre Organisation vorsieht. Für Mailprogramme können Sie unter Sicherheit weiterhin App-Passwörter anlegen.</value></data>
+  <data name="You sign in to MatMail with {0} now. If this was not you, tell your administrator." xml:space="preserve"><value>Sie melden sich bei MatMail jetzt mit {0} an. Waren Sie das nicht, sagen Sie Ihrem Administrator Bescheid.</value></data>
   <data name="You sign in with it." xml:space="preserve"><value>Damit melden Sie sich an.</value></data>
   <data name="You signed in with a recovery code. Recovery codes left: {0}. You can create new ones under Security in your account." xml:space="preserve"><value>Sie haben sich mit einem Wiederherstellungscode angemeldet. Verbleibende Wiederherstellungscodes: {0}. Neue können Sie unter „Sicherheit“ in Ihrem Konto erstellen.</value></data>
   <data name="You signed in with your last recovery code. Create new ones under Security in your account." xml:space="preserve"><value>Sie haben sich mit Ihrem letzten Wiederherstellungscode angemeldet. Erstellen Sie neue unter „Sicherheit“ in Ihrem Konto.</value></data>
@@ -1736,6 +1749,7 @@
   <data name="Your appearance settings were saved." xml:space="preserve"><value>Ihre Darstellungseinstellungen wurden gespeichert.</value></data>
   <data name="Your browser blocks notifications for this site. Allow them in the settings of the site, then come back." xml:space="preserve"><value>Ihr Browser blockiert Benachrichtigungen für diese Seite. Erlauben Sie sie in den Einstellungen der Seite und kommen Sie dann zurück.</value></data>
   <data name="Your e-mail address (optional)" xml:space="preserve"><value>Ihre E-Mail-Adresse (optional)</value></data>
+  <data name="Your e-mail for signing in was changed" xml:space="preserve"><value>Ihre E-Mail zum Anmelden wurde geändert</value></data>
   <data name="Your inbox is empty." xml:space="preserve"><value>Ihr Posteingang ist leer.</value></data>
   <data name="Your MatMail password" xml:space="preserve"><value>Ihr MatMail-Passwort</value></data>
   <data name="Your name" xml:space="preserve"><value>Ihr Name</value></data>

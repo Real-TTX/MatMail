@@ -369,6 +369,133 @@ public class AccountNamesTests : IAsyncLifetime
         Assert.False(await names.UsernamesInUseAsync());
     }
 
+    public enum Way { NewPerson, NewUsername, ChangedPerson, ChangedUsername, MailboxAddress, ChangedAddress, NewOwner, Setup }
+
+    /// <summary>
+    /// Eva signs in with an address and a username, and Bob with the address of his mailbox. Whichever way somebody else tries to get one of these
+    /// names: it is refused, and the free name next to it works.
+    /// </summary>
+    [DbTheory]
+    [InlineData(Way.NewPerson)]
+    [InlineData(Way.NewUsername)]
+    [InlineData(Way.ChangedPerson)]
+    [InlineData(Way.ChangedUsername)]
+    [InlineData(Way.MailboxAddress)]
+    [InlineData(Way.ChangedAddress)]
+    [InlineData(Way.NewOwner)]
+    [InlineData(Way.Setup)]
+    public async Task Nobody_takes_the_address_or_the_username_of_somebody_else(Way way)
+    {
+        const string address = "eva@example.test";
+        User eva = await PersonAsync(_a, "Eva", email: address, username: "eva");
+        User thief = await PersonAsync(_a, "Thief", username: "thief");
+        using IServiceScope scope = _host.Scope(c => c.RunAs(thief.Id, _a, false, [.. Permissions.All], "Thief"));
+        var users = scope.ServiceProvider.GetRequiredService<UserService>();
+        var mailboxes = scope.ServiceProvider.GetRequiredService<MailboxService>();
+
+        async Task<string?> AddAsync(string? email, string? username)
+            => (await users.CreateAsync(new UserInput { Email = email, Username = username, DisplayName = "New", Password = Password, CreateMailbox = false })).Error;
+
+        Task<string?> ChangeAsync(string? email, string? username) => users.UpdateAsync(thief.Id, new UserInput { Email = email, Username = username, DisplayName = "Thief" });
+
+        switch (way)
+        {
+            case Way.NewPerson:
+                Assert.Equal(AccountNames.EmailTaken, await AddAsync(" EVA@example.test", null));
+                Assert.Equal(AccountNames.EmailTaken, await AddAsync($"bob@{TestHost.Domain}", null));
+                Assert.Null(await AddAsync("free@example.test", null));
+                break;
+            case Way.NewUsername:
+                Assert.Equal(AccountNames.UsernameTaken, await AddAsync(null, "Eva"));
+                Assert.Equal(AccountNames.UsernameInvalid, await AddAsync(null, address));
+                Assert.Null(await AddAsync(null, "free"));
+                break;
+            case Way.ChangedPerson:
+                Assert.Equal(AccountNames.EmailTaken, await ChangeAsync(address, "thief"));
+                Assert.Equal(AccountNames.EmailTaken, await ChangeAsync($"info@{TestHost.Domain}", "thief"));
+                Assert.Null(await ChangeAsync("free@example.test", "thief"));
+                break;
+            case Way.ChangedUsername:
+                Assert.Equal(AccountNames.UsernameTaken, await ChangeAsync(null, "eva"));
+                Assert.Equal(AccountNames.UsernameInvalid, await ChangeAsync(null, address));
+                Assert.Null(await ChangeAsync(null, "free"));
+                break;
+            case Way.MailboxAddress:
+                Assert.Equal(AccountNames.AddressSignsIn, (await mailboxes.CreatePersonalAsync("Thief", thief.Id, address)).Error);
+                Assert.Equal(AccountNames.AddressSignsIn, (await mailboxes.CreateSharedAsync("Shared", address)).Error);
+                Assert.Equal(MailboxService.AddressTaken, (await mailboxes.CreateSharedAsync("Shared", $"bob@{TestHost.Domain}")).Error);
+                Assert.Null((await mailboxes.CreatePersonalAsync("Thief", thief.Id, "free@example.test")).Error);
+                Assert.Null((await mailboxes.CreatePersonalAsync("Eva", eva.Id, address)).Error);   // Eva herself may have it
+                break;
+            case Way.ChangedAddress:
+                await MailboxAsync(_a, thief.Id, "thief@example.test");
+                (long box, long id) = await _host.ReadAsync(async db =>
+                {
+                    MailboxAlias alias = await db.MailboxAliases.SingleAsync(a => a.Address == "thief@example.test");
+                    return (alias.MailboxId, alias.Id);
+                });
+                Assert.Equal(AccountNames.AddressSignsIn, await mailboxes.ChangeAddressAsync(box, id, new AddressInput(address, true)));
+                Assert.Null(await mailboxes.ChangeAddressAsync(box, id, new AddressInput("free@example.test", true)));
+                break;
+            case Way.NewOwner:
+                await MailboxAsync(_a, eva.Id, address);
+                await MailboxAsync(_a, null, "left@example.test");
+                long hers = await MailboxOfAsync(address), left = await MailboxOfAsync("left@example.test");
+                Assert.Equal(AccountNames.AddressSignsIn, await mailboxes.SetOwnerAsync(hers, thief.Id));
+                Assert.Equal(AccountNames.AddressSignsIn, await mailboxes.SetOwnerAsync(hers, null));
+                Assert.Null(await mailboxes.SetOwnerAsync(left, thief.Id));
+                break;
+            case Way.Setup:
+                using (IServiceScope nobody = _host.Services.CreateScope())
+                {
+                    (long? userId, string? error) = await nobody.ServiceProvider.GetRequiredService<SetupService>()
+                        .CreateFirstAdministratorAsync("Thieves", "Thief", address, createMailbox: false, Password);
+                    Assert.Equal((null, "The installation is already set up."), (userId, error));
+                }
+
+                // the first administrator of a further company goes the same way
+                using (IServiceScope platform = _host.Scope())
+                {
+                    var tenants = platform.ServiceProvider.GetRequiredService<TenantService>();
+                    foreach ((string name, string error) in new[] { (address, AccountNames.EmailTaken), ("eva", AccountNames.UsernameTaken) })
+                    {
+                        Assert.Equal((null, error), await tenants.CreateAsync("Thieves", null, firstAdministrator: new FirstAdministrator(name, "Thief", Password)));
+                    }
+
+                    Assert.Null((await tenants.CreateAsync("Thieves", null, firstAdministrator: new FirstAdministrator("free@thieves.example", "Free", Password))).Error);
+                }
+
+                break;
+        }
+
+        // Eva and Bob are who they were
+        foreach (string name in new[] { address, "eva" })
+        {
+            Assert.Equal((name, eva.Id), (name, (await _host.SignInAsync(name, Password, SignInPurpose.Web)).User?.Id));
+        }
+
+        await SignsInAsync($"bob@{TestHost.Domain}", Password, _seed.Bob.Id);
+        Assert.False((await _host.SignInAsync("nobody", Password, SignInPurpose.Web)).Succeeded);
+    }
+
+    [Fact]
+    public void Only_the_named_files_write_an_e_mail()
+    {
+        // Every other file has to go through UserService: the address signs somebody in, and a date that says "confirmed" proves who they are.
+        string[] writers = [Path.Combine("Data", "Entities", "Identity.cs"), Path.Combine("Services", "UserService.cs")];
+
+        string source = Path.Combine(RepositoryRoot(), "src", "MatMail");
+        string[] found = Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(source, file))
+            .Where(file => !file.StartsWith("obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal) && !file.StartsWith("bin" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            .Where(file => File.ReadAllText(Path.Combine(source, file)).Contains("SetEmail(", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal).ToArray();
+
+        Assert.Equal(writers.Order(StringComparer.Ordinal), found);
+        Assert.False(typeof(User).GetProperty(nameof(User.Email))!.SetMethod!.IsPublic);
+        Assert.False(typeof(User).GetProperty(nameof(User.EmailConfirmedDate))!.SetMethod!.IsPublic);
+    }
+
     // ---- two at once -----------------------------------------------------------------------------------------------------------------------
 
     [DbFact]
@@ -393,6 +520,39 @@ public class AccountNamesTests : IAsyncLifetime
         await using IDbContextTransaction? two = await waiting.WaitAsync(TimeSpan.FromSeconds(20));
         Assert.Equal(AccountNames.AddressSignsIn, await Names(second).CheckMailboxAddressAsync(address, _seed.Bob.Id));
         Assert.Equal(AccountNames.EmailTaken, await Names(second).CheckEmailAsync(address, _seed.Bob.Id, _a));
+    }
+
+    [DbFact]
+    public async Task Two_people_who_save_the_same_address_at_once_end_with_one_and_a_sentence()
+    {
+        User eva = await PersonAsync(_a, "Eva", username: "eva");
+        User uwe = await PersonAsync(_a, "Uwe", username: "uwe");
+
+        async Task<string?> EmailAsync(User user, string address)
+        {
+            using IServiceScope scope = _host.Scope();
+            return await scope.ServiceProvider.GetRequiredService<UserService>().UpdateAsync(
+                user.Id, new UserInput { Email = address, Username = user.Username, DisplayName = user.DisplayName });
+        }
+
+        async Task<string?> MailboxAddressAsync(string address)
+        {
+            using IServiceScope scope = _host.Scope(c => c.RunAs(uwe.Id, _a, false, [Permissions.MailboxesManage], "Uwe"));
+            return (await scope.ServiceProvider.GetRequiredService<MailboxService>().CreateSharedAsync(address, address)).Error;
+        }
+
+        for (int round = 1; round <= 5; round++)
+        {
+            string both = $"both{round}@example.test";
+            string?[] emails = await Task.WhenAll(EmailAsync(eva, both), EmailAsync(uwe, both));
+            Assert.Equal([null, AccountNames.EmailTaken], emails.Order());
+            Assert.Equal(1, await _host.ReadAsync(db => db.Users.CountAsync(u => u.Email == both)));
+
+            string either = $"either{round}@example.test";
+            string?[] mixed = await Task.WhenAll(EmailAsync(eva, either), MailboxAddressAsync(either));
+            Assert.Contains((mixed[0], mixed[1]), new (string?, string?)[] { (null, AccountNames.AddressSignsIn), (AccountNames.EmailTaken, null) });
+            Assert.Equal(1, await _host.ReadAsync(async db => await db.Users.CountAsync(u => u.Email == either) + await db.MailboxAliases.CountAsync(a => a.Address == either)));
+        }
     }
 
     [DbFact]
@@ -462,6 +622,19 @@ public class AccountNamesTests : IAsyncLifetime
         await db.SaveChangesAsync();
         db.MailboxAliases.AddRange(addresses.Select(a => new MailboxAlias { TenantId = tenantId, MailboxId = mailbox.Id, Address = a, CanSend = !MailAddresses.IsCatchAll(a) }));
         await db.SaveChangesAsync();
+    }
+
+    private Task<long> MailboxOfAsync(string address) => _host.ReadAsync(db => db.MailboxAliases.Where(a => a.Address == address).Select(a => a.MailboxId).SingleAsync());
+
+    private static string RepositoryRoot()
+    {
+        string? folder = AppContext.BaseDirectory;
+        while (folder is not null && !File.Exists(Path.Combine(folder, "MatMail.slnx")))
+        {
+            folder = Path.GetDirectoryName(folder);
+        }
+
+        return folder ?? throw new InvalidOperationException("The source is not next to the tests.");
     }
 
     private async Task<long> DirectoryAsync(long tenantId)

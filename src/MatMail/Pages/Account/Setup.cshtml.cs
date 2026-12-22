@@ -203,6 +203,6 @@ public class SetupModel(
         User user = await db.Users.IgnoreQueryFilters().FirstAsync(u => u.Id == userId);
         await signIn.SignInAsync(user);
         await serverName.LearnFromAsync(Request, user.Id);
-        return Redirect("/");
+        return Redirect("/Admin");   // the next steps stand there; an empty mail client helps nobody
     }
 }

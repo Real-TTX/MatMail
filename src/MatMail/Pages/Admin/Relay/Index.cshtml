@@ -2,7 +2,8 @@
 @model MatMail.Pages.Admin.Relay.IndexModel
 @{
     ViewData["Breadcrumb"] = "Administration / SMTP relay";
-    ViewData["Description"] = L["Computers and devices in these networks may send mail through this server without signing in (smart host), e.g. printers, scanners and internal servers."].Value;
+    ViewData["Title"] = L["SMTP relay"].Value;
+    ViewData["Description"] = L["These devices may send without signing in."].Value;
 }
 
 <mm-list>
@@ -10,8 +11,8 @@
     <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search rules or networks…"]' />
     <mm-toolbar-select name="Status" label='@L["Status"]' value="@Model.Status">
         <option value="">@L["All"]</option>
-        <option value="enabled">@L["Enabled"]</option>
-        <option value="disabled">@L["Disabled"]</option>
+        <option value="enabled">@L["Active"]</option>
+        <option value="disabled">@L["Inactive"]</option>
     </mm-toolbar-select>
     <mm-toolbar-select name="Sort" label='@L["Sort"]' value="@Model.Sort">
         <option value="name_asc">@L["Name (A–Z)"]</option>
@@ -20,27 +21,23 @@
     </mm-toolbar-select>
 </mm-toolbar>
 
-<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No relay rules. Without a rule, only signed-in users can send."]' empty-icon="network">
+<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L[Model.IsFiltered ? "No rules match." : "No rules yet."]' empty-icon="network" caption='@L["SMTP relay"]'>
     <thead>
         <tr>
             <th>@L["Rule"]</th>
-            <th>@L["Network"]</th>
+            <th>@L["Network or address"]</th>
             <th class="mat-hide-sm">@L["Sender domains"]</th>
             <th class="mat-hide-sm">@L["Sent through"]</th>
-            <th>@L["Status"]</th>
-            <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
         </tr>
     </thead>
     <tbody>
         @foreach (var rule in Model.Paged.Rows)
         {
             <tr data-row-href="/Admin/Relay/Edit?id=@rule.Id">
-                <td><div class="mat-table__name"><span><a href="/Admin/Relay/Edit?id=@rule.Id">@rule.Name</a></span></div></td>
-                <td class="mat-mono">@rule.Network</td>
-                <td class="mat-hide-sm">@(rule.AllowedSenderDomains.Length == 0 ? L["Domains of the tenant"].Value : string.Join(", ", rule.AllowedSenderDomains))</td>
-                <td class="mat-hide-sm">@(rule.SendAccount?.Name ?? L["Default"].Value)</td>
-                <td>@if (rule.IsEnabled) { <mm-badge kind="ok">@L["Enabled"]</mm-badge> } else { <mm-badge kind="muted">@L["Disabled"]</mm-badge> }</td>
-                <td class="mat-table__cell-actions"><div class="mat-table__actions"><a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Admin/Relay/Edit?id=@rule.Id" data-tip="@L["Edit"]" aria-label="@L["Edit"]"><mm-icon name="edit" /></a></div></td>
+                <td class="mat-table__primary"><div class="mat-table__name"><span><a href="/Admin/Relay/Edit?id=@rule.Id">@rule.Name</a> @if (!rule.IsEnabled) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</span></div></td>
+                <td><span class="mm-names">@rule.Network</span></td>
+                <td class="mat-hide-sm">@(rule.AllowedSenderDomains.Length == 0 ? L["All domains of the company"].Value : string.Join(", ", rule.AllowedSenderDomains))</td>
+                <td class="mat-hide-sm">@(rule.SendAccount?.Name ?? L["Automatic"].Value)</td>
             </tr>
         }
     </tbody>
@@ -49,14 +46,18 @@
 <mm-pagination current-page="Model.Paged.PageNumber" total-pages="Model.Paged.TotalPages" total-count="Model.Paged.Total" page-size="Model.Paged.PageSize" />
 
 <mm-list-actions>
-    <mm-button variant="primary" href="/Admin/Relay/Edit" icon="plus">@L["New relay rule"]</mm-button>
+    <mm-button variant="primary" href="/Admin/Relay/Edit" icon="plus">@L["Add rule"]</mm-button>
 </mm-list-actions>
 </mm-list>
 
-<mm-card title='@L["Settings for the device"]' icon="info">
-    <dl class="mat-kv">
-        <dt>@L["SMTP server"]</dt><dd class="mat-mono">@Model.Hostname</dd>
-        <dt>@L["Port"]</dt><dd class="mat-mono">@Model.SmtpPorts</dd>
-        <dt>@L["Sign-in"]</dt><dd>@L["none (the device’s network address is checked)"]</dd>
-    </dl>
-</mm-card>
+@if (Model.Paged.Total > 0)
+{
+    <mm-card title='@L["Enter this on the device"]' icon="print">
+        <dl class="mat-kv">
+            <dt>@L["SMTP server"]</dt><dd>@Model.Hostname</dd>
+            <dt>@L["Port"]</dt><dd>@Model.SmtpPorts</dd>
+            @if (Model.SslPort > 0) { <dt>@L["Port with SSL/TLS"]</dt><dd>@Model.SslPort</dd> }
+            <dt>@L["Sign-in"]</dt><dd>@L["None"]</dd>
+        </dl>
+    </mm-card>
+}

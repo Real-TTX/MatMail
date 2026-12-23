@@ -1,98 +1,104 @@
 @page "/Admin/Accounts/Edit"
 @model MatMail.Pages.Admin.Accounts.EditModel
 @{
-    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Connected accounts / Edit account" : "Administration / Connected accounts / New account";
-    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["New connected account"].Value;
+    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / External accounts / Account" : "Administration / External accounts / Add account";
+    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["Add account"].Value;
     ViewData["Width"] = "narrow";
+    string passwordHelp = Model.IsEdit ? L["Leave empty to keep the stored password."].Value : L["Stored encrypted."].Value;
 }
 
 <mm-form>
     <input type="hidden" asp-for="Id" />
 
+    @if (Model.TestError is { } error)
+    {
+        <mm-alert kind="danger" id="account-test" title='@L["The connection does not work"]'>@error</mm-alert>
+    }
+
     @if (Model.IsEdit && Model.Account is { } account && account.Role != MailAccountRole.SendOnly)
     {
-        <mm-alert kind="@(account.LastSyncState == SyncState.Error ? "danger" : account.LastSyncState == SyncState.Ok ? "ok" : "info")"
-                  icon="@(account.LastSyncState == SyncState.Error ? "alert" : "refresh")" title='@L["Last synchronisation"]'>
-            @(account.LastSyncDate is null ? L["Never"].Value : Fmt.DateTimeText(account.LastSyncDate))
-            @if (!string.IsNullOrEmpty(account.LastSyncMessage)) { <span> – @account.LastSyncMessage</span> }
-            @if (account.NextSyncDate is not null && account.IsEnabled) { <span class="mat-muted"> · @L["next"]: @Fmt.DateTimeText(account.NextSyncDate)</span> }
-        </mm-alert>
+        <mm-card title='@L["Last synchronisation"]' icon="refresh">
+            <div class="mm-next">
+                <div class="mm-next__text">
+                    <partial name="_SyncState" model="account" />
+                    @if (account.LastSyncState == SyncState.Error && account.LastSyncDate is not null) { <span class="mat-muted">@Fmt.Ago(account.LastSyncDate)</span> }
+                    @if (!string.IsNullOrEmpty(account.LastSyncMessage)) { <div><partial name="_StoredText" model="new StoredText(account.LastSyncMessage)" /></div> }
+                    @if (account.NextSyncDate is not null && account.IsEnabled) { <small class="mat-muted mat-d-block">@string.Format(L["Next time: {0}"].Value, Fmt.DateTimeText(account.NextSyncDate))</small> }
+                </div>
+                <mm-button variant="secondary" type="submit" handler="SyncNow" icon="refresh">@L["Synchronise now"]</mm-button>
+            </div>
+        </mm-card>
     }
 
     <mm-form-section title='@L["Account"]' icon="plug">
         <div class="mat-form__grid">
-            <mm-field asp-for="Input.Name" label='@L["Name"]' placeholder='@L["e.g. Strato – info@example.com"]' autofocus="autofocus" />
-            <mm-field asp-for="Input.Address" kind="email" label='@L["Mail address of the account"]' placeholder="info@example.com" />
+            <mm-field asp-for="Input.Name" label='@L["Name"]' placeholder='@L["e.g. Strato"]' autofocus="autofocus" />
+            <mm-field asp-for="Input.Address" kind="email" label='@L["E-mail address"]' placeholder="info@example.com" />
         </div>
-        <div class="mat-stack mat-stack--sm">
-            <mm-field asp-for="Input.Role" kind="select" label='@L["What is this account used for?"]' asp-items="Model.RoleItems" />
-            <p class="mat-hint" data-show-if="Input.Role" data-show-value="Mail">@L["Mail: the mail is fetched and distributed to the mailboxes by recipient address. The account can also be used to send."]</p>
-            <p class="mat-hint" data-show-if="Input.Role" data-show-value="Backup">@L["Backup: a copy of everything is kept in a backup mailbox. Nothing is distributed and nothing is ever deleted at the provider."]</p>
-            <p class="mat-hint" data-show-if="Input.Role" data-show-value="Migration">@L["Migration: moves a whole account with all its folders into a mailbox, e.g. when you change the provider."]</p>
-            <p class="mat-hint" data-show-if="Input.Role" data-show-value="SendOnly">@L["Send only: nothing is fetched; outgoing mail leaves through this server (SMTP relay)."]</p>
+        <div class="mm-hints">
+            <mm-field asp-for="Input.Role" kind="select" label='@L["Used for"]' asp-items="Model.RoleItems" />
+            <p class="mat-hint" data-show-if="Input.Role" data-show-value="Mail">@L["MatMail fetches the mail and puts it into the mailboxes."]</p>
+            <p class="mat-hint" data-show-if="Input.Role" data-show-value="Backup">@L["One mailbox keeps a copy of everything."]</p>
+            <p class="mat-hint" data-show-if="Input.Role" data-show-value="Migration">@L["Moves an old account with all its folders into a mailbox."]</p>
+            <p class="mat-hint" data-show-if="Input.Role" data-show-value="SendOnly">@L["Nothing is fetched. Mail only leaves through this server."]</p>
         </div>
-
-        <mm-field asp-for="Input.IsEnabled" kind="checkbox" label='@L["Enabled"]' />
-        <mm-field asp-for="Input.IsCatchAll" kind="checkbox" label='@L["Catch-all: this provider mailbox receives the mail of a whole domain"]'
-                  help='@L["Tick this when the provider forwards several addresses or a whole domain to this mailbox: every message is then routed by the address it was sent to, and addresses that no mailbox has end up in Unassigned. Without it, everything in this mailbox counts as mail for the address of the account itself."]'
-                  show-when-field="Input.Role" show-when-value="Mail,Backup,Migration" />
-        <mm-picker asp-for="Input.TargetMailboxId" asp-items="Model.MailboxItems" label='@L["Target mailbox"]' placeholder='@L["Unassigned (an administrator distributes it)"]'
-                   help='@L["Mail: leave it empty and mail that nobody claims waits in Unassigned; with a mailbox here, such mail goes to its inbox instead. Backup and migration: the mailbox that receives the copies."]'
-                   show-when-field="Input.Role" show-when-value="Mail,Backup,Migration" />
-        <mm-field asp-for="Input.Notes" kind="textarea" rows="2" label='@L["Notes"]' />
+        <mm-field asp-for="Input.IsEnabled" kind="checkbox" label='@L["Enabled"]' help='@L["Off: this account neither fetches nor sends."]' />
     </mm-form-section>
 
-    <mm-form-section title='@L["Receiving"]' icon="inbox" description='@L["How this server fetches the mail from the provider."]'
-                     show-when-field="Input.Role" show-when-value="Mail,Backup,Migration">
-        <div class="mat-form__grid">
-            <mm-field asp-for="Input.ReceiveProtocol" kind="select" label='@L["Protocol"]' asp-items="Model.ProtocolItems" />
-            <mm-field asp-for="Input.ReceiveHost" label='@L["Server"]' placeholder="imap.example.com" />
-            <mm-field asp-for="Input.ReceivePort" kind="number" label='@L["Port"]' />
-            <mm-field asp-for="Input.ReceiveSecurity" kind="select" label='@L["Encryption"]' asp-items="Model.SecurityItems" />
-            <mm-field asp-for="Input.ReceiveUsername" label='@L["User name"]' autocomplete="off" />
-            <mm-field asp-for="Input.ReceivePassword" kind="password" label='@L["Password"]' autocomplete="new-password" reveal="true"
-                      help='@(Model.IsEdit ? L["Leave empty to keep the stored password. It is stored encrypted."].Value : L["Stored encrypted."].Value)' />
-        </div>
-        <mm-picker asp-for="Input.Retention" asp-items="Model.RetentionItems" label='@L["Mail on the provider’s server"]'
-                   help='@L["Keep a copy: the originals stay. Delete after download: the provider’s mailbox is emptied once the mail is safely stored here. Live access: nothing is stored, the mail is read from the provider when needed (IMAP only)."]' />
+    <mm-form-section title='@L["Receiving"]' icon="inbox" columns="2" show-when-field="Input.Role" show-when-value="Mail,Backup,Migration">
+        <mm-field asp-for="Input.ReceiveHost" label='@L["Server"]' placeholder="imap.example.com" />
+        <mm-field asp-for="Input.ReceiveProtocol" kind="select" label='@L["Protocol"]' asp-items="Model.ProtocolItems" />
+        <mm-field asp-for="Input.ReceiveSecurity" kind="select" label='@L["Encryption"]' asp-items="Model.SecurityItems" />
+        <mm-field asp-for="Input.ReceivePort" kind="number" label='@L["Port"]' />
+        <mm-field asp-for="Input.ReceiveUsername" label='@L["User name"]' autocomplete="off" />
+        <mm-field asp-for="Input.ReceivePassword" kind="password" label='@L["Password"]' autocomplete="new-password" reveal="true" help="@passwordHelp" />
     </mm-form-section>
 
-    <mm-form-section title='@L["Sending"]' icon="send" description='@L["The provider’s SMTP server, used to send mail from addresses that belong to this account."]'>
+    <mm-form-section title='@L["Fetched mail"]' icon="folder-input" show-when-field="Input.Role" show-when-value="Mail,Backup,Migration">
+        <div class="mm-hints">
+            <mm-picker asp-for="Input.TargetMailboxId" asp-items="Model.MailboxItems" label='@L["Mailbox"]' placeholder='@L["Unassigned"]' />
+            <p class="mat-hint" data-show-if="Input.Role" data-show-value="Mail">@L["Gets the mail that belongs to no other mailbox."]</p>
+            <p class="mat-hint" data-show-if="Input.Role" data-show-value="Backup,Migration">@L["Gets all the mail of this account."]</p>
+        </div>
+        <mm-field asp-for="Input.IsCatchAll" kind="checkbox" label='@L["This account receives the mail of a whole domain"]'
+                  help='@L["Each message goes to the mailbox with its address."]' show-when-field="Input.Role" show-when-value="Mail" />
+        <mm-field asp-for="Input.Retention" kind="select" label='@L["Mail at the provider"]' asp-items="Model.RetentionItems" />
+        <mm-field asp-for="Input.SyncIntervalMinutes" kind="number" label='@L["Check every"]' suffix='@L["minutes"]' />
+        <div class="mat-stack" data-show-if="Input.Role" data-show-value="Mail">
+            <mm-field asp-for="Input.SyncAllFolders" kind="checkbox" label='@L["Fetch all folders"]' />
+            <mm-field asp-for="Input.SyncFolders" kind="textarea" rows="3" label='@L["Folders to fetch"]' help='@L["One folder per line, as the provider names it. Empty: only the inbox."]'
+                      show-when-field="Input.SyncAllFolders" show-when-value="false" />
+        </div>
+    </mm-form-section>
+
+    <mm-form-section title='@L["Sending"]' icon="send" description='@L["Only needed when mail is sent through this account."]'>
+        <mm-field asp-for="Input.SendHost" label='@L["Server"]' placeholder="smtp.example.com" />
         <div class="mat-form__grid">
-            <mm-field asp-for="Input.SendHost" label='@L["Server"]' placeholder="smtp.example.com" />
+            <mm-field asp-for="Input.SendSecurity" kind="select" label='@L["Encryption"]' asp-items="Model.SecurityItems" />
             <mm-field asp-for="Input.SendPort" kind="number" label='@L["Port"]' />
         </div>
-        <mm-field asp-for="Input.SendSecurity" kind="select" label='@L["Encryption"]' asp-items="Model.SecurityItems" />
-        <mm-field asp-for="Input.SendUsesReceiveCredentials" kind="checkbox" label='@L["Use the same user name and password as for receiving"]'
+        <mm-field asp-for="Input.SendUsesReceiveCredentials" kind="checkbox" label='@L["Same user name and password as for receiving"]'
                   show-when-field="Input.Role" show-when-value="Mail,Backup,Migration" />
         <div class="mat-form__grid" data-show-if="Input.SendUsesReceiveCredentials" data-show-value="false">
-            <mm-field asp-for="Input.SendUsername" label='@L["SMTP user name"]' autocomplete="off" />
-            <mm-field asp-for="Input.SendPassword" kind="password" label='@L["SMTP password"]' autocomplete="new-password" reveal="true"
-                      help='@(Model.IsEdit ? L["Leave empty to keep the stored password."].Value : null)' />
+            <mm-field asp-for="Input.SendUsername" label='@L["User name"]' autocomplete="off" />
+            <mm-field asp-for="Input.SendPassword" kind="password" label='@L["Password"]' autocomplete="new-password" reveal="true" help="@passwordHelp" />
         </div>
-        <mm-field asp-for="Input.AllowInvalidCertificate" kind="checkbox" label='@L["Accept a self-signed or mismatching certificate (servers in your own network only)"]' />
     </mm-form-section>
 
-    <mm-form-section title='@L["Synchronisation"]' icon="refresh" columns="2" show-when-field="Input.Role" show-when-value="Mail,Backup,Migration">
-        <mm-field asp-for="Input.SyncIntervalMinutes" kind="number" label='@L["Check every"]' suffix='@L["minutes"]' />
-        <mm-field asp-for="Input.SyncAllFolders" kind="checkbox" label='@L["All folders (always for backup and migration)"]' full="true" />
-        <mm-field asp-for="Input.SyncFolders" kind="textarea" rows="3" label='@L["Folders to fetch"]' help='@L["One folder per line, as the provider names it. Empty: only the inbox."]'
-                  show-when-field="Input.SyncAllFolders" show-when-value="false" full="true" />
+    <mm-form-section title='@L["Other"]' icon="sliders">
+        <mm-field asp-for="Input.AllowInvalidCertificate" kind="checkbox" label='@L["Accept a self-signed or mismatching certificate (servers in your own network only)"]' />
+        <mm-field asp-for="Input.Notes" kind="textarea" rows="2" label='@L["Notes"]' />
     </mm-form-section>
 
     <mm-button-row>
         <mm-button variant="primary" type="submit" icon="save">@L["Save"]</mm-button>
         <mm-button variant="secondary" href="/Admin/Accounts" icon="back">@L["Back"]</mm-button>
         <mm-button variant="secondary" type="submit" handler="Test" icon="plug">@L["Test connection"]</mm-button>
-        @if (Model.IsEdit && Model.Account?.Role != MailAccountRole.SendOnly)
-        {
-            <mm-button variant="secondary" type="submit" handler="SyncNow" icon="refresh">@L["Synchronise now"]</mm-button>
-        }
         <mm-button-spacer />
         @if (Model.IsEdit)
         {
             <mm-button variant="danger" type="submit" handler="Delete" icon="trash"
-                       confirm='@L["Delete this connected account? Messages that were already fetched stay in the mailboxes."]' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
+                       confirm='@string.Format(L["Delete {0}? The mail it fetched stays here."].Value, Model.Input.Name)' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
         }
     </mm-button-row>
 </mm-form>

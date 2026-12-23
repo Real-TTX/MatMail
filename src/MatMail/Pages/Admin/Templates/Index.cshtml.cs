@@ -21,6 +21,9 @@ public class IndexModel(MatMailDbContext db, IStringLocalizer<SharedResource> l)
     [BindProperty(SupportsGet = true)]
     public int PageNumber { get; set; } = 1;
 
+    /// <summary>Something is searched or filtered: an empty list says "nothing matches" and not "nothing yet".</summary>
+    public bool IsFiltered => !string.IsNullOrWhiteSpace(Search) || !string.IsNullOrEmpty(Scope);
+
     public PageResult<MailTemplate> Paged { get; private set; } = new(Array.Empty<MailTemplate>(), 0, 1, 1, Pager.DefaultPageSize);
     private Dictionary<long, string> _mailboxNames = new();
     private Dictionary<long, string> _userNames = new();
@@ -51,18 +54,13 @@ public class IndexModel(MatMailDbContext db, IStringLocalizer<SharedResource> l)
         Paged = await query.ToPageAsync(PageNumber);
         PageNumber = Paged.PageNumber;
         _mailboxNames = await db.Mailboxes.AsNoTracking().ToDictionaryAsync(m => m.Id, m => m.Name);
-        _userNames = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.DisplayName);
+        _userNames = await db.NamesOfPeopleAsync();
         _ruleNames = await db.RelayRules.AsNoTracking().ToDictionaryAsync(r => r.Id, r => r.Name);
     }
 
-    public string Target(MailTemplate template) => template.Scope switch
-    {
-        AppliesTo.Mailbox => l["Mailbox"].Value + ": " + (template.MailboxId is long m && _mailboxNames.TryGetValue(m, out string? mailbox) ? mailbox : "?"),
-        AppliesTo.User => l["User"].Value + ": " + (template.UserId is long u && _userNames.TryGetValue(u, out string? user) ? user : "?"),
-        _ => l["The whole tenant"].Value,
-    };
+    public string Target(MailTemplate template) => SenderChoices.Target(template.Scope, template.MailboxId, template.UserId, _mailboxNames, _userNames, l);
 
-    /// <summary>Where the messages must come from, as words: "Web client, Smart host (Office printers)".</summary>
+    /// <summary>Where the messages must come from, as words: "Web client, SMTP relay (Office printers)".</summary>
     public string Sources(MailTemplate template)
     {
         var parts = new List<string>();
@@ -79,7 +77,7 @@ public class IndexModel(MatMailDbContext db, IStringLocalizer<SharedResource> l)
         if (template.ForSmartHost)
         {
             string rule = template.RelayRuleId is long id ? " (" + (_ruleNames.TryGetValue(id, out string? name) ? name : "?") + ")" : string.Empty;
-            parts.Add(l["Smart host"].Value + rule);
+            parts.Add(l["SMTP relay"].Value + rule);
         }
 
         return string.Join(", ", parts);

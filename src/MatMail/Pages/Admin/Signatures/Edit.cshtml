@@ -1,8 +1,8 @@
 @page "/Admin/Signatures/Edit"
 @model MatMail.Pages.Admin.Signatures.EditModel
 @{
-    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Signatures / Edit signature" : "Administration / Signatures / New signature";
-    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["New signature"].Value;
+    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Signatures / Signature" : "Administration / Signatures / Add signature";
+    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["Add signature"].Value;
     ViewData["Width"] = "narrow";
 }
 
@@ -12,22 +12,33 @@
     <mm-form-section title='@L["Signature"]' icon="pen-line">
         <mm-field asp-for="Input.Name" label='@L["Name"]' autofocus="autofocus" />
         <div class="mat-form__grid">
-            <mm-field asp-for="Input.Kind" kind="select" label='@L["Type"]' asp-items="Model.KindItems"
-                      help='@L["A signature is offered in the mail client. A footer is appended by the server to every outgoing message in its scope and cannot be removed by the sender."]' />
+            <div class="mm-hints">
+                <mm-field asp-for="Input.Kind" kind="select" label='@L["Type"]' asp-items="Model.KindItems" />
+                <p class="mat-hint" data-show-if="Input.Kind" data-show-value="Signature">@L["Is offered when a mail is written."]</p>
+                <p class="mat-hint" data-show-if="Input.Kind" data-show-value="Footer">@L["The server adds it to every mail that leaves."]</p>
+            </div>
             <mm-field asp-for="Input.Scope" kind="select" label='@L["Applies to"]' asp-items="Model.ScopeItems" />
         </div>
-        <mm-picker asp-for="Input.MailboxId" asp-items="Model.MailboxItems" label='@L["Mailbox"]' placeholder='@L["Select a mailbox…"]'
+        <mm-picker asp-for="Input.MailboxId" asp-items="Model.MailboxItems" label='@L["Mailbox"]' placeholder='@L["Choose a mailbox…"]'
                    show-when-field="Input.Scope" show-when-value="Mailbox" />
-        <mm-picker asp-for="Input.UserId" asp-items="Model.UserItems" label='@L["User"]' placeholder='@L["Select a user…"]'
+        <mm-picker asp-for="Input.UserId" asp-items="Model.UserItems" label='@L["Person"]' placeholder='@L["Choose a person…"]'
                    show-when-field="Input.Scope" show-when-value="User" />
-        <mm-field asp-for="Input.Html" kind="richtext" label='@L["Content"]' placeholders="@Model.Placeholders" preview="true"
-                  help='@L["Pictures are embedded; they are shrunk to fit. The placeholders are filled in for every sender, e.g. {{FullName}}. A line whose placeholders are all empty (the phone number of somebody who has none) is left out."]' />
-        <mm-field asp-for="Input.PlainText" kind="textarea" rows="3" label='@L["Plain text version (optional)"]' help='@L["Created from the HTML when left empty."]' />
-        <mm-field asp-for="Input.IsDefault" kind="checkbox" label='@L["Preselect this signature when writing a message"]' show-when-field="Input.Kind" show-when-value="Signature" />
-        <mm-field asp-for="Input.AddOnServer" kind="checkbox" label='@L["Also add it on the server to messages that were written without one"]'
-                  help='@L["For mail programs such as Outlook: when the message does not carry a signature, the server appends the one that applies to the sender. Messages written in the web client are left alone."]'
-                  show-when-field="Input.Kind" show-when-value="Signature" />
         <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' />
+        <mm-field asp-for="Input.IsDefault" kind="checkbox" label='@L["Preselect it when a mail is written"]' show-when-field="Input.Kind" show-when-value="Signature" />
+        <mm-field asp-for="Input.AddOnServer" kind="checkbox" label='@L["Also add it to mail from mail programs"]'
+                  help='@L["Only when the mail has no signature yet."]' show-when-field="Input.Kind" show-when-value="Signature" />
+    </mm-form-section>
+
+    <mm-form-section title='@L["Content"]' icon="file-text">
+        <mm-field asp-for="Input.Html" kind="richtext" label='@L["Text"]' placeholders="@Model.Placeholders" preview="true"
+                  help='@L["Placeholders such as {{FullName}} are filled in for each sender."]' />
+        <details class="mat-collapse" open="@(!string.IsNullOrEmpty(Model.Input.PlainText))">
+            <summary>@L["More about this"]<mm-icon name="chevron-down" class="mat-accordion__chev" /></summary>
+            <div class="mat-accordion__body mat-stack">
+                <p class="mat-muted">@L["A line is left out when all its placeholders are empty. Pictures are embedded and made smaller."]</p>
+                <mm-field asp-for="Input.PlainText" kind="textarea" rows="3" label='@L["Plain text (optional)"]' help='@L["Empty: MatMail makes it from the text above."]' />
+            </div>
+        </details>
     </mm-form-section>
 
     <mm-button-row>
@@ -36,7 +47,7 @@
         <mm-button-spacer />
         @if (Model.IsEdit)
         {
-            <mm-button variant="danger" type="submit" handler="Delete" icon="trash" confirm='@L["Delete this signature?"]' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
+            <mm-button variant="danger" type="submit" handler="Delete" icon="trash" confirm='@string.Format(L["Delete {0}?"].Value, Model.Input.Name)' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
         }
     </mm-button-row>
 </mm-form>

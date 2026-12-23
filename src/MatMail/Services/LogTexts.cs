@@ -112,6 +112,8 @@ public static partial class LogTexts
         ("The sign-in name of '{0}' was changed from {1} to {2}.", TextKey("The sign-in name of {0} was changed from {1} to {2}.")),
         ("The password of '{0}' was set.", TextKey("{0} got a new password.")),
         ("The roles of '{0}' were changed.", TextKey("The roles of {0} were changed.")),
+        ("The account of '{0}' was switched on.", TextKey("The account of {0} was switched on.")),
+        ("The account of '{0}' was switched off.", TextKey("The account of {0} was switched off.")),
         ("The roles of a member of the tenant were changed.", TextKey("The roles of a guest were changed.")),
         ("'{0}' was invited to join the tenant.", TextKey("{0} was invited to the company.")),
         ("The invitation of '{0}' was revoked.", TextKey("The invitation to {0} was withdrawn.")),
@@ -182,7 +184,7 @@ public static partial class LogTexts
         // Mail on its way out
         ("Sent '{0}' from {1} to {2:text} via {3:text}.", TextKey("“{0}” from {1} was sent to {2} ({3}).")),
         ("Delivery of '{0}' from {1} to {2:text} via {3:text} was deferred (attempt {4}); next attempt {5} UTC.",
-            TextKey("“{0}” from {1} could not be sent to {2} yet. Next attempt: {5} UTC.")),
+            TextKey("“{0}” from {1} could not be sent to {2} yet. MatMail tries again.")),
         ("'{0}' from {1} could not be delivered to {2:text}.", TextKey("“{0}” from {1} could not be delivered to {2}.")),
         ("'{0}' from {1} could not be delivered to {2:text} within {3} hours.", TextKey("“{0}” from {1} could not be delivered to {2} within {3} hours.")),
         ("'{0}' from {1} could not be delivered to {2:text}. A bounce was delivered to the sender.",
@@ -194,9 +196,9 @@ public static partial class LogTexts
         ("account '{0}'", TextKey("via {0}")),
         ("Delivered to {0:text} via {1:text}.", TextKey("Delivered to {0} ({1}).")),
         ("Delivered to {0:text} via {1:text}. {2:text}", TextKey("Delivered to {0} ({1}). {2}")),
-        ("Deferred, next attempt {0} UTC: {1:text}", TextKey("Not delivered yet, next attempt {0} UTC: {1}")),
+        ("Deferred, next attempt {0} UTC: {1:text}", TextKey("Not delivered yet, MatMail tries again: {1}")),
         ("Failed: {0:text}", TextKey("Not delivered: {0}")),
-        ("Failed: {0:text} A bounce was delivered to the sender.", TextKey("Not delivered: {0} The sender was told.")),
+        ("Failed: {0:text} A bounce was delivered to the sender.", TextKey("Not delivered, the sender was told: {0}")),
         ("Given up after {0} hours. {1:text}", TextKey("Given up after {0} hours. {1}")),
         ("The sending account of this message does not exist any more.", TextKey("The external account that sends this message no longer exists.")),
         ("The sending account '{0}' is disabled or has no SMTP server.", TextKey("The external account {0} is switched off or has no SMTP server.")),
@@ -322,7 +324,7 @@ public static partial class LogTexts
             TextKey("{0} does not offer SMB 2.0.2 to 3.0.2, which MatMail needs.")),
 
         // Restoring a backup
-        ("{0:text} tables, {1} rows and {2} files of the backup of {3} UTC (version {4}) in {5} s", TextKey("The backup of {3} UTC (version {4}) was restored.")),
+        ("{0:text} tables, {1} rows and {2} files of the backup of {3} UTC (version {4}) in {5} s", TextKey("A backup of version {4} was restored.")),
         ("No backup was chosen.", TextKey("Choose a backup.")),
         ("The target does not exist any more.", TextKey("This target no longer exists.")),
         ("The uploaded file is not there any more: upload it again.", TextKey("The uploaded file is gone. Upload it again.")),

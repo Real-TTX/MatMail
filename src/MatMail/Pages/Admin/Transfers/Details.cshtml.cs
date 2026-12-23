@@ -33,7 +33,7 @@ public class DetailsModel(LogListService logs, CurrentUser currentUser, IStringL
         Item = await logs.TransferAsync(Id, Scope);
         if (Item is null)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         if (ShowQueueLink && Item.OutboundMessageId is long queueId && currentUser.Can(Permissions.QueueManage))

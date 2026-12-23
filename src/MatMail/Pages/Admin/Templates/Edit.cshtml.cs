@@ -32,17 +32,12 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
     public IReadOnlyList<SelectListItem> UserItems { get; private set; } = Array.Empty<SelectListItem>();
     public IReadOnlyList<SelectListItem> RuleItems { get; private set; } = Array.Empty<SelectListItem>();
 
-    public IReadOnlyList<SelectListItem> ScopeItems => new[]
-    {
-        new SelectListItem(l["The whole tenant"].Value, nameof(AppliesTo.Tenant)),
-        new SelectListItem(l["One mailbox"].Value, nameof(AppliesTo.Mailbox)),
-        new SelectListItem(l["One user"].Value, nameof(AppliesTo.User)),
-    };
+    public IReadOnlyList<SelectListItem> ScopeItems => SenderChoices.Scopes(l);
 
     public IReadOnlyList<SelectListItem> ModeItems => new[]
     {
-        new SelectListItem(l["Only messages without an HTML version (devices, scripts, simple programs)"].Value, nameof(TemplateMode.PlainTextOnly)),
-        new SelectListItem(l["Every message"].Value, nameof(TemplateMode.AllMessages)),
+        new SelectListItem(l["Plain text only"].Value, nameof(TemplateMode.PlainTextOnly)),
+        new SelectListItem(l["All messages"].Value, nameof(TemplateMode.AllMessages)),
     };
 
     public class InputModel
@@ -72,7 +67,7 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
         MailTemplate? template = await db.MailTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == Id);
         if (template is null)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         Input = new InputModel
@@ -121,12 +116,12 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
 
         if (scope == AppliesTo.Mailbox && !MailboxItems.Any(m => m.Value == Input.MailboxId?.ToString()))
         {
-            ModelState.AddModelError("Input.MailboxId", l["Select a mailbox."]);
+            ModelState.AddModelError("Input.MailboxId", l["Choose a mailbox."]);
         }
 
         if (scope == AppliesTo.User && !UserItems.Any(u => u.Value == Input.UserId?.ToString()))
         {
-            ModelState.AddModelError("Input.UserId", l["Select a user."]);
+            ModelState.AddModelError("Input.UserId", l["Choose a person."]);
         }
 
         if (!Input.ForWebClient && !Input.ForMailPrograms && !Input.ForSmartHost)
@@ -149,7 +144,12 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
             return Page();
         }
 
-        MailTemplate template = IsEdit ? await db.MailTemplates.FirstOrDefaultAsync(t => t.Id == Id) ?? new MailTemplate() : new MailTemplate();
+        MailTemplate? template = IsEdit ? await db.MailTemplates.FirstOrDefaultAsync(t => t.Id == Id) : new MailTemplate();
+        if (template is null)
+        {
+            return this.Gone(l);
+        }
+
         if (!IsEdit)
         {
             db.MailTemplates.Add(template);
@@ -161,7 +161,7 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
         template.UserId = scope == AppliesTo.User ? Input.UserId : null;
         template.RelayRuleId = Input.ForSmartHost ? Input.RelayRuleId : null;
 
-        // A template for one smart-host rule is for what came in through that rule: the other sources cannot come through a rule.
+        // A template for one SMTP relay rule is for what came in through that rule: the other sources cannot come through a rule.
         template.ForWebClient = template.RelayRuleId is null && Input.ForWebClient;
         template.ForMailPrograms = template.RelayRuleId is null && Input.ForMailPrograms;
         template.ForSmartHost = Input.ForSmartHost;
@@ -171,7 +171,7 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
         template.IsActive = Input.IsActive;
         await db.SaveChangesAsync();
 
-        this.Notify(l[IsEdit ? "The template was saved." : "The template was created."].Value);
+        this.Notify(l[IsEdit ? "The template was saved." : "The template was added."].Value);
         return RedirectToPage("Index");
     }
 
@@ -180,7 +180,7 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
         int deleted = await db.MailTemplates.Where(t => t.Id == Id).ExecuteDeleteAsync();
         if (deleted == 0)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         this.Notify(l["The template was deleted."].Value);
@@ -189,10 +189,8 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
 
     private async Task LoadListsAsync()
     {
-        MailboxItems = await db.Mailboxes.AsNoTracking().Where(m => m.Type != MailboxType.Unassigned).OrderBy(m => m.Name)
-            .Select(m => new SelectListItem(m.Name, m.Id.ToString())).ToListAsync();
-        UserItems = await db.Users.AsNoTracking().Where(u => u.IsActive).OrderBy(u => u.DisplayName)
-            .Select(u => new SelectListItem(u.DisplayName + " (" + (u.Email ?? u.Username) + ")", u.Id.ToString())).ToListAsync();
+        MailboxItems = await db.MailboxChoicesAsync();
+        UserItems = await db.PeopleChoicesAsync();
         RuleItems = await db.RelayRules.AsNoTracking().OrderBy(r => r.Name)
             .Select(r => new SelectListItem(r.Name, r.Id.ToString())).ToListAsync();
     }

@@ -1,0 +1,11 @@
+@model DeliveryState
+@* Where an outgoing message is: the queue of a company and the one of the platform say it in the same words as the list of the transfers. *@
+@switch (Model.Status)
+{
+    case OutboundStatus.Sent: <mm-badge kind="ok">@L["Sent"]</mm-badge> break;
+    case OutboundStatus.Failed: <mm-badge kind="danger">@L["Failed"]</mm-badge> break;
+    case OutboundStatus.Sending: <mm-badge kind="info">@L["Is being sent"]</mm-badge> break;
+    case OutboundStatus.Cancelled: <mm-badge kind="muted">@L["Cancelled"]</mm-badge> break;
+    case OutboundStatus.Pending when Model.Attempts > 0: <mm-badge kind="warn">@L["Is tried again"]</mm-badge> break;
+    default: <mm-badge kind="info">@L["Waiting"]</mm-badge> break;
+}

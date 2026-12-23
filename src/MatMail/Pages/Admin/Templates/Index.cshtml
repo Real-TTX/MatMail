@@ -2,17 +2,18 @@
 @model MatMail.Pages.Admin.Templates.IndexModel
 @{
     ViewData["Breadcrumb"] = "Administration / Templates";
-    ViewData["Description"] = L["A template puts an outgoing message into an HTML frame, chosen by who sends it and where it comes from – for example to turn the plain text of a device into a proper mail."].Value;
+    ViewData["Title"] = L["Templates"].Value;
+    ViewData["Description"] = L["Give outgoing mail one look."].Value;
 }
 
 <mm-list>
 <mm-toolbar count="Model.Paged.Total">
     <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search templates…"]' />
     <mm-toolbar-select name="Scope" label='@L["Applies to"]' value="@Model.Scope">
-        <option value="">@L["Everything"]</option>
-        <option value="Tenant">@L["The whole tenant"]</option>
+        <option value="">@L["All"]</option>
+        <option value="Tenant">@L["Whole company"]</option>
         <option value="Mailbox">@L["One mailbox"]</option>
-        <option value="User">@L["One user"]</option>
+        <option value="User">@L["One person"]</option>
     </mm-toolbar-select>
     <mm-toolbar-select name="Sort" label='@L["Sort"]' value="@Model.Sort">
         <option value="priority">@L["Order of use"]</option>
@@ -22,30 +23,23 @@
     </mm-toolbar-select>
 </mm-toolbar>
 
-<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No templates yet."]' empty-icon="file-text">
+<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L[Model.IsFiltered ? "No templates match." : "No templates yet."]' empty-icon="file-text" caption='@L["Templates"]'>
     <thead>
         <tr>
             <th>@L["Name"]</th>
-            <th class="mat-hide-sm">@L["Applies to"]</th>
-            <th class="mat-hide-sm">@L["Messages from"]</th>
+            <th>@L["Applies to"]</th>
+            <th class="mat-hide-sm">@L["Mail from"]</th>
             <th>@L["Messages"]</th>
-            <th>@L["Status"]</th>
-            <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
         </tr>
     </thead>
     <tbody>
         @foreach (var item in Model.Paged.Rows)
         {
             <tr data-row-href="/Admin/Templates/Edit?id=@item.Id">
-                <td><div class="mat-table__name"><span><a href="/Admin/Templates/Edit?id=@item.Id">@item.Name</a></span></div></td>
-                <td class="mat-hide-sm">@Model.Target(item)</td>
+                <td class="mat-table__primary"><div class="mat-table__name"><span><a href="/Admin/Templates/Edit?id=@item.Id">@item.Name</a> @if (!item.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</span></div></td>
+                <td>@Model.Target(item)</td>
                 <td class="mat-hide-sm">@Model.Sources(item)</td>
-                <td>
-                    @if (item.Mode == TemplateMode.AllMessages) { <mm-badge icon="mail">@L["All messages"]</mm-badge> }
-                    else { <mm-badge icon="file-text">@L["Plain text only"]</mm-badge> }
-                </td>
-                <td>@if (item.IsActive) { <mm-badge kind="ok">@L["Active"]</mm-badge> } else { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</td>
-                <td class="mat-table__cell-actions"><div class="mat-table__actions"><a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Admin/Templates/Edit?id=@item.Id" data-tip="@L["Edit"]" aria-label="@L["Edit"]"><mm-icon name="edit" /></a></div></td>
+                <td>@(item.Mode == TemplateMode.AllMessages ? L["All messages"] : L["Plain text only"])</td>
             </tr>
         }
     </tbody>
@@ -54,6 +48,6 @@
 <mm-pagination current-page="Model.Paged.PageNumber" total-pages="Model.Paged.TotalPages" total-count="Model.Paged.Total" page-size="Model.Paged.PageSize" />
 
 <mm-list-actions>
-    <mm-button variant="primary" href="/Admin/Templates/Edit" icon="plus">@L["New template"]</mm-button>
+    <mm-button variant="primary" href="/Admin/Templates/Edit" icon="plus">@L["Add template"]</mm-button>
 </mm-list-actions>
 </mm-list>

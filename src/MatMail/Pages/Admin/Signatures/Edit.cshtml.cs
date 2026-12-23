@@ -24,16 +24,11 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
 
     public IReadOnlyList<SelectListItem> KindItems => new[]
     {
-        new SelectListItem(l["Signature (offered in the mail client)"].Value, nameof(SignatureKind.Signature)),
-        new SelectListItem(l["Footer (added by the server to every outgoing message)"].Value, nameof(SignatureKind.Footer)),
+        new SelectListItem(l["Signature"].Value, nameof(SignatureKind.Signature)),
+        new SelectListItem(l["Footer"].Value, nameof(SignatureKind.Footer)),
     };
 
-    public IReadOnlyList<SelectListItem> ScopeItems => new[]
-    {
-        new SelectListItem(l["The whole tenant"].Value, nameof(AppliesTo.Tenant)),
-        new SelectListItem(l["One mailbox"].Value, nameof(AppliesTo.Mailbox)),
-        new SelectListItem(l["One user"].Value, nameof(AppliesTo.User)),
-    };
+    public IReadOnlyList<SelectListItem> ScopeItems => SenderChoices.Scopes(l);
 
     public class InputModel
     {
@@ -63,7 +58,7 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
         Signature? signature = await db.Signatures.AsNoTracking().FirstOrDefaultAsync(s => s.Id == Id);
         if (signature is null)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         Input = new InputModel
@@ -105,12 +100,12 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
 
         if (scope == AppliesTo.Mailbox && !MailboxItems.Any(m => m.Value == Input.MailboxId?.ToString()))
         {
-            ModelState.AddModelError("Input.MailboxId", l["Select a mailbox."]);
+            ModelState.AddModelError("Input.MailboxId", l["Choose a mailbox."]);
         }
 
         if (scope == AppliesTo.User && !UserItems.Any(u => u.Value == Input.UserId?.ToString()))
         {
-            ModelState.AddModelError("Input.UserId", l["Select a user."]);
+            ModelState.AddModelError("Input.UserId", l["Choose a person."]);
         }
 
         if (!ModelState.IsValid)
@@ -118,7 +113,12 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
             return Page();
         }
 
-        Signature signature = IsEdit ? await db.Signatures.FirstOrDefaultAsync(s => s.Id == Id) ?? new Signature() : new Signature();
+        Signature? signature = IsEdit ? await db.Signatures.FirstOrDefaultAsync(s => s.Id == Id) : new Signature();
+        if (signature is null)
+        {
+            return this.Gone(l);
+        }
+
         if (!IsEdit)
         {
             db.Signatures.Add(signature);
@@ -148,7 +148,7 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
         }
 
         await db.SaveChangesAsync();
-        this.Notify(l[IsEdit ? "The signature was saved." : "The signature was created."].Value);
+        this.Notify(l[IsEdit ? "The signature was saved." : "The signature was added."].Value);
         return RedirectToPage("Index");
     }
 
@@ -157,7 +157,7 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
         int deleted = await db.Signatures.Where(s => s.Id == Id).ExecuteDeleteAsync();
         if (deleted == 0)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         this.Notify(l["The signature was deleted."].Value);
@@ -166,9 +166,7 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
 
     private async Task LoadListsAsync()
     {
-        MailboxItems = await db.Mailboxes.AsNoTracking().Where(m => m.Type != MailboxType.Unassigned).OrderBy(m => m.Name)
-            .Select(m => new SelectListItem(m.Name, m.Id.ToString())).ToListAsync();
-        UserItems = await db.Users.AsNoTracking().Where(u => u.IsActive).OrderBy(u => u.DisplayName)
-            .Select(u => new SelectListItem(u.DisplayName + " (" + (u.Email ?? u.Username) + ")", u.Id.ToString())).ToListAsync();
+        MailboxItems = await db.MailboxChoicesAsync();
+        UserItems = await db.PeopleChoicesAsync();
     }
 }

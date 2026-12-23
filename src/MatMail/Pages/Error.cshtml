@@ -2,14 +2,21 @@
 @model MatMail.Pages.ErrorModel
 @{
     Layout = "_LayoutAuth";
-    ViewData["Title"] = L["Something went wrong"].Value;
+    // What happened and what helps. 400 is what a page answers that was open for too long: its form is not valid any more.
+    (string title, string help) = Model.Code switch
+    {
+        404 => (L["Page not found"].Value, L["It was moved or deleted, or the address is wrong."].Value),
+        400 => (L["That did not work"].Value, L["Go back, load the page again and repeat it."].Value),
+        _ => (L["Something went wrong"].Value, L["Please try again in a moment."].Value),
+    };
+    ViewData["Title"] = title;
 }
 
 <div class="mat-auth__card">
     <partial name="_AuthBrand" />
     <div class="mat-stack mat-stack--sm">
-        <h1>@(Model.Code == 404 ? L["Page not found"] : L["Something went wrong"])</h1>
-        <p class="mat-muted">@(Model.Code == 404 ? L["This page does not exist."] : L["The request could not be completed. Please try again."])</p>
+        <h1>@title</h1>
+        <p class="mat-muted">@help</p>
     </div>
     <mm-button-row>
         <mm-button variant="primary" href="/" icon="home">@L["Back to start"]</mm-button>

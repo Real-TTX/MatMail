@@ -205,6 +205,7 @@ public partial class LogTextsTests
         ["what"] = ["signed out", "signed out everywhere", "left the tenant", "was removed from the tenant"],
         ["why"] = ["", " within 48 hours", "there is no company for a@example.org"],
         ["bounce"] = ["", " A bounce was delivered to the sender."],
+        ["(user.IsActive ? \"on\" : \"off\")"] = ["on", "off"],
         ["mode"] = Enum.GetNames<TwoFactorMode>(),
     };
 

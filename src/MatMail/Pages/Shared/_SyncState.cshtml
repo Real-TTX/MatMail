@@ -1,0 +1,9 @@
+@model MailAccount
+@* How the last fetching from a provider ended. *@
+@switch (Model.LastSyncState)
+{
+    case SyncState.Ok: <mm-badge kind="ok">@Fmt.Ago(Model.LastSyncDate)</mm-badge> break;
+    case SyncState.Error: <mm-badge kind="danger">@L["Failed"]</mm-badge> break;
+    case SyncState.Running: <mm-badge kind="info">@L["Running"]</mm-badge> break;
+    default: <mm-badge kind="muted">@L["Never"]</mm-badge> break;
+}

@@ -44,6 +44,10 @@ public class IndexModel(LogListService logs, CurrentUser currentUser, AppConfig 
 
     public TransferLabels Labels { get; } = new(l);
 
+    /// <summary>Something is searched or filtered: an empty list says "nothing matches" and not "nothing yet".</summary>
+    public bool IsFiltered => !string.IsNullOrWhiteSpace(Search) || TenantId is not null
+        || new[] { Direction, Channel, Status, From, To }.Any(v => !string.IsNullOrEmpty(v));
+
     public PageResult<MailTransfer> Paged { get; private set; } = new(Array.Empty<MailTransfer>(), 0, 1, 1, LogListService.PageSize);
 
     /// <summary>Every tenant, for the column and the filter of the platform; empty in the administration of a tenant.</summary>
@@ -76,5 +80,5 @@ public class IndexModel(LogListService logs, CurrentUser currentUser, AppConfig 
         PageNumber = Paged.PageNumber;
     }
 
-    public string TenantName(long? tenantId) => tenantId is long id ? Tenants.FirstOrDefault(t => t.Id == id)?.Name ?? "?" : l["Installation"].Value;
+    public string TenantName(long? tenantId) => tenantId is long id ? Tenants.FirstOrDefault(t => t.Id == id)?.Name ?? "?" : l["This server"].Value;
 }

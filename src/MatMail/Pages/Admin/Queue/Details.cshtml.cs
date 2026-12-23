@@ -25,7 +25,7 @@ public class DetailsModel(MatMailDbContext db, OutboundQueue queue, IStringLocal
         }).FirstOrDefaultAsync(o => o.Id == Id);
         if (Item is null)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         AccountName = Item.MailAccountId is long accountId ? await db.MailAccounts.AsNoTracking().Where(a => a.Id == accountId).Select(a => a.Name).FirstOrDefaultAsync() : null;
@@ -35,25 +35,31 @@ public class DetailsModel(MatMailDbContext db, OutboundQueue queue, IStringLocal
     public async Task<IActionResult> OnGetDownloadAsync()
     {
         byte[]? raw = await db.OutboundMessages.AsNoTracking().Where(o => o.Id == Id).Select(o => o.Raw).FirstOrDefaultAsync();
-        return raw is null ? NotFound() : File(raw, "message/rfc822", $"queued-{Id}.eml");
+        return raw is null ? this.Gone(l) : File(raw, "message/rfc822", $"queued-{Id}.eml");
     }
 
     public async Task<IActionResult> OnPostRetryAsync(long id)
     {
-        this.Notify(await queue.RetryNowAsync(id) ? l["The message is tried again now."].Value : l["The message cannot be tried again."].Value);
+        bool done = await queue.RetryNowAsync(id);
+        this.Notify(done, l[done ? "The message is tried again now." : "The message cannot be tried again."].Value);
         return RedirectToPage(new { Id = id });
     }
 
     public async Task<IActionResult> OnPostCancelAsync(long id)
     {
-        this.Notify(await queue.CancelAsync(id) ? l["Sending was cancelled."].Value : l["The message cannot be cancelled."].Value);
+        bool done = await queue.CancelAsync(id);
+        this.Notify(done, l[done ? "Sending was cancelled." : "The message cannot be cancelled."].Value);
         return RedirectToPage(new { Id = id });
     }
 
     public async Task<IActionResult> OnPostDeleteAsync(long id)
     {
-        await db.OutboundMessages.Where(o => o.Id == id && o.Status != OutboundStatus.Sending).ExecuteDeleteAsync();
-        this.Notify(l["The entry was removed."].Value);
+        if (await db.OutboundMessages.Where(o => o.Id == id && o.Status != OutboundStatus.Sending).ExecuteDeleteAsync() == 0)
+        {
+            return this.Gone(l);
+        }
+
+        this.Notify(l["The message was deleted."].Value);
         return RedirectToPage("Index");
     }
 }

@@ -24,6 +24,9 @@ public class IndexModel(MatMailDbContext db, IStringLocalizer<SharedResource> l)
     [BindProperty(SupportsGet = true)]
     public int PageNumber { get; set; } = 1;
 
+    /// <summary>Something is searched or filtered: an empty list says "nothing matches" and not "nothing yet".</summary>
+    public bool IsFiltered => !string.IsNullOrWhiteSpace(Search) || !string.IsNullOrEmpty(Kind) || !string.IsNullOrEmpty(Scope);
+
     public PageResult<Signature> Paged { get; private set; } = new(Array.Empty<Signature>(), 0, 1, 1, Pager.DefaultPageSize);
     private Dictionary<long, string> _mailboxNames = new();
     private Dictionary<long, string> _userNames = new();
@@ -57,13 +60,8 @@ public class IndexModel(MatMailDbContext db, IStringLocalizer<SharedResource> l)
         Paged = await query.ToPageAsync(PageNumber);
         PageNumber = Paged.PageNumber;
         _mailboxNames = await db.Mailboxes.AsNoTracking().ToDictionaryAsync(m => m.Id, m => m.Name);
-        _userNames = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.DisplayName);
+        _userNames = await db.NamesOfPeopleAsync();
     }
 
-    public string Target(Signature signature) => signature.Scope switch
-    {
-        AppliesTo.Mailbox => l["Mailbox"].Value + ": " + (signature.MailboxId is long m && _mailboxNames.TryGetValue(m, out string? mailbox) ? mailbox : "?"),
-        AppliesTo.User => l["User"].Value + ": " + (signature.UserId is long u && _userNames.TryGetValue(u, out string? user) ? user : "?"),
-        _ => l["The whole tenant"].Value,
-    };
+    public string Target(Signature signature) => SenderChoices.Target(signature.Scope, signature.MailboxId, signature.UserId, _mailboxNames, _userNames, l);
 }

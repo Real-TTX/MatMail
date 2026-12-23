@@ -1,13 +1,13 @@
 @model MatMail.Pages.Admin.Logs.IndexModel
-@* The activity log as a list: the administration of a tenant and the platform (with the tenant as a column and a filter) show the same. *@
+@* The activity log as a list: the administration of a company and the platform (with the company as a column and a filter) show the same. *@
 <mm-list>
 <mm-toolbar count="Model.Paged.Total">
     <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search the log…"]' />
     @if (Model.AllTenants)
     {
-        <mm-toolbar-select name="TenantId" label='@L["Tenant"]' value="@Model.TenantId?.ToString()">
-            <option value="">@L["All tenants"]</option>
-            <option value="0">@L["Installation"]</option>
+        <mm-toolbar-select name="TenantId" label='@L["Company"]' value="@Model.TenantId?.ToString()">
+            <option value="">@L["All companies"]</option>
+            <option value="0">@L["This server"]</option>
             @foreach (var tenant in Model.Tenants) { <option value="@tenant.Id">@tenant.Name</option> }
         </mm-toolbar-select>
     }
@@ -18,7 +18,7 @@
             <option value="@name">@Model.CategoryLabel(name)</option>
         }
     </mm-toolbar-select>
-    <mm-toolbar-select name="Level" label='@L["Level"]' value="@Model.Level">
+    <mm-toolbar-select name="Level" label='@L["Kind of event"]' value="@Model.Level">
         <option value="">@L["All"]</option>
         <option value="Info">@L["Information"]</option>
         <option value="Warning">@L["Warnings"]</option>
@@ -32,33 +32,32 @@
     </mm-toolbar-select>
 </mm-toolbar>
 
-<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No entries."]' empty-icon="activity">
+<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No entries."]' empty-icon="activity" caption='@L["Activity log"]'>
     <thead>
         <tr>
             <th>@L["When"]</th>
-            @if (Model.AllTenants) { <th>@L["Tenant"]</th> }
-            <th>@L["Area"]</th>
+            @if (Model.AllTenants) { <th>@L["Company"]</th> }
             <th>@L["Event"]</th>
-            <th class="mat-hide-sm">@L["Address"]</th>
+            <th class="mat-hide-sm">@L["Area"]</th>
+            <th class="mat-hide-sm">@L["IP address"]</th>
         </tr>
     </thead>
     <tbody>
         @foreach (var entry in Model.Paged.Rows)
         {
             <tr>
-                <td class="mat-mono mat-nowrap" title="@Fmt.DateTimeText(entry.CreateDate)">@Fmt.Ago(entry.CreateDate)</td>
-                @if (Model.AllTenants) { <td>@Model.TenantName(entry.TenantId)</td> }
-                <td><span class="mat-tag">@Model.CategoryLabel(entry.Category.ToString())</span></td>
-                <td>
+                <td class="mat-nowrap" title="@Fmt.DateTimeText(entry.CreateDate)">@Fmt.Ago(entry.CreateDate)</td>
+                @if (Model.AllTenants) { <td>@(entry.TenantId is null ? L["This server"].Value : Model.TenantName(entry.TenantId))</td> }
+                <td class="mat-table__primary">
                     <div>
                         @* Only what is not routine says its level, in a word (the colour alone would not tell). *@
                         @if (entry.Level == ActivityLevel.Error) { <mm-badge kind="danger">@L["Error"]</mm-badge> }
                         else if (entry.Level == ActivityLevel.Warning) { <mm-badge kind="warn">@L["Warning"]</mm-badge> }
-                        <span>@entry.Message</span>
-                        @if (!string.IsNullOrEmpty(entry.Details)) { <small class="mat-muted mat-d-block mm-pre-wrap">@entry.Details</small> }
+                        <partial name="_StoredText" model="new StoredText(entry.Message, entry.Details)" />
                     </div>
                 </td>
-                <td class="mat-hide-sm mat-mono">@entry.RemoteIp</td>
+                <td class="mat-hide-sm">@Model.CategoryLabel(entry.Category.ToString())</td>
+                <td class="mat-hide-sm"><span class="mm-names">@entry.RemoteIp</span></td>
             </tr>
         }
     </tbody>

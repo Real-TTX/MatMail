@@ -21,9 +21,15 @@ public class IndexModel(MatMailDbContext db, AppConfig config) : PageModel
     [BindProperty(SupportsGet = true)]
     public int PageNumber { get; set; } = 1;
 
+    /// <summary>Something is searched or filtered: an empty list says "nothing matches" and not "nothing yet".</summary>
+    public bool IsFiltered => !string.IsNullOrWhiteSpace(Search) || !string.IsNullOrEmpty(Status);
+
     public PageResult<RelayRule> Paged { get; private set; } = new(Array.Empty<RelayRule>(), 0, 1, 1, Pager.DefaultPageSize);
     public string Hostname => config.Server.Hostname;
-    public string SmtpPorts => string.Join(" / ", new[] { config.Smtp.Port, config.Smtp.SubmissionPort, config.Smtp.ImplicitTlsPort }.Where(p => p > 0));
+    public string SmtpPorts => string.Join(", ", new[] { config.Smtp.Port, config.Smtp.SubmissionPort }.Where(p => p > 0));
+
+    /// <summary>The port for a device that only knows a connection that is encrypted from the start (0: it is off).</summary>
+    public int SslPort => config.Smtp.ImplicitTlsPort;
 
     public async Task OnGetAsync()
     {

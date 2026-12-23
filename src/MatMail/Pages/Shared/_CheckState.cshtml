@@ -1,0 +1,5 @@
+@model CheckState
+@* When something ran last and whether it worked: the word says it, the colour repeats it. *@
+@if (Model.Ok is true) { <mm-badge kind="ok">@Fmt.Ago(Model.When)</mm-badge> }
+else if (Model.Ok is false) { <mm-badge kind="danger">@L["Failed"]</mm-badge> <small class="mat-muted mat-nowrap">@Fmt.Ago(Model.When)</small> }
+else { <span class="mat-muted mat-hide-sm">–</span> }

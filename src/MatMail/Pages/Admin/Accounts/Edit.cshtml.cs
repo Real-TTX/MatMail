@@ -20,21 +20,25 @@ public class EditModel(
 
     public bool IsEdit => Id != 0;
     public MailAccount? Account { get; private set; }
+
+    /// <summary>Why the connection that was tried does not work: it stays on the page, above the fields that have to change.</summary>
+    public string? TestError { get; private set; }
+
     public IReadOnlyList<SelectListItem> MailboxItems { get; private set; } = Array.Empty<SelectListItem>();
 
     public IReadOnlyList<SelectListItem> RoleItems => new[]
     {
-        new SelectListItem(l["Mail – fetch and distribute"].Value, nameof(MailAccountRole.Mail)),
-        new SelectListItem(l["Backup – keep a copy"].Value, nameof(MailAccountRole.Backup)),
-        new SelectListItem(l["Migration – move an old account"].Value, nameof(MailAccountRole.Migration)),
-        new SelectListItem(l["Send only – outgoing relay"].Value, nameof(MailAccountRole.SendOnly)),
+        new SelectListItem(l["Mail"].Value, nameof(MailAccountRole.Mail)),
+        new SelectListItem(l["Backup"].Value, nameof(MailAccountRole.Backup)),
+        new SelectListItem(l["Migration"].Value, nameof(MailAccountRole.Migration)),
+        new SelectListItem(l["Send only"].Value, nameof(MailAccountRole.SendOnly)),
     };
 
     public IReadOnlyList<SelectListItem> RetentionItems => new[]
     {
-        new SelectListItem(l["Keep a copy on the server"].Value, nameof(ServerRetention.KeepOnServer)),
-        new SelectListItem(l["Delete from the server after download"].Value, nameof(ServerRetention.DeleteAfterDownload)),
-        new SelectListItem(l["Live access (do not store)"].Value, nameof(ServerRetention.LiveAccess)),
+        new SelectListItem(l["Stays there"].Value, nameof(ServerRetention.KeepOnServer)),
+        new SelectListItem(l["Is deleted once it is stored here"].Value, nameof(ServerRetention.DeleteAfterDownload)),
+        new SelectListItem(l["Is read there and not stored here"].Value, nameof(ServerRetention.LiveAccess)),
     };
 
     public IReadOnlyList<SelectListItem> ProtocolItems => new[]
@@ -92,7 +96,7 @@ public class EditModel(
         Account = await db.MailAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == Id);
         if (Account is null)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         Input = ToInput(Account);
@@ -108,7 +112,7 @@ public class EditModel(
             existing = await db.MailAccounts.FirstOrDefaultAsync(a => a.Id == Id);
             if (existing is null)
             {
-                return NotFound();
+                return this.Gone(l);
             }
 
             Account = existing;
@@ -135,7 +139,7 @@ public class EditModel(
             await sync.ResetAsync(account.Id);
         }
 
-        this.Notify(l[IsEdit ? "The account was saved." : "The account was created. Test the connection and start the synchronisation."].Value);
+        this.Notify(l[IsEdit ? "The account was saved." : "The account was added."].Value);
         return RedirectToPage("Index");
     }
 
@@ -171,7 +175,15 @@ public class EditModel(
             lines.Add(send.Message);
         }
 
-        this.NotifyNow(ok, string.Join(" ", lines));
+        if (ok)
+        {
+            this.NotifyNow(string.Join(" ", lines));
+        }
+        else
+        {
+            TestError = string.Join(" ", lines);
+        }
+
         return Page();
     }
 
@@ -181,13 +193,13 @@ public class EditModel(
         Account = await db.MailAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == Id);
         if (Account is null)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         Input = ToInput(Account);
         SyncOutcome outcome = await sync.SyncNowAsync(Id, HttpContext.RequestAborted);
         Account = await db.MailAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == Id);
-        this.NotifyNow(outcome.Ok, outcome.Message);
+        this.NotifyNow(outcome.Ok, LogTexts.Show(outcome.Message, l));
         return Page();
     }
 
@@ -196,7 +208,7 @@ public class EditModel(
         int deleted = await db.MailAccounts.Where(a => a.Id == Id).ExecuteDeleteAsync();
         if (deleted == 0)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         this.Notify(l["The account was deleted."].Value);
@@ -252,7 +264,7 @@ public class EditModel(
 
             if (retention == ServerRetention.LiveAccess && (Input.ReceiveProtocol != nameof(Data.ReceiveProtocol.Imap) || role != MailAccountRole.Mail))
             {
-                ModelState.AddModelError("Input.Retention", l["Live access works with IMAP and the role Mail only."]);
+                ModelState.AddModelError("Input.Retention", l["Reading there needs IMAP and the use “Mail”."]);
             }
 
             if (role == MailAccountRole.Backup && retention == ServerRetention.DeleteAfterDownload)

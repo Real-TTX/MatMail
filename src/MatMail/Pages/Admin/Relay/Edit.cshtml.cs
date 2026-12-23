@@ -41,7 +41,7 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
         RelayRule? rule = await db.RelayRules.AsNoTracking().FirstOrDefaultAsync(r => r.Id == Id);
         if (rule is null)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         Input = new InputModel
@@ -88,7 +88,12 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
             return Page();
         }
 
-        RelayRule rule = IsEdit ? await db.RelayRules.FirstOrDefaultAsync(r => r.Id == Id) ?? new RelayRule() : new RelayRule();
+        RelayRule? rule = IsEdit ? await db.RelayRules.FirstOrDefaultAsync(r => r.Id == Id) : new RelayRule();
+        if (rule is null)
+        {
+            return this.Gone(l);
+        }
+
         if (!IsEdit)
         {
             db.RelayRules.Add(rule);
@@ -102,7 +107,7 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
         rule.Notes = string.IsNullOrWhiteSpace(Input.Notes) ? null : Input.Notes.Trim();
         await db.SaveChangesAsync();
 
-        this.Notify(l[IsEdit ? "The rule was saved." : "The rule was created."].Value);
+        this.Notify(l[IsEdit ? "The rule was saved." : "The rule was added."].Value);
         return RedirectToPage("Index");
     }
 
@@ -111,7 +116,7 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
         int deleted = await db.RelayRules.Where(r => r.Id == Id).ExecuteDeleteAsync();
         if (deleted == 0)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         this.Notify(l["The rule was deleted."].Value);

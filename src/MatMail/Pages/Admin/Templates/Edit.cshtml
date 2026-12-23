@@ -1,8 +1,8 @@
 @page "/Admin/Templates/Edit"
 @model MatMail.Pages.Admin.Templates.EditModel
 @{
-    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Templates / Edit template" : "Administration / Templates / New template";
-    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["New template"].Value;
+    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Templates / Template" : "Administration / Templates / Add template";
+    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["Add template"].Value;
     ViewData["Width"] = "narrow";
 }
 
@@ -11,30 +11,35 @@
 
     <mm-form-section title='@L["Template"]' icon="file-text">
         <mm-field asp-for="Input.Name" label='@L["Name"]' autofocus="autofocus" />
-        <mm-field asp-for="Input.Html" kind="richtext" label='@L["Content"]' placeholders="@Model.Placeholders" preview="true"
-                  sample-body='@L["Dear Ms Example, the nightly backup finished without errors. Best regards"]'
-                  help='@L["The message is put where {{Body}} stands. Pictures are embedded; they are shrunk to fit. The placeholders of signatures can be used as well."]' />
         <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' />
+        <mm-field asp-for="Input.Html" kind="richtext" label='@L["Text"]' placeholders="@Model.Placeholders" preview="true"
+                  sample-body='@L["Dear Ms Example, the nightly backup finished without errors. Best regards"]'
+                  help='@L["The mail stands where {{Body}} is."]' />
     </mm-form-section>
 
     <mm-form-section title='@L["Which messages"]' icon="sliders">
-        <div class="mat-form__grid">
-            <mm-field asp-for="Input.Scope" kind="select" label='@L["Applies to"]' asp-items="Model.ScopeItems" help='@L["The sender: everybody of the tenant, one mailbox or one user. A more specific template wins."]' />
-            <mm-field asp-for="Input.Priority" kind="number" label='@L["Order of use"]' min="0" max="10000"
-                      help='@L["Of several templates that fit, the lowest number is used."]' />
-        </div>
-        <mm-picker asp-for="Input.MailboxId" asp-items="Model.MailboxItems" label='@L["Mailbox"]' placeholder='@L["Select a mailbox…"]'
+        <mm-field asp-for="Input.Scope" kind="select" label='@L["Applies to"]' asp-items="Model.ScopeItems" />
+        <mm-picker asp-for="Input.MailboxId" asp-items="Model.MailboxItems" label='@L["Mailbox"]' placeholder='@L["Choose a mailbox…"]'
                    show-when-field="Input.Scope" show-when-value="Mailbox" />
-        <mm-picker asp-for="Input.UserId" asp-items="Model.UserItems" label='@L["User"]' placeholder='@L["Select a user…"]'
+        <mm-picker asp-for="Input.UserId" asp-items="Model.UserItems" label='@L["Person"]' placeholder='@L["Choose a person…"]'
                    show-when-field="Input.Scope" show-when-value="User" />
-        <mm-field asp-for="Input.Mode" kind="select" label='@L["Messages"]' asp-items="Model.ModeItems"
-                  help='@L["Messages that only have plain text get an HTML version made from it; the plain text stays next to it. With every message, an HTML message is put into the template as well."]' />
-        <mm-field asp-for="Input.ForWebClient" kind="checkbox" label='@L["Messages written in the web client"]' />
-        <mm-field asp-for="Input.ForMailPrograms" kind="checkbox" label='@L["Messages of mail programs (Outlook, Thunderbird, phones)"]' />
-        <mm-field asp-for="Input.ForSmartHost" kind="checkbox" label='@L["Messages of devices and servers (smart host)"]' />
-        <mm-picker asp-for="Input.RelayRuleId" asp-items="Model.RuleItems" label='@L["Only for this smart host rule"]' placeholder='@L["Every rule"]'
-                   help='@L["With a rule chosen, the template is only for the messages that came in through it, whatever the boxes above say."]'
+        <mm-field asp-for="Input.Mode" kind="select" label='@L["Messages"]' asp-items="Model.ModeItems" />
+        <fieldset class="mat-field mat-fieldset">
+            <legend class="mat-legend">@L["Mail from"]</legend>
+            <mm-field asp-for="Input.ForWebClient" kind="checkbox" label='@L["Web client"]' />
+            <mm-field asp-for="Input.ForMailPrograms" kind="checkbox" label='@L["Mail programs (Outlook, Thunderbird, phones)"]' />
+            <mm-field asp-for="Input.ForSmartHost" kind="checkbox" label='@L["Devices and servers (SMTP relay)"]' />
+        </fieldset>
+        <mm-picker asp-for="Input.RelayRuleId" asp-items="Model.RuleItems" label='@L["SMTP relay rule"]' placeholder='@L["Every rule"]'
+                   help='@L["With a rule the template is only for the mail that came in through it."]'
                    show-when-field="Input.ForSmartHost" show-when-value="true" />
+        <mm-field asp-for="Input.Priority" kind="number" label='@L["Order of use"]' min="0" max="10000" help='@L["When several fit, the lowest number is used."]' />
+        <details class="mat-collapse">
+            <summary>@L["More about this"]<mm-icon name="chevron-down" class="mat-accordion__chev" /></summary>
+            <div class="mat-accordion__body mat-stack mat-muted">
+                <p>@L["A template for a person goes before one for a mailbox, and that before one for the company."]</p>
+            </div>
+        </details>
     </mm-form-section>
 
     <mm-button-row>
@@ -43,7 +48,7 @@
         <mm-button-spacer />
         @if (Model.IsEdit)
         {
-            <mm-button variant="danger" type="submit" handler="Delete" icon="trash" confirm='@L["Delete this template?"]' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
+            <mm-button variant="danger" type="submit" handler="Delete" icon="trash" confirm='@string.Format(L["Delete {0}?"].Value, Model.Input.Name)' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
         }
     </mm-button-row>
 </mm-form>

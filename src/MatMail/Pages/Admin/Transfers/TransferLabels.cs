@@ -24,18 +24,28 @@ public sealed class TransferLabels(IStringLocalizer<SharedResource> l)
     {
         TransferChannel.SmtpServer => l["Mail server (SMTP)"].Value,
         TransferChannel.SmtpSubmission => l["Mail program (SMTP)"].Value,
-        TransferChannel.SmartHost => l["Smart host"].Value,
+        TransferChannel.SmartHost => l["SMTP relay"].Value,
         TransferChannel.WebClient => l["Web client"].Value,
-        TransferChannel.ProviderAccount => l["Connected account"].Value,
+        TransferChannel.ProviderAccount => l["External account"].Value,
         TransferChannel.Rule => l["Mailbox rule"].Value,
+        _ => l["Server"].Value,
+    };
+
+    /// <summary>Who or what is named beside the way a message took: the person, the rule, the account or the mailbox.</summary>
+    public string Peer(TransferChannel channel) => channel switch
+    {
+        TransferChannel.SmartHost => l["Rule"].Value,
+        TransferChannel.ProviderAccount => l["Account"].Value,
+        TransferChannel.Rule => l["Mailbox"].Value,
+        TransferChannel.SmtpSubmission or TransferChannel.WebClient => l["Person"].Value,
         _ => l["Server"].Value,
     };
 
     public string Status(TransferStatus status) => status switch
     {
         TransferStatus.Delivered => l["Delivered"].Value,
-        TransferStatus.Queued => l["Queued"].Value,
-        TransferStatus.Deferred => l["Deferred"].Value,
+        TransferStatus.Queued => l["Waiting"].Value,
+        TransferStatus.Deferred => l["Is tried again"].Value,
         TransferStatus.Failed => l["Failed"].Value,
         TransferStatus.Rejected => l["Rejected"].Value,
         _ => l["Deleted by a rule"].Value,

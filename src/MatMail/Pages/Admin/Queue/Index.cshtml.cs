@@ -22,11 +22,20 @@ public class IndexModel(MatMailDbContext db, OutboundQueue queue, IStringLocaliz
     [BindProperty(SupportsGet = true)]
     public int PageNumber { get; set; } = 1;
 
+    /// <summary>Something is searched or filtered: an empty list says "nothing matches" and not "everything is sent".</summary>
+    public bool IsFiltered => !string.IsNullOrWhiteSpace(Search) || !string.IsNullOrEmpty(Status);
+
+    /// <summary>There is something to try again.</summary>
+    public bool AnyFailed { get; private set; }
+
+    /// <summary>Messages that are done stand in the list: only then it offers to clear them away.</summary>
+    public bool ShowsFinished => Paged.Rows.Any(o => o.Status is OutboundStatus.Sent or OutboundStatus.Cancelled);
+
     public PageResult<QueueRow> Paged { get; private set; } = new(Array.Empty<QueueRow>(), 0, 1, 1, Pager.DefaultPageSize);
 
     public sealed record QueueRow(
         long Id, string Subject, string EnvelopeFrom, string[] Recipients, long SizeBytes, OutboundStatus Status, int AttemptCount,
-        DateTime NextAttemptDate, DateTime? SentDate, DateTime UpdateDate, string? LastError);
+        DateTime NextAttemptDate, DateTime CreateDate, string? LastError);
 
     public async Task OnGetAsync()
     {
@@ -43,6 +52,11 @@ public class IndexModel(MatMailDbContext db, OutboundQueue queue, IStringLocaliz
         {
             query = query.Where(o => o.Status == status);
         }
+        else if (string.IsNullOrEmpty(Status))
+        {
+            // What the page is about: what has not left yet. The others are one choice of the filter away.
+            query = query.Where(o => o.Status != OutboundStatus.Sent && o.Status != OutboundStatus.Cancelled);
+        }
 
         query = Sort switch
         {
@@ -52,14 +66,16 @@ public class IndexModel(MatMailDbContext db, OutboundQueue queue, IStringLocaliz
         };
 
         Paged = await query
-            .Select(o => new QueueRow(o.Id, o.Subject, o.EnvelopeFrom, o.Recipients, o.SizeBytes, o.Status, o.AttemptCount, o.NextAttemptDate, o.SentDate, o.UpdateDate, o.LastError))
+            .Select(o => new QueueRow(o.Id, o.Subject, o.EnvelopeFrom, o.Recipients, o.SizeBytes, o.Status, o.AttemptCount, o.NextAttemptDate, o.CreateDate, o.LastError))
             .ToPageAsync(PageNumber);
         PageNumber = Paged.PageNumber;
+        AnyFailed = await db.OutboundMessages.AnyAsync(o => o.Status == OutboundStatus.Failed);
     }
 
     public async Task<IActionResult> OnPostRetryAsync(long id)
     {
-        this.Notify(await queue.RetryNowAsync(id) ? l["The message is tried again now."].Value : l["The message cannot be tried again."].Value);
+        bool done = await queue.RetryNowAsync(id);
+        this.Notify(done, l[done ? "The message is tried again now." : "The message cannot be tried again."].Value);
         return RedirectToPage();
     }
 
@@ -71,14 +87,14 @@ public class IndexModel(MatMailDbContext db, OutboundQueue queue, IStringLocaliz
             await queue.RetryNowAsync(id);
         }
 
-        this.Notify(string.Format(l["{0} message(s) are tried again."].Value, ids.Length));
+        this.Notify(ids.Length == 1 ? l["The message is tried again now."].Value : string.Format(l["{0} messages are tried again now."].Value, ids.Length));
         return RedirectToPage();
     }
 
     public async Task<IActionResult> OnPostClearFinishedAsync()
     {
         int removed = await db.OutboundMessages.Where(o => o.Status == OutboundStatus.Sent || o.Status == OutboundStatus.Cancelled).ExecuteDeleteAsync();
-        this.Notify(string.Format(l["{0} entries were removed."].Value, removed));
+        this.Notify(removed == 1 ? l["The message was removed from the list."].Value : string.Format(l["{0} messages were removed from the list."].Value, removed));
         return RedirectToPage();
     }
 }

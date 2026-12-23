@@ -271,3 +271,21 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 @media (min-width: 1100px) { .mm-names { max-width: 20rem; } }
 /* A choice that is longer than its field ends in "…". */
 select.mat-input { text-overflow: ellipsis; }
+
+/* ==== Words and log ==== */
+/* A sentence below a field that changes with its value stands where the help of a field stands (the line of a missing error is behind it). */
+.mm-hints { min-width: 0; padding-bottom: calc(1.2 * var(--mat-fs-xs) + var(--mat-space-1)); }
+.mm-hints > .mat-hint { margin: 0; }
+.mm-hints > .mat-field:not(.is-invalid) ~ .mat-hint { margin-top: -1.2em; }
+/* The state and the button beside it: a long state breaks, the button stays at the end. */
+.mm-next > .mm-next__text { flex: 1 1 18rem; min-width: 0; }
+/* The line below an upload is only there when it says something. */
+[data-upload-text]:empty { display: none; }
+/* What the other side answered word by word, closed below the sentence that says it plainly (_StoredText). */
+.mm-answer { color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
+.mm-answer > summary { width: fit-content; min-height: var(--mat-control-h-sm); line-height: var(--mat-control-h-sm); cursor: pointer; }
+.mm-answer > summary:hover { color: var(--mat-text); }
+/* On a phone the first cell of a row is its title: only the title is strong, not what stands below it. */
+.mat-table__primary small, .mat-table__primary .mm-answer { font-weight: 400; }
+/* The four tabs of the backups fit beside each other on a phone. */
+@media (max-width: 600px) { .mm-backup-tabs > .mat-tabs { --mat-tabs-pad-x: var(--mat-space-2); } }

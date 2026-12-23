@@ -2,7 +2,8 @@
 @model MatMail.Pages.Admin.Signatures.IndexModel
 @{
     ViewData["Breadcrumb"] = "Administration / Signatures";
-    ViewData["Description"] = L["Signatures are offered when writing a message. A footer is added by the server to every outgoing message, whatever program sent it."].Value;
+    ViewData["Title"] = L["Signatures"].Value;
+    ViewData["Description"] = L["Choose what stands below the mail."].Value;
 }
 
 <mm-list>
@@ -14,10 +15,10 @@
         <option value="Footer">@L["Footer"]</option>
     </mm-toolbar-select>
     <mm-toolbar-select name="Scope" label='@L["Applies to"]' value="@Model.Scope">
-        <option value="">@L["Everything"]</option>
-        <option value="Tenant">@L["The whole tenant"]</option>
+        <option value="">@L["All"]</option>
+        <option value="Tenant">@L["Whole company"]</option>
         <option value="Mailbox">@L["One mailbox"]</option>
-        <option value="User">@L["One user"]</option>
+        <option value="User">@L["One person"]</option>
     </mm-toolbar-select>
     <mm-toolbar-select name="Sort" label='@L["Sort"]' value="@Model.Sort">
         <option value="name_asc">@L["Name (A–Z)"]</option>
@@ -26,39 +27,28 @@
     </mm-toolbar-select>
 </mm-toolbar>
 
-<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No signatures yet."]' empty-icon="pen-line">
+<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L[Model.IsFiltered ? "No signatures match." : "No signatures yet."]' empty-icon="pen-line" caption='@L["Signatures"]'>
     <thead>
         <tr>
             <th>@L["Name"]</th>
+            <th>@L["Applies to"]</th>
             <th>@L["Type"]</th>
-            <th class="mat-hide-sm">@L["Applies to"]</th>
-            <th>@L["Status"]</th>
-            <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
         </tr>
     </thead>
     <tbody>
         @foreach (var item in Model.Paged.Rows)
         {
             <tr data-row-href="/Admin/Signatures/Edit?id=@item.Id">
-                <td><div class="mat-table__name"><span><a href="/Admin/Signatures/Edit?id=@item.Id">@item.Name</a></span></div></td>
-                <td>
-                    @if (item.Kind == SignatureKind.Footer) { <mm-badge icon="lock">@L["Footer"]</mm-badge> }
-                    else
-                    {
-                        <mm-badge icon="pen-line">@L["Signature"]</mm-badge>
-                        @if (item.AddOnServer) { <mm-badge icon="server">@L["Also on the server"]</mm-badge> }
-                    }
+                <td class="mat-table__primary">
+                    <div class="mat-table__name"><span><a href="/Admin/Signatures/Edit?id=@item.Id">@item.Name</a> @if (!item.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> } else if (item.IsDefault) { <mm-badge icon="star">@L["Default"]</mm-badge> }</span></div>
                 </td>
-                <td class="mat-hide-sm">@Model.Target(item)</td>
+                <td>@Model.Target(item)</td>
                 <td>
-                    @if (!item.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
-                    else
-                    {
-                        <mm-badge kind="ok">@L["Active"]</mm-badge>
-                        @if (item.IsDefault) { <mm-badge icon="star">@L["Default"]</mm-badge> }
-                    }
+                    <div>
+                        <span>@(item.Kind == SignatureKind.Footer ? L["Footer"] : L["Signature"])</span>
+                        @if (item.AddOnServer) { <small class="mat-muted mat-d-block">@L["also for mail programs"]</small> }
+                    </div>
                 </td>
-                <td class="mat-table__cell-actions"><div class="mat-table__actions"><a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Admin/Signatures/Edit?id=@item.Id" data-tip="@L["Edit"]" aria-label="@L["Edit"]"><mm-icon name="edit" /></a></div></td>
             </tr>
         }
     </tbody>
@@ -67,6 +57,6 @@
 <mm-pagination current-page="Model.Paged.PageNumber" total-pages="Model.Paged.TotalPages" total-count="Model.Paged.Total" page-size="Model.Paged.PageSize" />
 
 <mm-list-actions>
-    <mm-button variant="primary" href="/Admin/Signatures/Edit" icon="plus">@L["New signature"]</mm-button>
+    <mm-button variant="primary" href="/Admin/Signatures/Edit" icon="plus">@L["Add signature"]</mm-button>
 </mm-list-actions>
 </mm-list>

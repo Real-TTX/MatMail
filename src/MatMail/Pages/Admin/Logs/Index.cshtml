@@ -2,7 +2,7 @@
 @model MatMail.Pages.Admin.Logs.IndexModel
 @{
     ViewData["Breadcrumb"] = "Administration / Activity log";
-    ViewData["Description"] = L["Sign-ins, mail traffic, synchronisation and delivery events. Old entries are removed automatically."].Value;
+    ViewData["Title"] = L["Activity log"].Value;
 }
 
 <partial name="_ActivityLogList" model="Model" />

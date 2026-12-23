@@ -25,6 +25,9 @@ public class IndexModel(MatMailDbContext db, IAccountSyncRunner sync, IStringLoc
     [BindProperty(SupportsGet = true)]
     public int PageNumber { get; set; } = 1;
 
+    /// <summary>Something is searched or filtered: an empty list says "nothing matches" and not "nothing yet".</summary>
+    public bool IsFiltered => !string.IsNullOrWhiteSpace(Search) || !string.IsNullOrEmpty(Role) || !string.IsNullOrEmpty(Status);
+
     public PageResult<MailAccount> Paged { get; private set; } = new(Array.Empty<MailAccount>(), 0, 1, 1, Pager.DefaultPageSize);
 
     public async Task OnGetAsync()
@@ -67,11 +70,11 @@ public class IndexModel(MatMailDbContext db, IAccountSyncRunner sync, IStringLoc
     {
         if (!await db.MailAccounts.AnyAsync(a => a.Id == id))
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         SyncOutcome outcome = await sync.SyncNowAsync(id, HttpContext.RequestAborted);
-        this.Notify(outcome.Ok, outcome.Message);
+        this.Notify(outcome.Ok, LogTexts.Show(outcome.Message, l));
         return RedirectToPage();
     }
 
@@ -83,12 +86,11 @@ public class IndexModel(MatMailDbContext db, IAccountSyncRunner sync, IStringLoc
         _ => l["Send only"].Value,
     };
 
-    public string RetentionLabel(MailAccountRole role, ServerRetention retention) => role == MailAccountRole.SendOnly
-        ? "–"
-        : retention switch
-        {
-            ServerRetention.KeepOnServer => l["Keep a copy"].Value,
-            ServerRetention.DeleteAfterDownload => l["Delete after download"].Value,
-            _ => l["Live access"].Value,
-        };
+    /// <summary>What happens to the mail at the provider once it was fetched.</summary>
+    public string RetentionLabel(ServerRetention retention) => retention switch
+    {
+        ServerRetention.KeepOnServer => l["Stays there"].Value,
+        ServerRetention.DeleteAfterDownload => l["Is deleted"].Value,
+        _ => l["Is read there"].Value,
+    };
 }

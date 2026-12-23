@@ -2,13 +2,12 @@
 @model MatMail.Pages.Admin.Transfers.IndexModel
 @{
     ViewData["Breadcrumb"] = "Administration / Mail transfers";
-    ViewData["Description"] = L["What came into the server, what went out and what moved between mailboxes, with the way it took and how it ended."].Value
-        + (Model.LogIsOff ? string.Empty : " " + string.Format(L["Lines are kept for {0} days."].Value, Model.KeptDays) + (Model.ShowsSubjects ? string.Empty : " " + L["Subjects are not recorded."].Value));
+    ViewData["Title"] = L["Mail transfers"].Value;
 }
 
 @if (Model.LogIsOff)
 {
-    <mm-alert kind="info">@L["The mail transfer log is switched off. Set how many days it is kept under Server settings (0 turns it off)."]</mm-alert>
+    <mm-alert kind="info">@L["The mail transfer log is switched off."]</mm-alert>
 }
 
 <partial name="_TransferList" model="Model" />

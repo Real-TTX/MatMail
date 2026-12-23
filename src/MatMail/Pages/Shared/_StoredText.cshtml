@@ -1,0 +1,11 @@
+@model StoredText
+@{
+    string more = LogTexts.Show(Model.More, L);
+    string? answer = string.Join("\n", new[] { LogTexts.Answer(Model.Text), LogTexts.Answer(Model.More) }.Where(a => a is not null).Distinct());
+}
+<span class="mm-pre-wrap">@LogTexts.Show(Model.Text, L)</span>
+@if (more.Length > 0) { <small class="mat-muted mat-d-block mm-pre-wrap">@more</small> }
+@if (answer.Length > 0)
+{
+    <details class="mm-answer"><summary>@L["Details"]</summary><span class="mm-pre-wrap">@answer</span></details>
+}

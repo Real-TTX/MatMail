@@ -15,9 +15,12 @@ public class EditModel(
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
 
-    /// <summary>A new mailbox: the person it is for, when somebody comes from their page.</summary>
+    /// <summary>A new mailbox: the person it is for, when somebody comes from their page or makes their own.</summary>
     [BindProperty(SupportsGet = true)]
     public long? Owner { get; set; }
+
+    /// <summary>Whoever comes from a person goes back to them, and only somebody who may open their page can come from there.</summary>
+    public long? BackTo => Owner is not null && OwnerName is not null && current.Can(Permissions.UsersManage) ? Owner : null;
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
@@ -158,7 +161,7 @@ public class EditModel(
 
         await mailboxes.SaveAsync(id.Value, General, HttpContext.RequestAborted);
         this.Notify(l["The mailbox was created."].Value);
-        return Owner is not null && Owner == owner
+        return BackTo is not null && BackTo == owner
             ? RedirectToPage("/Admin/Users/Edit", new { Id = owner, Tab = "mailboxes" })
             : RedirectToPage("Access", new { id });
     }

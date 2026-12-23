@@ -191,4 +191,56 @@ public sealed class AdminPagesTests(PlatformFactory site) : PeoplePagesFixture(s
         Assert.Contains($"sales@{company.Domain} +1", text);
         Assert.DoesNotContain($"*@{company.Domain}", text);
     }
+
+    [DbFact]
+    public async Task Whoever_makes_their_own_mailbox_ends_on_a_page_they_may_open()
+    {
+        Company company = await CompanyAsync();
+        await WorkAsync(async (_, db) =>
+        {
+            db.Roles.Add(new Role { TenantId = company.Id, Name = "Mailboxes", Permissions = [Permissions.MailUse, Permissions.MailboxesManage] });
+            return await db.SaveChangesAsync();
+        });
+        User lena = await PersonAsync(company.Id, $"lena@{company.Domain}", "Lena", "Mailboxes");
+        HttpClient browser = await SignedInAsync(lena.Email!, Password);
+
+        string page = $"/Admin/Mailboxes/Edit?owner={lena.Id}", html = await browser.GetStringAsync(page);   // where the mail client leads
+        Assert.DoesNotContain("/Admin/Users", html);
+        Assert.Contains("href=\"/Admin/Mailboxes\"", html);
+        string next = Target(await new PageForm(html).SendAsync(browser));
+        Assert.StartsWith("/Admin/Mailboxes/Access?id=", next, StringComparison.OrdinalIgnoreCase);
+        html = await PageAsync(await browser.GetAsync(next));
+        Assert.Contains("The mailbox was created.", html);
+        Assert.StartsWith($"Lena {lena.Email} | Full control", Assert.Single(Rows(html)));
+    }
+
+    // ---- people ----------------------------------------------------------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task The_way_back_to_a_guest_keeps_the_tab()
+    {
+        (Company company, Company other) = (await CompanyAsync(), await CompanyAsync());
+        User gina = await PersonAsync(other.Id, $"gina@{other.Domain}", "Gina");
+        await JoinAsync(gina, company.Id);
+        long info = await SharedAsync(company.Id, "Info", $"info@{company.Domain}");
+
+        string back = Target(await (await FormAsync(company.Browser, $"/Admin/Mailboxes/Delegate?from=person&userId={gina.Id}")).With("Input.Id", info).SendAsync(company.Browser));
+        Assert.Equal($"/Admin/Users/Guest?id={gina.Id}&tab=mailboxes", Target(await company.Browser.GetAsync(back)), ignoreCase: true);
+        Assert.StartsWith("Info", Assert.Single(Rows(await company.Browser.GetStringAsync($"/Admin/Users/Guest?id={gina.Id}&tab=mailboxes"))));
+    }
+
+    [DbFact]
+    public async Task Nobody_the_directory_has_switched_off_is_offered_a_mailbox()
+    {
+        Company company = await CompanyAsync();
+        User ben = await PersonAsync(company.Id, $"ben@{company.Domain}", "Ben");
+        string page = $"/Admin/Users/Edit?id={ben.Id}&tab=mailboxes", offer = $"/Admin/Mailboxes/Edit?owner={ben.Id}";
+        Assert.Contains(offer, await company.Browser.GetStringAsync(page));
+
+        await ReadAsync(db => db.Users.IgnoreQueryFilters().Where(u => u.Id == ben.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.DirectoryDisabledDate, DateTime.UtcNow)));
+        string html = await company.Browser.GetStringAsync(page);
+        Assert.Contains("Ben has no mailbox.", html);
+        Assert.DoesNotContain(offer, html);
+        Assert.Equal("/Admin/Mailboxes", Target(await company.Browser.GetAsync(offer)));   // what stood behind the button
+    }
 }

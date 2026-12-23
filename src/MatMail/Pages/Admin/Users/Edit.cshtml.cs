@@ -90,7 +90,7 @@ public class EditModel(
 
         if (!await LoadAsync())
         {
-            return await people.GetGuestAsync(Id, HttpContext.RequestAborted) is null ? this.Gone(l) : RedirectToPage("Guest", new { Id });
+            return await people.GetGuestAsync(Id, HttpContext.RequestAborted) is null ? this.Gone(l) : RedirectToPage("Guest", new { Id, Tab });
         }
 
         Input = new InputModel
@@ -252,7 +252,9 @@ public class EditModel(
         WorksElsewhere = await users.HasOtherCompaniesAsync(Id, HttpContext.RequestAborted);
         RoleIsDecided = identity is not null && Account.ExternalSubject is { } subject && await identity.IsDecidedAsync(subject, HttpContext.RequestAborted);
         Mailboxes = !current.Can(Permissions.MailboxesManage) ? null
-            : new PersonMailboxes(Id, person.User.DisplayName, person.Mailbox, person.State != PersonState.Inactive, await access.ListForPersonAsync(Id, HttpContext.RequestAborted));
+            : new PersonMailboxes(
+                Id, person.User.DisplayName, person.Mailbox, person.State is not (PersonState.Inactive or PersonState.DirectoryDisabled),
+                await access.ListForPersonAsync(Id, HttpContext.RequestAborted));
         return true;
     }
 }

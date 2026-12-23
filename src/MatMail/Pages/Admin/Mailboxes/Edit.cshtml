@@ -6,8 +6,7 @@
     ViewData["Description"] = Model.IsEdit ? MailboxText.Line(Model.Type, Model.Address, L) : null;
     ViewData["Width"] = "narrow";
 
-    // Somebody who comes from a person goes back to them.
-    string back = Model.Owner is long person && Model.OwnerName is not null ? $"/Admin/Users/Edit?id={person}&tab=mailboxes" : "/Admin/Mailboxes";
+    string back = Model.BackTo is long person ? $"/Admin/Users/Edit?id={person}&tab=mailboxes" : "/Admin/Mailboxes";
 }
 
 @if (Model.IsEdit)

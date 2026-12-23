@@ -512,7 +512,7 @@ public class MailRuleDeliveryTests : IAsyncLifetime
 
         await ArrivesAsync(forwarded: true);
         using IServiceScope look = _host.Scope();
-        Assert.Equal(kept, await look.ServiceProvider.GetRequiredService<MatMailDbContext>().ActivityLogs.CountAsync(l => l.TenantId == home && l.Message.Contains("forwarded nothing")));
+        Assert.Equal(kept, await look.ServiceProvider.GetRequiredService<MatMailDbContext>().ActivityLogs.CountAsync(l => l.TenantId == home && l.Message.Contains("'Private' of Alice forwarded nothing")));
     }
 
     // ----- the transfer log ----------------------------------------------------------------------------------------

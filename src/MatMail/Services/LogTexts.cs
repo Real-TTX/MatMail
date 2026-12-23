@@ -206,6 +206,8 @@ public static partial class LogTexts
             TextKey("A rule of the mailbox “{0}” could not forward a message to {1}: no external account sends it.")),
         ("A rule of {0} could not forward a message to {1}: that mailbox is full.",
             TextKey("A rule of the mailbox “{0}” could not forward a message to {1}: that mailbox is full.")),
+        ("The rule '{0:text}' of {1:text} forwarded nothing: whoever made it may not read mail here any more.",
+            TextKey("The rule “{0}” of the mailbox “{1}” forwarded nothing: its author may not read mail here any more. Save it again.")),
         ("A rule of {0} forwarded nothing: whoever made it may not read mail here any more.",
             TextKey("A rule of the mailbox “{0}” forwarded nothing: its author may not read mail here any more.")),
         ("A message was not forwarded again by the rules of {0}: it has been forwarded {1} times already (a loop?).",

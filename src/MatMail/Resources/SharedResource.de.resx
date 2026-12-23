@@ -816,8 +816,8 @@
   <data name="Inactive" xml:space="preserve"><value>Inaktiv</value></data>
   <data name="Inactive: MatMail accepts no mail for this domain." xml:space="preserve"><value>Inaktiv: Für diese Domäne nimmt MatMail keine E-Mails an.</value></data>
   <data name="Inactive: nobody can open it." xml:space="preserve"><value>Inaktiv: Niemand kann es öffnen.</value></data>
-  <data name="Inactive: nobody of this company can sign in, and no mail is fetched." xml:space="preserve"><value>Inaktiv: Niemand aus dieser Firma kann sich anmelden, und es werden keine E-Mails abgeholt.</value></data>
   <data name="Inactive: nobody of this company can sign in, and no mail is fetched or sent." xml:space="preserve"><value>Inaktiv: Niemand aus dieser Firma kann sich anmelden, und es werden keine E-Mails abgeholt oder gesendet.</value></data>
+  <data name="Inactive: nobody of this company can sign in, and no mail is fetched." xml:space="preserve"><value>Inaktiv: Niemand aus dieser Firma kann sich anmelden, und es werden keine E-Mails abgeholt.</value></data>
   <data name="Inactive: people of this directory cannot sign in." xml:space="preserve"><value>Inaktiv: Personen dieses Verzeichnisses können sich nicht anmelden.</value></data>
   <data name="Inactive: the person cannot sign in." xml:space="preserve"><value>Inaktiv: Die Person kann sich nicht anmelden.</value></data>
   <data name="Inactive: the rule does nothing." xml:space="preserve"><value>Inaktiv: Die Regel tut nichts.</value></data>
@@ -1796,6 +1796,7 @@
   <data name="The role was saved." xml:space="preserve"><value>Die Rolle wurde gespeichert.</value></data>
   <data name="The roles of {0} were changed." xml:space="preserve"><value>Die Rollen von {0} wurden geändert.</value></data>
   <data name="The roles of a guest were changed." xml:space="preserve"><value>Die Rollen eines Gastes wurden geändert.</value></data>
+  <data name="The rule “{0}” of the mailbox “{1}” forwarded nothing: its author may not read mail here any more. Save it again." xml:space="preserve"><value>Die Regel „{0}“ in „{1}“ leitete nichts weiter: Ihr Autor darf hier keine E-Mails mehr lesen. Speichern Sie sie neu.</value></data>
   <data name="The rule applies when" xml:space="preserve"><value>Die Regel gilt, wenn</value></data>
   <data name="The rule does not exist." xml:space="preserve"><value>Die Regel gibt es nicht.</value></data>
   <data name="The rule is off." xml:space="preserve"><value>Die Regel ist ausgeschaltet.</value></data>

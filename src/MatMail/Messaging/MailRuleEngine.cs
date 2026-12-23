@@ -92,7 +92,7 @@ public sealed class MailRuleEngine
 
             if (stopped.Contains(rule.Id))
             {
-                await _log.WarnAsync(ActivityCategory.System, $"A rule of {mailbox.Name} forwarded nothing: whoever made it may not read mail here any more.", tenantId: mailbox.TenantId);
+                await _log.WarnAsync(ActivityCategory.System, $"The rule '{rule.Name}' of {mailbox.Name} forwarded nothing: whoever made it may not read mail here any more.", tenantId: mailbox.TenantId);
                 continue;
             }
 

@@ -527,7 +527,8 @@ settings* edits the ones you need. Every value of the file can also be set as an
 
 The switcher at the foot of the menu says where you are: the company, and below it the area (*Mail*
 at first). It offers *My account*, *Administration* and *Platform*, and to somebody who belongs to
-several companies those as well. *Administration* is about the open company – dashboard, mailboxes,
+several companies those as well. A platform administrator finds the companies of others there, too, as
+long as there are no more than five in all. *Administration* is about the open company – dashboard, mailboxes,
 domains, external accounts, signatures, templates, unassigned mail, people, roles, directories, SMTP
 relay, outgoing queue, mail transfers, activity log, branding, security –; everybody sees what their
 role allows. *Platform* is about the whole installation: all companies, server settings, connections

@@ -19,7 +19,7 @@ Two tables next to `User.TenantId`.
 
 - **The home tenant stays `User.TenantId` and gets no row.** It is the tenant that manages the account: its names, its directory link, its password and its profile live there.
 - **Roles of a membership are ordinary `UserRole` rows** of roles of that tenant.
-- A **platform administrator** may enter every tenant without a membership (they are *foreign* there, a bar on every page says so) and may add **themselves** to one (`AddSelfAsync`). They then belong to it like everybody else, and it is in their switcher.
+- A **platform administrator** may enter every tenant without a membership (they are *foreign* there, a bar on every page says so) and may add **themselves** to one (`AddSelfAsync`). They then belong to it like everybody else. Their switcher lists the foreign ones below their own ("As platform administrator") while there are at most five in all (`ShellCompanies.ShownAtOnce`); with more it names the open one and leads to the list of the platform.
 
 Rules that always hold (each has a test):
 
@@ -93,7 +93,7 @@ The policy of a tenant (`Tenant.TwoFactorMode`) and the flag of a role (`Require
 
 The global filter and the guard of `SaveChanges` stand as they were. Everything for a guest runs inside the open tenant, exactly as for a home user. What crosses on purpose is small, lives in a service and is tested for what it must refuse:
 
-1. the companies of the current person and their mailboxes there (`CompaniesOfAsync`, `MailboxAccessService.ListMineAsync`);
+1. the companies of the current person and their mailboxes there (`CompaniesOfAsync`, `MailboxAccessService.ListMineAsync`), and for a platform administrator the names of the others (`OthersOfAsync`);
 2. the invitations meant for the current person (the rule above);
 3. accept, decline, leave, remove: unrestricted scope, a fixed set of rows, one transaction;
 4. the switch and the resolution of the open tenant (rule 6);

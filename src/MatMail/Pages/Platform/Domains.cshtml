@@ -50,7 +50,7 @@
                     </div>
                     <partial name="_PeopleElsewhere" model="new PeopleElsewhere(Model.Elsewhere[domain.Id].ToList())" />
                 </td>
-                <td class="mat-table__keep-label"><span class="mm-names">@Model.TenantName(domain.TenantId)</span></td>
+                <td class="mat-table__keep-label"><span class="mm-names mm-names--one">@Model.TenantName(domain.TenantId)</span></td>
                 <td class="mat-num mat-hide-sm">@domain.Addresses</td>
                 <td class="mat-hide-sm">@(domain.CatchAllMailbox is null ? L["Unassigned"].Value : domain.CatchAllMailbox)</td>
                 <td class="mat-table__cell-actions">

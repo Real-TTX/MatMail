@@ -59,7 +59,7 @@
                         @if (!mailbox.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
                     </div>
                 </td>
-                <td class="mat-table__keep-label"><span class="mm-names">@Model.TenantName(mailbox.TenantId)</span></td>
+                <td class="mat-table__keep-label"><span class="mm-names mm-names--one">@Model.TenantName(mailbox.TenantId)</span></td>
                 <td class="mat-hide-sm">@MatMail.Pages.Admin.Mailboxes.MailboxText.Kind(mailbox.Type, L)</td>
                 <td class="mat-num mat-hide-sm">@mailbox.MessageCount.ToString("N0")</td>
                 <td class="mat-num mat-hide-sm">

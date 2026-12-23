@@ -48,7 +48,7 @@
                 <td class="mat-table__primary">
                     <div class="mat-table__name mm-named"><div><partial name="_OpenInTenant" model="new OpenInTenant(item.TenantId, target, subject)" /><small>@item.EnvelopeFrom</small></div></div>
                 </td>
-                <td class="mat-table__keep-label"><span class="mm-names">@Model.TenantName(item.TenantId)</span></td>
+                <td class="mat-table__keep-label"><span class="mm-names mm-names--one">@Model.TenantName(item.TenantId)</span></td>
                 <td class="mat-table__keep-label"><span class="mm-names">@string.Join(", ", item.Recipients.Take(2))@(item.Recipients.Length > 2 ? $" +{item.Recipients.Length - 2}" : "")</span></td>
                 <td>
                     <partial name="_DeliveryState" model="new DeliveryState(item.Status, item.AttemptCount)" />

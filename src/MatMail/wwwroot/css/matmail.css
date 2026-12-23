@@ -131,9 +131,10 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 .mm-named form, .mm-named .mm-linkbutton { max-width: 100%; }
 /* Other names in a row (a company, a server, recipients): only what is longer than an ordinary one breaks. */
 .mm-names { min-width: 0; overflow-wrap: anywhere; }
+/* An icon keeps its width in a narrow column: with the 100 % of the toolkit the column is measured without it. */
+.mat-table .mat-icon { max-width: none; }
 /* A row that opens another company says so with an arrow at its end; one that opens its entry has the chevron of the toolkit on a phone. */
 .mat-table .mm-opens { width: 1%; color: var(--mat-text-faint); white-space: nowrap; }
-.mat-table .mm-opens .mat-icon { max-width: none; }
 .mat-table tr[data-row-submit]:hover > .mm-opens { color: var(--mat-accent-text); }
 /* A list between the texts of a card: the card is its frame, as the toolkit does it for a table that fills the card. */
 .mat-card__body > .mat-list > :is(.mat-table-wrap, .mat-empty) { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
@@ -141,7 +142,7 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 /* People of other companies below a name: each opens the person there. */
 .mm-elsewhere { display: flex; flex-wrap: wrap; gap: 0 var(--mat-space-3); font-size: var(--mat-fs-sm); font-weight: 400; overflow-wrap: anywhere; }
 @media (min-width: 721px) {
-  .mat-table td.mat-table__primary:not(.mat-nowrap) { min-width: 12.5rem; }
+  .mat-table td.mat-table__primary:not(.mat-nowrap) { min-width: 13.5rem; }
   .mm-names { display: block; max-width: 13rem; overflow-wrap: break-word; }
   .mm-named > div:first-child { max-width: 18rem; }   /* a very long name leaves the other columns their room */
 }
@@ -149,8 +150,14 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
   .mm-names { max-width: 20rem; }
   .mm-named > div:first-child { max-width: 28rem; }
 }
+@media (min-width: 721px) and (max-width: 1279px) { .mm-names--one { max-width: 8.5rem; } }
+/* With the whole width the company of a row stays on one line, and the reason below a state does not take the room for it. */
+@media (min-width: 1280px) {
+  .mm-names--one { width: max-content; max-width: 13rem; }
+  .mat-table td > small.mat-d-block { max-width: 20rem; }
+}
 /* Six columns move closer together where there is little room. */
-@media (min-width: 721px) and (max-width: 1100px) { .mat-table:has(th:nth-child(6)) { --mat-table-pad-x: var(--mat-space-3); } }
+@media (min-width: 721px) and (max-width: 1100px) { .mat-table:has(th:nth-child(6)) { --mat-table-pad-x: var(--mat-space-2); } }
 @media (max-width: 720px) {
   /* A value with its label has a line of its own: "Company: Sonnental GmbH". */
   .mat-table tr:has(> .mat-table__primary) > .mat-table__keep-label { flex: 1 1 100%; }

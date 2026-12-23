@@ -57,7 +57,7 @@
                         @if (!account.IsEnabled) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
                     </div>
                 </td>
-                <td class="mat-table__keep-label"><span class="mm-names">@Model.TenantName(account.TenantId)</span></td>
+                <td class="mat-table__keep-label"><span class="mm-names mm-names--one">@Model.TenantName(account.TenantId)</span></td>
                 <td class="mat-table__keep-label">
                     @Model.RoleLabel(account.Role)
                     @if (account.IsCatchAll) { <small class="mat-muted mat-d-block">@L["for a whole domain"]</small> }

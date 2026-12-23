@@ -362,7 +362,7 @@ permission for are shown.
 
 | Overview of the companies | Mailboxes of all companies |
 |---|---|
-| ![The platform: every company with its people, mailboxes, domains and external accounts, and the state of the server](docs/images/platform.png) | ![All mailboxes of all companies with their company and how full they are](docs/images/platform-mailboxes.png) |
+| ![The platform: every company with its people, mailboxes and external accounts, and the state of the server](docs/images/platform.png) | ![All mailboxes of all companies with their company and how full they are](docs/images/platform-mailboxes.png) |
 
 | People of all companies | The connection with MatIdentity |
 |---|---|

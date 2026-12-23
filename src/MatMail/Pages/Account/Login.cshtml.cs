@@ -25,6 +25,7 @@ public class LoginModel(
     TwoFactorTicket ticket,
     AccountNames names,
     BrandingService branding,
+    MembershipService members,
     CurrentUser current,
     MatPlatformSettings platform,
     IStringLocalizer<SharedResource> l,
@@ -203,8 +204,13 @@ public class LoginModel(
         }
 
         Brand? company = await branding.FindBySlugAsync(TenantName, HttpContext.RequestAborted);
-        if (company is not null && current.Companies.All(c => c.Id != company.TenantId))
+        if (company is not null && company.TenantId != current.TenantId && current.Companies.All(c => c.Id != company.TenantId))
         {
+            if ((await members.ListOffersAsync()).Any(offer => offer.TenantId == company.TenantId))
+            {
+                return Redirect("/Account/Companies");   // they are invited: that page asks for the answer
+            }
+
             Warn(string.Format(l["You do not belong to {0}."].Value, company.TenantName));
         }
 

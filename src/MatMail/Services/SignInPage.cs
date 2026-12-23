@@ -48,10 +48,12 @@ public static class SignInPage
 
     /// <summary>
     /// The page the person wanted, or the start: only a page of this site, the way the server will see the address. Without dots, and what is left of it is
-    /// looked at again (<c>/.//elsewhere</c> would be another site); escaped, because the browser is sent on by a header, which takes ASCII only.
+    /// looked at again (<c>/.//elsewhere</c> would be another site); escaped, because the browser is sent on by a header, which takes ASCII only. No server
+    /// takes a path with a null character, and reading it as one throws.
     /// </summary>
     public static string WayBack(this IUrlHelper url, string? returnUrl)
-        => url.IsLocalUrl(returnUrl) && Uri.TryCreate(Site, returnUrl, out Uri? page) && url.IsLocalUrl(page.PathAndQuery) ? page.PathAndQuery + page.Fragment : "/";
+        => url.IsLocalUrl(returnUrl) && Uri.TryCreate(Site, returnUrl, out Uri? page) && url.IsLocalUrl(page.PathAndQuery) && !page.AbsolutePath.Contains("%00")
+            ? page.PathAndQuery + page.Fragment : "/";
 
     /// <summary>The path of such an address, without its query and its fragment.</summary>
     public static PathString PathOf(string wayBack) => PathString.FromUriComponent(new Uri(Site, wayBack));

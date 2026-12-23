@@ -276,10 +276,31 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         Assert.DoesNotContain("This company cannot be opened.", await bob.GetStringAsync(Page));
         Assert.Equal("/", await LeadsToAsync(bob, "/t/no-such-company"));
 
+        // the same for somebody who signs in on the page of the company that has invited them
+        HttpClient later = await SignedInAsync(stranger, "/Account/Login?t=" + slug);
+        Assert.Equal(Page, await LeadsToAsync(later, "/Account/Login?t=" + slug));
+        Assert.DoesNotContain("You do not belong to", await later.GetStringAsync(Page));
+
         // without the right to use mail where they are now: the page with the companies
         await WorkAsync((_, db) => db.UserRoles.IgnoreQueryFilters().Where(r => r.UserId == member.Id && r.Role!.TenantId == north).ExecuteDeleteAsync());
         site.Services.GetRequiredService<SessionCache>().InvalidateUser(member.Id);
         Assert.Equal(Page, await LeadsToAsync(ann, "/t/" + slug));
+    }
+
+    [DbFact]
+    public async Task Somebody_of_the_platform_who_is_in_a_company_does_not_read_that_it_cannot_be_opened()
+    {
+        string slug = "west-" + Guid.NewGuid().ToString("N")[..8];
+        long west = await CompanyAsync("West", slug: slug);
+        HttpClient admin = await AdministratorAsync();
+        await SwitchAsync(admin, "/Account", west, "/Account");
+        await admin.GetStringAsync("/Account");
+
+        Assert.Equal($"/Mail?company={west}", (await VisitAsync(admin, "/t/" + slug)).Headers.Location!.OriginalString);
+        Assert.Equal("/", (await VisitAsync(admin, "/Account/Login?t=" + slug)).Headers.Location!.OriginalString);
+        string html = await admin.GetStringAsync("/Account");
+        Assert.DoesNotContain("This company cannot be opened.", html);
+        Assert.DoesNotContain("You do not belong to", html);
     }
 
     [DbFact]
@@ -559,6 +580,7 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
     [InlineData("/Account/../Platform", "/Platform", "/")]
     [InlineData("/.//elsewhere.example/Mail", "/", "/")]
     [InlineData("/Mail/..//elsewhere.example", "/", "/")]
+    [InlineData("/%00", "/", "/")]
     public async Task The_way_back_is_only_a_page_the_person_may_open_there(string asked, string administrator, string mailOnly)
     {
         (long north, long south, long home) = (await CompanyAsync("North"), await CompanyAsync("South"), await HomeAsync());

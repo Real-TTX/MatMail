@@ -316,7 +316,7 @@ app.MapGet("/t/{slug}", async (string slug, HttpContext http, CurrentUser user, 
 
     if ((await branding.FindBySlugAsync(slug, cancel))?.TenantId is long tenant)
     {
-        if (user.Companies.Any(c => c.Id == tenant))
+        if (user.TenantId == tenant || user.Companies.Any(c => c.Id == tenant))   // somebody of the platform may be in it without belonging to it
         {
             return Results.Redirect(user.Can(Permissions.MailUse) ? $"/Mail?company={tenant}" : "/Account/Companies");
         }

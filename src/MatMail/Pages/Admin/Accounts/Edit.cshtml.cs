@@ -12,6 +12,9 @@ namespace MatMail.Pages.Admin.Accounts;
 public class EditModel(
     MatMailDbContext db, SecretProtector secrets, ProviderConnector connector, IAccountSyncRunner sync, IStringLocalizer<SharedResource> l) : PageModel
 {
+    /// <summary>A stored password stays with the server it was given for.</summary>
+    public static readonly string PasswordAgain = Texts.TextKey("Enter the password again: the server or its encryption has changed.");
+
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
 
@@ -302,11 +305,45 @@ public class EditModel(
             }
         }
 
+        CheckStoredPasswords(receives, sendCredentialsNeeded);
+
         if (Input.TargetMailboxId is long mailboxId && !MailboxItems.Any(m => m.Value == mailboxId.ToString()))
         {
             ModelState.AddModelError("Input.TargetMailboxId", l["The mailbox does not exist."]);
         }
     }
+
+    /// <summary>
+    /// A stored password only goes to the server it was given for: whoever manages the accounts here has never seen it, and would read it at a server of
+    /// their own. The one for fetching goes to the sending server as well while that has none of its own.
+    /// </summary>
+    private void CheckStoredPasswords(bool receives, bool sendsWithItsOwn)
+    {
+        if (Account is null)
+        {
+            return;
+        }
+
+        bool sends = !string.IsNullOrWhiteSpace(Input.SendHost);
+        bool sameReceiver = IsSaved((Input.ReceiveHost, Input.ReceivePort, Input.ReceiveSecurity), (Account.ReceiveHost, Account.ReceivePort, Account.ReceiveSecurity.ToString()));
+        bool sameSender = IsSaved((Input.SendHost, Input.SendPort, Input.SendSecurity), (Account.SendHost, Account.SendPort, Account.SendSecurity.ToString()));
+
+        bool receiverMayHaveIt = sameReceiver && (!sends || sendsWithItsOwn || (sameSender && Account.SendUsesReceiveCredentials));
+        if (receives && string.IsNullOrEmpty(Input.ReceivePassword) && HasStoredReceivePassword() && !receiverMayHaveIt)
+        {
+            ModelState.AddModelError("Input.ReceivePassword", l[PasswordAgain]);
+        }
+
+        if (sends && sendsWithItsOwn && string.IsNullOrEmpty(Input.SendPassword) && !string.IsNullOrEmpty(Account.SendPasswordProtected) && !sameSender)
+        {
+            ModelState.AddModelError("Input.SendPassword", l[PasswordAgain]);
+        }
+    }
+
+    /// <summary>Whether a server in the form is the saved one and reached no less safely.</summary>
+    private bool IsSaved((string? Host, int Port, string Security) typed, (string? Host, int Port, string Security) saved)
+        => string.Equals(typed.Host?.Trim(), saved.Host, StringComparison.OrdinalIgnoreCase) && typed.Port == saved.Port && typed.Security == saved.Security
+            && (Account!.AllowInvalidCertificate || !Input.AllowInvalidCertificate);
 
     private bool HasStoredReceivePassword() => Account is not null && !string.IsNullOrEmpty(Account.ReceivePasswordProtected);
 

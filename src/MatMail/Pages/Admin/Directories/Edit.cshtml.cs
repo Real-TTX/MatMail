@@ -165,7 +165,7 @@ public partial class EditModel(
         return RedirectToPage("Index");
     }
 
-    /// <summary>Tries the connection with what is in the form (nothing is saved, but the stored password goes to the server in the form).</summary>
+    /// <summary>Tries the connection with what is in the form (nothing is saved). The stored password only goes to the server it was given for.</summary>
     public async Task<IActionResult> OnPostTestAsync()
     {
         await LoadAsync();
@@ -281,6 +281,12 @@ public partial class EditModel(
             ModelState.AddModelError("Input.BindPassword", l["The password of the account is required."]);
         }
 
+        // whoever manages the directories here has never seen the stored password, and would read it at a server of their own
+        if (!string.IsNullOrWhiteSpace(Input.BindDn) && string.IsNullOrEmpty(Input.BindPassword) && HasStoredPassword && !IsSavedServer())
+        {
+            ModelState.AddModelError("Input.BindPassword", l[Accounts.EditModel.PasswordAgain]);
+        }
+
         CheckAttribute(nameof(Input.LoginAttribute), Input.LoginAttribute, required: true);
         CheckAttribute(nameof(Input.DisplayNameAttribute), Input.DisplayNameAttribute, required: true);
         CheckAttribute(nameof(Input.EmailAttribute), Input.EmailAttribute, required: false);
@@ -301,6 +307,11 @@ public partial class EditModel(
             ModelState.AddModelError("Input.DefaultRoleIds", l["You cannot hand out a role with permissions you do not hold yourself."]);
         }
     }
+
+    /// <summary>Whether the server in the form is the saved one and reached no less safely.</summary>
+    private bool IsSavedServer()
+        => Connection is { } saved && string.Equals(Input.Host?.Trim(), saved.Host, StringComparison.OrdinalIgnoreCase) && Input.Port == saved.Port
+            && Input.Security == saved.Security.ToString() && (saved.AllowInvalidCertificate || !Input.AllowInvalidCertificate || saved.Security == DirectorySecurity.None);
 
     private void CheckAttribute(string field, string? value, bool required)
     {

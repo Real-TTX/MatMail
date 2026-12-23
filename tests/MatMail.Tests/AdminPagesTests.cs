@@ -17,6 +17,65 @@ public sealed class AdminPagesTests(PlatformFactory site) : PeoplePagesFixture(s
 {
     // ---- what belongs to this company only --------------------------------------------------------------------------------------------------
 
+    private const string PasswordAgain = "Enter the password again: the server or its encryption has changed.";
+
+    /// <summary>Whoever manages the accounts but never knew a password must not read it by naming a server of their own.</summary>
+    [DbFact]
+    public async Task The_password_of_an_external_account_only_goes_to_the_servers_it_was_given_for()
+    {
+        Company company = await CompanyAsync();
+        PageForm form = (await FormAsync(company.Browser, "/Admin/Accounts/Edit")).With("Input.Name", "Provider").With("Input.Address", $"info@{company.Domain}")
+            .With("Input.ReceiveHost", "imap.example.com").With("Input.ReceiveUsername", "info").With("Input.ReceivePassword", "provider-secret").With("Input.SendHost", "smtp.example.com");
+        Assert.Equal("/Admin/Accounts", Target(await form.SendAsync(company.Browser)));
+        Task<MailAccount> SavedAsync() => ReadAsync(db => db.MailAccounts.IgnoreQueryFilters().AsNoTracking().SingleAsync(a => a.TenantId == company.Id));
+        MailAccount account = await SavedAsync();
+        string page = $"/Admin/Accounts/Edit?id={account.Id}";
+        async Task<PageForm> ChangedAsync((string Field, string Value)[] changes)
+        {
+            PageForm changed = await FormAsync(company.Browser, page);
+            Array.ForEach(changes, c => changed.With("Input." + c.Field, c.Value));
+            return changed;
+        }
+
+        async Task RefusedAsync(string field, params (string Field, string Value)[] changes)
+        {
+            MailAccount before = await SavedAsync();
+            foreach (string? handler in new[] { "Test", null })
+            {
+                string html = await PageAsync(await (await ChangedAsync(changes)).SendAsync(company.Browser, handler));
+                Assert.Equal((changes[0], PasswordAgain), (changes[0], ErrorAt(html, field)));
+            }
+
+            MailAccount after = await SavedAsync();
+            Assert.Equal((before.ReceiveHost, before.SendHost, before.UpdateDate), (after.ReceiveHost, after.SendHost, after.UpdateDate));
+        }
+
+        async Task AcceptedAsync(params (string Field, string Value)[] changes)
+            => Assert.Equal("/Admin/Accounts", Target(await (await ChangedAsync(changes)).SendAsync(company.Browser)));
+
+        // the same servers keep it
+        await AcceptedAsync(("Name", "Provider Ltd."), ("ReceiveHost", "IMAP.example.com"));
+        Assert.Equal(account.ReceivePasswordProtected, (await SavedAsync()).ReceivePasswordProtected);
+
+        // it goes to both of them, so a change of either asks for it
+        await RefusedAsync("ReceivePassword", ("ReceiveHost", "imap.evil.test"));
+        await RefusedAsync("ReceivePassword", ("ReceivePort", "1143"));
+        await RefusedAsync("ReceivePassword", ("ReceiveSecurity", nameof(ConnectionSecurity.None)));
+        await RefusedAsync("ReceivePassword", ("AllowInvalidCertificate", "true"));
+        await RefusedAsync("ReceivePassword", ("SendHost", "smtp.evil.test"));
+        await RefusedAsync("ReceivePassword", ("SendSecurity", nameof(ConnectionSecurity.None)));
+
+        // not in two steps either: a server with a password of its own does not get the other one later
+        await AcceptedAsync(("SendHost", "smtp.evil.test"), ("SendUsesReceiveCredentials", "false"), ("SendUsername", "me"), ("SendPassword", "mine"));
+        await RefusedAsync("ReceivePassword", ("SendUsesReceiveCredentials", "true"));
+        await RefusedAsync("SendPassword", ("SendHost", "smtp.example.com"));
+        await AcceptedAsync(("Name", "Provider"));
+
+        // whoever knows it may
+        await AcceptedAsync(("SendHost", string.Empty), ("ReceiveHost", "imap2.example.com"), ("ReceivePassword", "provider-secret"));
+        Assert.Equal("imap2.example.com", (await SavedAsync()).ReceiveHost);
+    }
+
     [DbFact]
     public async Task A_relay_rule_takes_no_domain_of_another_company()
     {

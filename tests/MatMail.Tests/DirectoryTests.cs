@@ -8,6 +8,7 @@ using MatMail.Services;
 using MatMail.Tests.Support;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
@@ -461,7 +462,6 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         Assert.Equal("Yancy Fry", (await SignInAsync("fry", "Password-of-Yancy")).User?.DisplayName);
     }
 
-    [DbFact]
     /// <summary>Many directories name an entry by the login: whoever gets the login of somebody who has left then stands at the very same place, only the id tells them apart.</summary>
     [DbFact]
     public async Task An_entry_at_the_place_of_somebody_who_has_left_does_not_get_the_account_either()
@@ -518,6 +518,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         Assert.True((await SignInAsync("psmith", appPassword, SignInPurpose.Protocol)).Succeeded);
     }
 
+    [DbFact]
     public async Task What_the_directory_says_is_taken_over_at_every_sign_in_but_what_it_does_not_say_stays()
     {
         DirectoryEntry fry = _directory.AddPerson("fry", "Philip Fry", "fry@example.test", phone: "+49 1");
@@ -1536,7 +1537,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
     private static T Prepare<T>(T page) where T : PageModel
     {
         var http = new DefaultHttpContext();
-        page.PageContext = new PageContext { HttpContext = http };
+        page.PageContext = new PageContext { HttpContext = http, ViewData = new ViewDataDictionary(new EmptyModelMetadataProvider(), new ModelStateDictionary()) };
         page.TempData = new TempDataDictionary(http, new NoTempData());
         return page;
     }
@@ -1547,6 +1548,53 @@ public class DirectoryProvisioningTests : IAsyncLifetime
 
         public void SaveTempData(HttpContext context, IDictionary<string, object> values)
         {
+        }
+    }
+
+    /// <summary>Whoever manages the directories but never knew the password of the account that searches must not read it by naming a server of their own.</summary>
+    [DbFact]
+    public async Task The_stored_password_only_goes_to_the_server_it_was_given_for()
+    {
+        const string account = "cn=reader,dc=example,dc=test";
+        string stored;
+        using (IServiceScope scope = _host.Scope())
+        {
+            stored = scope.ServiceProvider.GetRequiredService<SecretProtector>().Protect("reader-secret")!;
+        }
+
+        await UpdateConnectionAsync(d => (d.Security, d.BindDn, d.BindPasswordProtected) = (DirectorySecurity.StartTls, account, stored));
+        Task<DirectoryConnection> SavedAsync() => _host.ReadAsync(db => db.DirectoryConnections.IgnoreQueryFilters().AsNoTracking().SingleAsync(d => d.Id == _connectionId));
+
+        var changes = new Action<EditModel.InputModel>[]
+        {
+            i => i.Host = "ldap.evil.test", i => i.Port = 1389, i => i.Security = nameof(DirectorySecurity.None), i => i.AllowInvalidCertificate = true,
+        };
+        foreach (Action<EditModel.InputModel> change in changes)
+        {
+            foreach (Func<EditModel, Task<IActionResult>> act in new Func<EditModel, Task<IActionResult>>[] { p => p.OnPostTestAsync(), p => p.OnPostAsync() })
+            {
+                _directory.AskedHosts.Clear();
+                using IServiceScope scope = _host.ScopeAs(_seed.Bob, Permissions.DirectoriesManage);
+                EditModel page = EditOf(scope, "ldap.example.test");
+                page.Input.BindDn = account;
+                change(page.Input);
+                Assert.IsType<PageResult>(await act(page));
+                Assert.Equal("Enter the password again: the server or its encryption has changed.", Assert.Single(page.ModelState["Input.BindPassword"]!.Errors).ErrorMessage);
+                Assert.Empty(_directory.AskedHosts);
+            }
+        }
+
+        DirectoryConnection same = await SavedAsync();
+        Assert.Equal(("ldap.example.test", 389, stored), (same.Host, same.Port, same.BindPasswordProtected));
+
+        // the same server keeps it, and whoever knows it may name another one
+        foreach ((string host, string? typed) in new[] { ("LDAP.example.test ", null), ("ldap2.example.test", "reader-secret") })
+        {
+            using IServiceScope scope = _host.ScopeAs(_seed.Bob, Permissions.DirectoriesManage);
+            EditModel page = EditOf(scope, host);
+            (page.Input.BindDn, page.Input.BindPassword) = (account, typed);
+            Assert.IsType<RedirectToPageResult>(await page.OnPostAsync());
+            Assert.Equal((host.Trim(), true), ((await SavedAsync()).Host, (await SavedAsync()).BindPasswordProtected is { Length: > 0 }));
         }
     }
 

@@ -676,6 +676,7 @@
   <data name="Enter the name of the header field, for example List-Id." xml:space="preserve"><value>Geben Sie den Namen des Header-Felds an, zum Beispiel List-Id.</value></data>
   <data name="Enter the name of the share, e.g. backups." xml:space="preserve"><value>Geben Sie den Namen der Freigabe ein, z. B. backups.</value></data>
   <data name="Enter the name or the address of the server, e.g. nas.local." xml:space="preserve"><value>Geben Sie den Namen oder die Adresse des Servers ein, z. B. nas.local.</value></data>
+  <data name="Enter the password again: the server or its encryption has changed." xml:space="preserve"><value>Geben Sie das Passwort neu ein: Server oder Verschlüsselung haben sich geändert.</value></data>
   <data name="Enter the password again." xml:space="preserve"><value>Geben Sie das Passwort noch einmal ein.</value></data>
   <data name="Enter the size in kilobytes (a number)." xml:space="preserve"><value>Geben Sie die Größe in Kilobyte an (eine Zahl).</value></data>
   <data name="Enter the text to look for." xml:space="preserve"><value>Geben Sie den Text an, nach dem gesucht werden soll.</value></data>

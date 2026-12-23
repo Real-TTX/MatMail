@@ -445,6 +445,195 @@ public class ComposeTests : IAsyncLifetime
         }
     }
 
+    private const string Png = "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FAAhKDveksOjmAAAAAElFTkSuQmCC";
+
+    /// <summary>The newest message of that mailbox in the folder of this kind, as it is stored.</summary>
+    private static async Task<MimeMessage> StoredAsync(IServiceScope scope, long mailboxId, FolderKind kind)
+    {
+        long id = await scope.ServiceProvider.GetRequiredService<MatMailDbContext>().MailMessages.IgnoreQueryFilters()
+            .Where(m => m.MailboxId == mailboxId && m.Folder!.Kind == kind).OrderByDescending(m => m.Id).Select(m => m.Id).FirstAsync();
+        byte[] raw = (await scope.ServiceProvider.GetRequiredService<MailStore>().GetRawAsync(id))!;
+        return await MimeMessage.LoadAsync(new MemoryStream(raw));
+    }
+
+    private static async Task<long> ArriveAsync(IServiceScope scope, long mailboxId, byte[] raw)
+    {
+        MailFolder inbox = (await scope.ServiceProvider.GetRequiredService<FolderService>().FindByKindAsync(mailboxId, FolderKind.Inbox))!;
+        return (await scope.ServiceProvider.GetRequiredService<MailStore>().AddAsync(inbox.Id, new NewMessage(raw))).Id;
+    }
+
+    /// <summary>What the window has of a draft is all there is: the next save replaces the only copy, and what was not opened again is gone.</summary>
+    [DbFact]
+    public async Task A_draft_that_is_opened_again_has_its_pictures_and_every_attachment()
+    {
+        (MailUser alice, IServiceScope scope) = await ScopeAsync(_seed.Alice);
+        using (scope)
+        {
+            var compose = scope.ServiceProvider.GetRequiredService<ComposeService>();
+            var staging = scope.ServiceProvider.GetRequiredService<AttachmentStaging>();
+            byte[] proof = RawMail.Build("a@outside.test", "b@outside.test", "Proof", "Important");
+            StagedAttachment mail = await staging.SaveAsync(alice.UserId, "Proof.eml", "message/rfc822", new MemoryStream(proof), long.MaxValue);
+            StagedAttachment plan = await staging.SaveAsync(alice.UserId, "plan.txt", "text/plain", new MemoryStream("plan"u8.ToArray()), long.MaxValue);
+            const string picture = "<img src=\"data:image/png;base64," + Png + "\">";
+            var model = new ComposeModel
+            {
+                Key = NewKey(), From = "alice@example.test", To = { "bob@example.test" }, Subject = "Damage", Html = $"<p>Look: {picture}</p>", AttachmentIds = { mail.Id, plan.Id },
+            };
+
+            for (int round = 0; round < 2; round++)
+            {
+                ComposeResult saved = await compose.SaveDraftAsync(alice, model);
+                Assert.True(saved.Ok, saved.Error);
+                model = (await compose.OpenDraftAsync(alice, saved.DraftId!.Value))!;
+                Assert.Contains(picture, model.Html);
+                Assert.Equal(["Proof.eml", "plan.txt"], model.Attachments.Select(a => a.FileName).Order(StringComparer.Ordinal));
+            }
+
+            Assert.True((await compose.SendAsync(alice, model)).Ok);
+            MimeMessage received = await StoredAsync(scope, _seed.BobMailbox.Id, FolderKind.Inbox);
+            Assert.Single(received.BodyParts, p => p.ContentType.IsMimeType("image", "png"));
+            Assert.Equal("Proof", received.Attachments.OfType<MessagePart>().Single().Message!.Subject);
+            Assert.Single(received.Attachments.OfType<MimePart>(), a => a.FileName == "plan.txt");
+        }
+    }
+
+    /// <summary>A photo in the text goes along like an attached one. A picture from the internet does not: the window would load it, and its sender would know.</summary>
+    [DbFact]
+    public async Task A_message_is_forwarded_with_the_pictures_in_its_text()
+    {
+        static string Picture(string name, string id) => $"--r\r\nContent-Type: image/png; name=\"{name}\"\r\nContent-ID: <{id}>\r\nContent-Disposition: inline; filename=\"{name}\"\r\n"
+            + $"Content-Transfer-Encoding: base64\r\n\r\n{Png}\r\n";
+        const string html = "<p>Look:<img src=\"cid:photo%401\"><img src=\"cid:gone\"><img src=\"https://tracker.test/x.png\"></p>";
+        string raw = "From: c@outside.test\r\nTo: alice@example.test\r\nSubject: Damage\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=\"r\"\r\n\r\n"
+            + $"--r\r\nContent-Type: text/html; charset=utf-8\r\n\r\n{html}\r\n" + Picture("damage.png", "photo@1") + Picture("loose.png", "loose") + "--r--\r\n";
+
+        (MailUser alice, IServiceScope scope) = await ScopeAsync(_seed.Alice);
+        using (scope)
+        {
+            var compose = scope.ServiceProvider.GetRequiredService<ComposeService>();
+            long id = await ArriveAsync(scope, _seed.AliceMailbox.Id, System.Text.Encoding.UTF8.GetBytes(raw));
+
+            ComposeModel forward = (await compose.PrepareReplyAsync(alice, id, "forward"))!;
+            Assert.Contains("<p>Look:<img src=\"data:image/png;base64," + Png + "\"></p>", forward.Html);
+            Assert.Equal("loose.png", Assert.Single(forward.Attachments).FileName);   // nothing in the text shows it
+
+            forward.To = ["bob@example.test"];
+            Assert.True((await compose.SendAsync(alice, forward)).Ok);
+            MimeMessage received = await StoredAsync(scope, _seed.BobMailbox.Id, FolderKind.Inbox);
+            Assert.Equal(2, received.BodyParts.Count(p => p.ContentType.IsMimeType("image", "png")));
+
+            Assert.DoesNotContain("<img", (await compose.PrepareReplyAsync(alice, id, "reply"))!.Html);   // an answer quotes the words
+        }
+    }
+
+    /// <summary>A sender can call himself anything, another address included: the answer goes to the one address the window shows.</summary>
+    [DbTheory]
+    [InlineData("\"info@example.test via Portal\" <bob@example.test>")]
+    [InlineData("\"info@example.test, Bob\" <bob@example.test>")]
+    [InlineData("\"info@example.test - Portal\" <bob@example.test>")]
+    [InlineData("\"Portal info@example.test\" <bob@example.test>")]
+    [InlineData("\"Sommer; Bob\" <bob@example.test>")]
+    [InlineData("\"Bob (planning\" <bob@example.test>")]
+    [InlineData("\"Holzmann \\\\ Sommer\" <bob@example.test>")]
+    [InlineData("\"Max \\\"Maxi\\\" Kunde\" <bob@example.test>")]
+    [InlineData("\"Kunde <Verkauf>\" <bob@example.test>")]
+    [InlineData("Bob <bob@example.test>")]
+    public async Task An_answer_goes_to_the_address_of_the_sender_whatever_the_name_says(string from)
+    {
+        (MailUser alice, IServiceScope scope) = await ScopeAsync(_seed.Alice);
+        using (scope)
+        {
+            var compose = scope.ServiceProvider.GetRequiredService<ComposeService>();
+            long id = await ArriveAsync(scope, _seed.AliceMailbox.Id, RawMail.Build(from, "alice@example.test", "Question", "x"));
+            ComposeModel reply = (await compose.PrepareReplyAsync(alice, id, "reply"))!;
+            ComposeResult saved = await compose.SaveDraftAsync(alice, reply);
+            reply = (await compose.OpenDraftAsync(alice, saved.DraftId!.Value))!;
+            ComposeResult sent = await compose.SendAsync(alice, reply);
+            Assert.True(sent.Ok, sent.Error);
+
+            MailboxAddress to = Assert.Single((await StoredAsync(scope, _seed.AliceMailbox.Id, FolderKind.Sent)).To.Mailboxes);
+            Assert.Equal((MailboxAddress.Parse(from).Name, "bob@example.test"), (to.Name, to.Address));
+            var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+            Assert.Equal([_seed.BobMailbox.Id], await db.MailMessages.Where(m => m.Subject == "Re: Question" && m.Folder!.Kind == FolderKind.Inbox).Select(m => m.MailboxId).ToListAsync());
+        }
+    }
+
+    /// <summary>"Message sent." has to be true for everybody in the window: with a recipient that is no address nothing goes out.</summary>
+    [DbTheory]
+    [InlineData("\"bob@example.test")]
+    [InlineData("(bob@example.test)")]
+    [InlineData("bob@exam_ple.test")]
+    [InlineData("'bob@example.test'")]
+    [InlineData("bob@example..test")]
+    [InlineData("bob@example.test/")]
+    [InlineData("bob\u200B@example.test")]
+    [InlineData("*@example.test")]
+    [InlineData("Bob <bob@example.test> info@example.test")]
+    public async Task A_message_with_a_recipient_that_is_no_address_is_not_sent(string wrong)
+    {
+        (MailUser alice, IServiceScope scope) = await ScopeAsync(_seed.Alice);
+        using (scope)
+        {
+            var compose = scope.ServiceProvider.GetRequiredService<ComposeService>();
+            var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+            var model = new ComposeModel { Key = NewKey(), From = "alice@example.test", To = { "bob@example.test" }, Cc = { wrong }, Subject = "Both", Html = "<p>x</p>" };
+
+            ComposeResult result = await compose.SendAsync(alice, model);
+            Assert.Equal((false, $"“{wrong}” is not a valid e-mail address."), (result.Ok, result.Error));
+            Assert.False(await db.MailMessages.AnyAsync(m => m.Subject == "Both"));
+
+            Assert.True((await compose.SaveDraftAsync(alice, model)).Ok);   // somebody is still writing it
+        }
+    }
+
+    /// <summary>Whoever writes to info@ and names Alice, too, gets the answer of info@: her colleagues see it there.</summary>
+    [DbFact]
+    public async Task An_answer_comes_from_the_mailbox_the_message_was_opened_in()
+    {
+        using (IServiceScope admin = _host.Scope())
+        {
+            var db = admin.ServiceProvider.GetRequiredService<MatMailDbContext>();
+            db.MailboxPermissions.Add(new MailboxPermission { TenantId = _seed.Tenant.Id, MailboxId = _seed.Info.Id, UserId = _seed.Alice.Id, Access = MailboxAccess.Send });
+            await db.SaveChangesAsync();
+        }
+
+        (MailUser alice, IServiceScope scope) = await ScopeAsync(_seed.Alice);
+        using (scope)
+        {
+            Assert.Equal("info@example.test", await SenderAsync(_seed.Info.Id, "info@example.test", "alice@example.test"));
+            Assert.Equal("info@example.test", await SenderAsync(_seed.Info.Id, "somebody@outside.test", "alice@example.test"));
+            Assert.Equal("alice@example.test", await SenderAsync(_seed.AliceMailbox.Id, "info@example.test", "alice@example.test"));
+            Assert.Equal("info@example.test", await SenderAsync(_seed.AliceMailbox.Id, "info@example.test", null));   // moved there by hand
+            Assert.Equal("alice@example.test", await SenderAsync(_seed.AliceMailbox.Id, "somebody@outside.test", null));
+        }
+
+        async Task<string> SenderAsync(long mailbox, string to, string? cc)
+        {
+            long id = await ArriveAsync(scope, mailbox, RawMail.Build("c@outside.test", to, "Question", "x", cc: cc));
+            return (await scope.ServiceProvider.GetRequiredService<ComposeService>().PrepareReplyAsync(alice, id, "reply"))!.From;
+        }
+    }
+
+    /// <summary>A double click, a held key, a list that is older than what the phone did: the page says "Moved to the trash." both times, and that is where it lies.</summary>
+    [DbFact]
+    public async Task Deleting_a_message_twice_leaves_it_in_the_trash()
+    {
+        (_, IServiceScope scope) = await ScopeAsync(_seed.Alice);
+        using (scope)
+        {
+            var store = scope.ServiceProvider.GetRequiredService<MailStore>();
+            var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+            long id = await ArriveAsync(scope, _seed.AliceMailbox.Id, RawMail.Build("c@outside.test", "alice@example.test", "Twice", "x"));
+
+            Assert.Equal(1, await store.DeleteAsync([id]));
+            Assert.Equal(0, await store.DeleteAsync([id]));
+            Assert.Equal(FolderKind.Trash, await db.MailMessages.Where(m => m.Id == id).Select(m => m.Folder!.Kind).SingleAsync());
+
+            Assert.Equal(1, await store.DeleteAsync([id], permanent: true));
+            Assert.False(await db.MailMessages.AnyAsync(m => m.Id == id));
+        }
+    }
+
     private static string NewKey() => Guid.NewGuid().ToString("N");
 
     [DbFact]
@@ -461,6 +650,10 @@ public class ComposeTests : IAsyncLifetime
             Assert.Contains(await contacts.SuggestAsync(alice, "bob"), c => c.Address == "bob@example.test");
             Assert.Contains(await contacts.SuggestAsync(alice, "carl"), c => c.Address == "carla@elsewhere.test");
             Assert.Empty(await contacts.SuggestAsync(alice, "nobody-like-this"));
+
+            await store.AddAsync(inbox.Id, new NewMessage(RawMail.Build("Max <max_muster@elsewhere.test>", "alice@example.test", "Hi", "x")));
+            Assert.Contains(await contacts.SuggestAsync(alice, "max_m"), c => c.Address == "max_muster@elsewhere.test");
+            Assert.Empty(await contacts.SuggestAsync(alice, "carl_"));   // a letter like any other, not one for all
         }
     }
 }

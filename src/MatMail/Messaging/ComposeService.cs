@@ -97,9 +97,15 @@ public sealed partial class ComposeService
             return new ComposeResult(false, "You are not allowed to send as this address.");
         }
 
-        List<MailboxAddress> to = ParseAddresses(model.To);
-        List<MailboxAddress> cc = ParseAddresses(model.Cc);
-        List<MailboxAddress> bcc = ParseAddresses(model.Bcc);
+        // "Message sent." has to be true for everybody in the window: one that cannot be read is said, not left out.
+        if (model.To.Concat(model.Cc).Concat(model.Bcc).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v) && ParseAddress(v) is null) is { } unreadable)
+        {
+            return new ComposeResult(false, string.Format(_l["“{0}” is not a valid e-mail address."].Value, unreadable));
+        }
+
+        List<MailboxAddress> to = ReadAddresses(model.To).ToList();
+        List<MailboxAddress> cc = ReadAddresses(model.Cc).ToList();
+        List<MailboxAddress> bcc = ReadAddresses(model.Bcc).ToList();
         if (to.Count + cc.Count + bcc.Count == 0)
         {
             return new ComposeResult(false, "Add at least one recipient.");
@@ -257,28 +263,38 @@ public sealed partial class ComposeService
             Bcc = message.Bcc.Mailboxes.Select(Format).ToList(),
             Subject = message.Subject ?? string.Empty,
             // A draft can come from elsewhere (a mail program, another person with access to the mailbox): into the page only as clean as a reply.
-            Html = Sanitize(message.HtmlBody ?? TextToHtmlBody(message.TextBody), forDraft: true),
+            Html = EmbedInlineImages(Sanitize(message.HtmlBody ?? TextToHtmlBody(message.TextBody), forDraft: true), message),
             InReplyTo = message.InReplyTo is null ? null : "<" + message.InReplyTo.Trim('<', '>') + ">",
             References = message.References.Count == 0 ? null : string.Join(' ', message.References.Select(r => "<" + r.Trim('<', '>') + ">")),
         };
 
-        foreach (MimeEntity entity in message.Attachments)
+        await StageAttachmentsAsync(user, message, model, cancel);
+        return model;
+    }
+
+    /// <summary>The attachments of a message as if they had just been uploaded, so that the window can also take some of them off.</summary>
+    private async Task StageAttachmentsAsync(MailUser user, MimeMessage message, ComposeModel model, CancellationToken cancel)
+    {
+        foreach (AttachmentInfo info in _renderer.GetAttachments(message))
         {
-            if (entity is not MimePart part || part.Content is null)
+            using var content = new MemoryStream();
+            switch (_renderer.FindAttachment(message, info.Index))
             {
-                continue;
+                case MimePart { Content: not null } part:
+                    await part.Content.DecodeToAsync(content, cancel);
+                    break;
+                case MessagePart { Message: not null } attached:
+                    await attached.Message.WriteToAsync(content, cancel);
+                    break;
+                default:
+                    continue;
             }
 
-            using var content = new MemoryStream();
-            part.Content.DecodeTo(content);
             content.Position = 0;
-            StagedAttachment staged = await _staging.SaveAsync(
-                user.UserId, MailBodyRenderer.FileNameOf(part, model.AttachmentIds.Count + 1), part.ContentType.MimeType, content, long.MaxValue, cancel);
+            StagedAttachment staged = await _staging.SaveAsync(user.UserId, info.FileName, info.ContentType, content, long.MaxValue, cancel);
             model.AttachmentIds.Add(staged.Id);
             model.Attachments.Add(staged);
         }
-
-        return model;
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -308,8 +324,12 @@ public sealed partial class ComposeService
         mine.UnionWith(await OwnAddressesAsync(user, cancel));
 
         var addressed = message.To.Mailboxes.Concat(message.Cc.Mailboxes).Select(m => m.Address).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        SendIdentity? from = identities.FirstOrDefault(i => addressed.Contains(i.Alias.Address))
-                             ?? identities.FirstOrDefault(i => i.Mailbox.Id == original.MailboxId)
+        SendIdentity[] ofMailbox = identities.Where(i => i.Mailbox.Id == original.MailboxId).ToArray();
+        // A shared mailbox answers for itself, whoever else the message names: the others who work in it look there for the answer.
+        SendIdentity? from = ofMailbox.FirstOrDefault(i => addressed.Contains(i.Alias.Address))
+                             ?? ofMailbox.FirstOrDefault(i => !i.IsOwn)
+                             ?? identities.FirstOrDefault(i => addressed.Contains(i.Alias.Address))
+                             ?? ofMailbox.FirstOrDefault()
                              ?? identities.FirstOrDefault();
 
         bool forward = mode.Equals("forward", StringComparison.OrdinalIgnoreCase);
@@ -341,34 +361,8 @@ public sealed partial class ComposeService
         model.Html = forward ? ForwardedHtml(message) : QuotedHtml(message);
         if (forward)
         {
-            // The original's attachments are staged like uploads, so the sender can still remove some.
             model.IncludeOriginalAttachments = false;
-            foreach (AttachmentInfo info in _renderer.GetAttachments(message))
-            {
-                if (_renderer.FindAttachment(message, info.Index) is not MimeEntity entity)
-                {
-                    continue;
-                }
-
-                using var content = new MemoryStream();
-                if (entity is MimePart { Content: not null } part)
-                {
-                    await part.Content.DecodeToAsync(content, cancel);
-                }
-                else if (entity is MessagePart { Message: not null } messagePart)
-                {
-                    await messagePart.Message.WriteToAsync(content, cancel);
-                }
-                else
-                {
-                    continue;
-                }
-
-                content.Position = 0;
-                StagedAttachment staged = await _staging.SaveAsync(user.UserId, info.FileName, info.ContentType, content, long.MaxValue, cancel);
-                model.AttachmentIds.Add(staged.Id);
-                model.Attachments.Add(staged);
-            }
+            await StageAttachmentsAsync(user, message, model, cancel);
         }
 
         return model;
@@ -395,9 +389,9 @@ public sealed partial class ComposeService
             }
         }
 
-        message.To.AddRange(ParseAddresses(model.To));
-        message.Cc.AddRange(ParseAddresses(model.Cc));
-        message.Bcc.AddRange(ParseAddresses(model.Bcc));
+        message.To.AddRange(ReadAddresses(model.To));
+        message.Cc.AddRange(ReadAddresses(model.Cc));
+        message.Bcc.AddRange(ReadAddresses(model.Bcc));
         message.Subject = model.Subject?.Trim() ?? string.Empty;
         message.Date = DateTimeOffset.Now;
         message.MessageId = messageId;
@@ -561,16 +555,23 @@ public sealed partial class ComposeService
             + Row(_l["Subject"].Value, original.Subject)
             + Row(_l["To"].Value, string.Join(", ", original.To.Mailboxes.Select(Describe)))
             + "</div>";
-        return "<p><br></p>" + header + "<div>" + OriginalBodyForQuote(original) + "</div>";
+        return "<p><br></p>" + header + "<div>" + EmbedInlineImages(OriginalBodyForQuote(original, withPictures: true), original) + "</div>";
     }
 
-    private static string OriginalBodyForQuote(MimeMessage original)
+    /// <param name="withPictures">Those the message brings along. One from the internet never: showing it here would tell its sender that somebody reads.</param>
+    private string OriginalBodyForQuote(MimeMessage original, bool withPictures = false)
     {
         string html = original.HtmlBody ?? TextToHtmlBody(original.TextBody);
         // The quoted message comes from anybody and goes into the page of the editor: see EditorHtml.
-        HtmlSanitizer sanitizer = EditorHtml.CreateSanitizer("mailto");
-        sanitizer.AllowedTags.Remove("img");
+        HtmlSanitizer sanitizer = EditorHtml.CreateSanitizer("mailto", "cid");
         sanitizer.AllowedTags.Remove("style");
+        sanitizer.PostProcessNode += (_, e) =>
+        {
+            if (e.Node is AngleSharp.Html.Dom.IHtmlImageElement image && !(withPictures && PictureAt(original, image.GetAttribute("src")) is not null))
+            {
+                image.Remove();
+            }
+        };
         return sanitizer.Sanitize(html);
     }
 
@@ -616,28 +617,74 @@ public sealed partial class ComposeService
         });
     }
 
-    private static List<MailboxAddress> ParseAddresses(IEnumerable<string> values)
-    {
-        var result = new List<MailboxAddress>();
-        foreach (string value in values.Where(v => !string.IsNullOrWhiteSpace(v)))
+    /// <summary>The way back, for a draft or a forward: the pictures the message brings along stand in the text again.</summary>
+    private string EmbedInlineImages(string html, MimeMessage message)
+        => PictureReference().Replace(html, match =>
         {
-            if (InternetAddressList.TryParse(value, out InternetAddressList? list))
+            if (PictureAt(message, WebUtility.HtmlDecode(match.Groups[1].Value)) is not { Content: not null } picture)
             {
-                result.AddRange(list.Mailboxes.Where(m => MailAddresses.IsValid(m.Address)));
+                return match.Value;
             }
+
+            using var bytes = new MemoryStream();
+            picture.Content.DecodeTo(bytes);
+            return $"src=\"data:{picture.ContentType.MimeType};base64,{Convert.ToBase64String(bytes.GetBuffer(), 0, (int)bytes.Length)}\"";
+        });
+
+    /// <summary>The picture of the message a "cid:" address names, or null.</summary>
+    private MimePart? PictureAt(MimeMessage message, string? address)
+        => address?.StartsWith("cid:", StringComparison.OrdinalIgnoreCase) == true && _renderer.FindByContentId(message, address[4..]) is { } part
+            && part.ContentType.IsMimeType("image", "*") ? part : null;
+
+    /// <summary>The addresses that can be read; <see cref="SendAsync"/> has refused the others, a draft goes without them.</summary>
+    private static IEnumerable<MailboxAddress> ReadAddresses(IEnumerable<string> values) => values.Select(ParseAddress).OfType<MailboxAddress>();
+
+    /// <summary>
+    /// The one mailbox a value of the window stands for: an address, or a name in front of one in angle brackets (written by <see cref="Format"/>, or by
+    /// mail-compose.js in the same way). Never a list: a sender can call himself "boss@example.com, Bob", and the answer would go to both.
+    /// </summary>
+    private static MailboxAddress? ParseAddress(string value)
+    {
+        string text = value.Trim();
+        int open = text.EndsWith('>') ? text.LastIndexOf('<') : -1;
+        string name = open < 0 ? string.Empty : text[..open].Trim();
+        string address = open < 0 ? text : text[(open + 1)..^1].Trim();
+        if (address.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase))
+        {
+            address = address[7..];
         }
 
-        return result;
+        if (name.Length > 1 && name.StartsWith('"') && name.EndsWith('"'))
+        {
+            name = EscapedCharacter().Replace(name[1..^1], "$1");
+        }
+
+        bool isAddress = MailAddresses.IsValid(address) && !MailAddresses.IsCatchAll(address) && address.IndexOfAny(['<', '>']) < 0;
+        return isAddress ? new MailboxAddress(name, address) : null;
     }
 
     private static string Format(MailboxAddress address)
-        => string.IsNullOrWhiteSpace(address.Name) ? address.Address : $"{address.Name} <{address.Address}>";
+    {
+        string name = address.Name?.Trim() ?? string.Empty;
+        if (name.IndexOfAny(['"', '\\', '<', '>', '(', ')', '[', ']', ':', ';', '@', ',']) >= 0)
+        {
+            name = "\"" + name.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        }
+
+        return name.Length == 0 ? address.Address : $"{name} <{address.Address}>";
+    }
 
     private static string Describe(MailboxAddress? address)
         => address is null ? string.Empty : string.IsNullOrWhiteSpace(address.Name) ? address.Address : $"{address.Name} <{address.Address}>";
 
     [GeneratedRegex(@"src=""data:(image/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)""", RegexOptions.IgnoreCase)]
     private static partial Regex DataImage();
+
+    [GeneratedRegex(@"src=""(cid:[^""]+)""", RegexOptions.IgnoreCase)]
+    private static partial Regex PictureReference();
+
+    [GeneratedRegex(@"\\(.)")]
+    private static partial Regex EscapedCharacter();
 
     [GeneratedRegex("^[0-9a-f]{32}$")]
     private static partial Regex ClientKey();

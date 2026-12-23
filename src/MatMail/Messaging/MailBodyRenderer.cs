@@ -214,7 +214,9 @@ public sealed partial class MailBodyRenderer
     public MimePart? FindByContentId(MimeMessage message, string contentId)
     {
         string wanted = contentId.Trim('<', '>');
-        return message.BodyParts.OfType<MimePart>().FirstOrDefault(p => string.Equals(p.ContentId?.Trim('<', '>'), wanted, StringComparison.OrdinalIgnoreCase));
+        return Find(wanted) ?? Find(Uri.UnescapeDataString(wanted));   // an address may be written with percent signs
+
+        MimePart? Find(string id) => message.BodyParts.OfType<MimePart>().FirstOrDefault(p => string.Equals(p.ContentId?.Trim('<', '>'), id, StringComparison.OrdinalIgnoreCase));
     }
 
     public static string FileNameOf(MimeEntity entity, int number)
@@ -232,6 +234,7 @@ public sealed partial class MailBodyRenderer
 
     private static IEnumerable<MimeEntity> AttachmentEntities(MimeMessage message)
     {
+        string html = message.HtmlBody ?? string.Empty;
         foreach (MimeEntity entity in message.BodyParts)
         {
             if (entity is Multipart)
@@ -248,8 +251,8 @@ public sealed partial class MailBodyRenderer
                 continue;
             }
 
-            // Images the HTML embeds by Content-ID.
-            bool isInlineImage = entity.ContentType.MediaType == "image" && !string.IsNullOrEmpty(entity.ContentId) && !isDisposedAsAttachment;
+            // Images the HTML embeds by Content-ID. One it does not mention would be seen nowhere: that one is listed.
+            bool isInlineImage = entity.ContentType.MediaType == "image" && !isDisposedAsAttachment && Embeds(html, entity.ContentId?.Trim('<', '>'));
             if (isInlineImage)
             {
                 continue;
@@ -258,6 +261,10 @@ public sealed partial class MailBodyRenderer
             yield return entity;
         }
     }
+
+    private static bool Embeds(string html, string? contentId)
+        => !string.IsNullOrEmpty(contentId) && (html.Contains("cid:" + contentId, StringComparison.OrdinalIgnoreCase)
+            || html.Contains("cid:" + Uri.EscapeDataString(contentId), StringComparison.OrdinalIgnoreCase));
 
     private static long SizeOf(MimeEntity entity)
     {

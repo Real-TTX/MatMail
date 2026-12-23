@@ -319,8 +319,8 @@ public sealed class MailStore
     }
 
     /// <summary>
-    /// Deletes messages: into the trash folder of their mailbox, or for good when they already are in the trash (or when
-    /// <paramref name="permanent"/> is set). Returns the number of affected messages.
+    /// Deletes messages: into the trash folder of their mailbox, or for good with <paramref name="permanent"/>. One that lies in the trash already stays
+    /// there: whoever asks twice (a double click, two open windows) means the trash both times. Returns the number of affected messages.
     /// </summary>
     public async Task<int> DeleteAsync(IEnumerable<long> messageIds, bool permanent = false, CancellationToken cancel = default)
     {
@@ -339,8 +339,9 @@ public sealed class MailStore
         foreach (IGrouping<long, MailMessage> mailbox in messages.GroupBy(m => m.MailboxId))
         {
             MailFolder? trash = await _db.MailFolders.AsNoTracking().FirstOrDefaultAsync(f => f.MailboxId == mailbox.Key && f.Kind == FolderKind.Trash, cancel);
-            long[] toTrash = permanent || trash is null ? Array.Empty<long>() : mailbox.Where(m => kinds[m.FolderId] != FolderKind.Trash).Select(m => m.Id).ToArray();
-            long[] forever = mailbox.Select(m => m.Id).Except(toTrash).ToArray();
+            bool forGood = permanent || trash is null;
+            long[] toTrash = forGood ? [] : mailbox.Where(m => kinds[m.FolderId] != FolderKind.Trash).Select(m => m.Id).ToArray();
+            long[] forever = forGood ? mailbox.Select(m => m.Id).ToArray() : [];
 
             if (toTrash.Length > 0)
             {

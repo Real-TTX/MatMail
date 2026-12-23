@@ -23,8 +23,7 @@ public partial class WordsTests
 
     [Fact]
     public void One_and_several_have_a_text_each()
-        => AssertNone(German.Where(t => OneOrSeveral().IsMatch(t.Key) || OneOrSeveral().IsMatch(t.Value)),
-            "{0} attachment(s)", "{0} message(s) sent or saved.");   // the mail client
+        => AssertNone(German.Where(t => OneOrSeveral().IsMatch(t.Key) || OneOrSeveral().IsMatch(t.Value)));
 
     [Fact]
     public void A_German_text_is_short()

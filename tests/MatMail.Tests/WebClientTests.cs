@@ -227,7 +227,7 @@ public partial class ClientTextTests
         Assert.Equal("Entwurf gespeichert.", german["outboxSavedOne"]);
 
         // What reads the same in both languages is a word German has taken over; anything else was forgotten.
-        Assert.Equal(["Bcc", "Catch-all", "Cc", "Link", "OK", "Spam"], english.Where(t => t.Value == german[t.Key]).Select(t => t.Value).Distinct().Order(StringComparer.Ordinal));
+        Assert.Equal(["Bcc", "Cc", "Link", "OK", "Spam"], english.Where(t => t.Value == german[t.Key]).Select(t => t.Value).Distinct().Order(StringComparer.Ordinal));
 
         // A placeholder that is lost in the translation would be a hole in the sentence.
         Assert.Empty(english.Where(t => Placeholders(t.Value) != Placeholders(german[t.Key])).Select(t => t.Key));

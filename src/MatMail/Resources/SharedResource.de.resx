@@ -98,7 +98,6 @@
   <data name="{0} answers. People who can sign in: {3}." xml:space="preserve"><value>{0} antwortet. Personen, die sich anmelden können: {3}.</value></data>
   <data name="{0} app passwords still work." xml:space="preserve"><value>{0} App-Passwörter gelten weiter.</value></data>
   <data name="{0} asks for a code from your phone. Set it up now." xml:space="preserve"><value>{0} verlangt einen Code vom Smartphone. Richten Sie ihn jetzt ein.</value></data>
-  <data name="{0} attachment(s)" xml:space="preserve"><value>{0} Anhang/Anhänge</value></data>
   <data name="{0} attachments" xml:space="preserve"><value>{0} Anhänge</value></data>
   <data name="{0} belongs to no company here" xml:space="preserve"><value>{0} gehört hier zu keiner Firma</value></data>
   <data name="{0} blocked" xml:space="preserve"><value>{0} gesperrt</value></data>
@@ -153,7 +152,6 @@
   <data name="{0} matches" xml:space="preserve"><value>{0} Treffer</value></data>
   <data name="{0} may not send as {1} ({2})." xml:space="preserve"><value>{0} darf nicht als {1} senden ({2}).</value></data>
   <data name="{0} may not send through this server ({1} to {2})." xml:space="preserve"><value>{0} darf nicht über diesen Server senden ({1} an {2}).</value></data>
-  <data name="{0} message(s) sent or saved." xml:space="preserve"><value>{0} Nachricht(en) gesendet oder gespeichert.</value></data>
   <data name="{0} messages" xml:space="preserve"><value>{0} Nachrichten</value></data>
   <data name="{0} messages are tried again now." xml:space="preserve"><value>{0} Nachrichten werden jetzt erneut versucht.</value></data>
   <data name="{0} messages sent." xml:space="preserve"><value>{0} Nachrichten gesendet.</value></data>
@@ -568,13 +566,10 @@
   <data name="Delete {0}? The backups in it stay." xml:space="preserve"><value>{0} löschen? Die Backups darin bleiben erhalten.</value></data>
   <data name="Delete {0}? The backups it made stay." xml:space="preserve"><value>{0} löschen? Die erstellten Backups bleiben erhalten.</value></data>
   <data name="Delete {0}? The mail it fetched stays here." xml:space="preserve"><value>{0} löschen? Die abgeholten E-Mails bleiben hier.</value></data>
-  <data name="Delete all {0} selected messages for good? This cannot be undone." xml:space="preserve"><value>Alle {0} ausgewählten Nachrichten endgültig löschen? Das lässt sich nicht rückgängig machen.</value></data>
   <data name="Delete all messages in this folder for good?" xml:space="preserve"><value>Alle Nachrichten in diesem Ordner endgültig löschen?</value></data>
   <data name="Delete all spam now" xml:space="preserve"><value>Spam jetzt komplett löschen</value></data>
   <data name="Delete folder" xml:space="preserve"><value>Ordner löschen</value></data>
   <data name="Delete for good" xml:space="preserve"><value>Endgültig löschen</value></data>
-  <data name="Delete forever" xml:space="preserve"><value>Endgültig löschen</value></data>
-  <data name="Delete these messages for good? This cannot be undone." xml:space="preserve"><value>Diese Nachrichten endgültig löschen? Das lässt sich nicht rückgängig machen.</value></data>
   <data name="Delete this directory?" xml:space="preserve"><value>Dieses Verzeichnis löschen?</value></data>
   <data name="Delete this directory? {0} people stay and need a password to sign in." xml:space="preserve"><value>Dieses Verzeichnis löschen? {0} Personen bleiben und brauchen zum Anmelden ein Passwort.</value></data>
   <data name="Delete this directory? One person stays and needs a password to sign in." xml:space="preserve"><value>Dieses Verzeichnis löschen? Eine Person bleibt und braucht zum Anmelden ein Passwort.</value></data>
@@ -638,7 +633,6 @@
   <data name="Draft" xml:space="preserve"><value>Entwurf</value></data>
   <data name="Draft kept on this device. It is saved on the server as soon as you are back online." xml:space="preserve"><value>Entwurf auf diesem Gerät aufbewahrt. Er wird auf dem Server gespeichert, sobald Sie wieder online sind.</value></data>
   <data name="Draft saved." xml:space="preserve"><value>Entwurf gespeichert.</value></data>
-  <data name="Draft, not saved on the server yet" xml:space="preserve"><value>Entwurf, noch nicht auf dem Server gespeichert</value></data>
   <data name="Drafts" xml:space="preserve"><value>Entwürfe</value></data>
   <data name="Drop a message file here to read it (.eml, .msg)" xml:space="preserve"><value>Legen Sie hier eine Nachrichtendatei ab, um sie zu lesen (.eml, .msg)</value></data>
   <data name="Drop the backup file here or click to choose it" xml:space="preserve"><value>Backup-Datei hierher ziehen oder zum Auswählen klicken</value></data>
@@ -1027,7 +1021,6 @@
   <data name="Moved to the archive." xml:space="preserve"><value>Ins Archiv verschoben.</value></data>
   <data name="Moved to the inbox." xml:space="preserve"><value>In den Posteingang verschoben.</value></data>
   <data name="Moved to the trash." xml:space="preserve"><value>In den Papierkorb verschoben.</value></data>
-  <data name="Moved." xml:space="preserve"><value>Verschoben.</value></data>
   <data name="Moves an old account with all its folders into a mailbox." xml:space="preserve"><value>Zieht ein altes Konto mit allen Ordnern in ein Postfach um.</value></data>
   <data name="Mr" xml:space="preserve"><value>Herr</value></data>
   <data name="My account" xml:space="preserve"><value>Mein Konto</value></data>
@@ -1381,7 +1374,6 @@
   <data name="Save the current state first (recommended)" xml:space="preserve"><value>Zuerst den aktuellen Stand sichern (empfohlen)</value></data>
   <data name="Save to a folder" xml:space="preserve"><value>In einem Ordner speichern</value></data>
   <data name="Saved to “{0}”." xml:space="preserve"><value>In „{0}“ gespeichert.</value></data>
-  <data name="Saved to {0}." xml:space="preserve"><value>In {0} gespeichert.</value></data>
   <data name="Saving the database" xml:space="preserve"><value>Datenbank wird gesichert</value></data>
   <data name="Saving the files" xml:space="preserve"><value>Dateien werden gesichert</value></data>
   <data name="Saving…" xml:space="preserve"><value>Wird gespeichert …</value></data>
@@ -1714,6 +1706,7 @@
   <data name="The list shows one row per conversation." xml:space="preserve"><value>Die Liste zeigt eine Zeile je Unterhaltung.</value></data>
   <data name="The logo is larger than 512 KB." xml:space="preserve"><value>Das Logo ist größer als 512 KB.</value></data>
   <data name="The logo must be a PNG, JPEG, GIF, WebP or SVG picture." xml:space="preserve"><value>Das Logo muss ein PNG-, JPEG-, GIF-, WebP- oder SVG-Bild sein.</value></data>
+  <data name="The mail could not be loaded." xml:space="preserve"><value>Die Nachrichten konnten nicht geladen werden.</value></data>
   <data name="The mail of this account cannot be fetched." xml:space="preserve"><value>Die E-Mails dieses Kontos lassen sich nicht abholen.</value></data>
   <data name="The mail of this account is being fetched already." xml:space="preserve"><value>Die E-Mails dieses Kontos werden schon abgeholt.</value></data>
   <data name="The mail servers of {0} could not be looked up." xml:space="preserve"><value>Die Mailserver von {0} ließen sich nicht ermitteln.</value></data>
@@ -1747,7 +1740,6 @@
   <data name="The message on this page is selected." xml:space="preserve"><value>Die Nachricht auf dieser Seite ist ausgewählt.</value></data>
   <data name="The message was deleted." xml:space="preserve"><value>Die Nachricht wurde gelöscht.</value></data>
   <data name="The message was removed from the list." xml:space="preserve"><value>Die Nachricht wurde aus der Liste entfernt.</value></data>
-  <data name="The messages could not be loaded. Try again." xml:space="preserve"><value>Die Nachrichten konnten nicht geladen werden. Versuchen Sie es noch einmal.</value></data>
   <data name="The name is too long." xml:space="preserve"><value>Der Name ist zu lang.</value></data>
   <data name="The name must not be longer than 100 characters." xml:space="preserve"><value>Der Name darf höchstens 100 Zeichen lang sein.</value></data>
   <data name="The name of a header field has no blanks and no colon." xml:space="preserve"><value>Der Name eines Header-Felds enthält keine Leerzeichen und keinen Doppelpunkt.</value></data>

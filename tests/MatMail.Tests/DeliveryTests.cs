@@ -338,12 +338,14 @@ public class SubmissionTests : IAsyncLifetime
         {
             Raw = RawMail.Build("alice@example.test", "friend@outside.test", "Nope", "x"),
             EnvelopeFrom = "alice@example.test",
-            Recipients = new[] { "friend@outside.test" },
+            Recipients = new[] { "bob@example.test", "friend@outside.test" },
             TenantId = seed.Tenant.Id,
         });
 
         Assert.False(result.Accepted);
         Assert.Equal(new[] { "friend@outside.test" }, result.Rejected);
+        // Refused is refused for everybody: the colleague would get the message again at every further try.
+        Assert.False(await scope.ServiceProvider.GetRequiredService<MatMailDbContext>().MailMessages.AnyAsync(m => m.MailboxId == seed.BobMailbox.Id));
     }
 }
 

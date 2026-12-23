@@ -193,6 +193,30 @@ public sealed class CompanyRequestTests(PlatformFactory site) : IClassFixture<Pl
         }
     }
 
+    /// <summary>
+    /// Somebody else signs in in another tab. The page of the first one says so and keeps what is being written: a new token would let it go on, and send mail
+    /// from an address both may use under the wrong name.
+    /// </summary>
+    [DbFact]
+    public async Task The_page_of_somebody_who_signed_in_before_learns_that_it_is_somebody_else_now()
+    {
+        Place place = await SeedAsync();
+        HttpClient browser = await SignedInAsync();
+        JsonElement mine = await browser.GetFromJsonAsync<JsonElement>("/api/mail/csrf");
+        Assert.Equal(place.UserId, mine.GetProperty("userId").GetInt64());
+        Assert.Equal(HttpStatusCode.Redirect, (await SignIn.PostAsync(browser, "/Account", "/Account/Logout")).StatusCode);
+        await SignIn.LocalAsync(browser, "/Account/Login");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/mail/drafts") { Content = JsonContent.Create(new { from = FirstAddress, subject = "Written before" }) };
+        request.Headers.Add("X-CSRF-TOKEN", mine.GetProperty("token").GetString());
+        request.Headers.Add(MailApi.CompanyHeader, place.First.ToString());
+        HttpResponseMessage response = await browser.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("\"outdated\":true", await response.Content.ReadAsStringAsync());
+        Assert.NotEqual(place.UserId, (await browser.GetFromJsonAsync<JsonElement>("/api/mail/csrf")).GetProperty("userId").GetInt64());
+    }
+
     [DbFact]
     public async Task A_refused_request_of_a_platform_administrator_is_not_in_the_log_of_the_company_that_is_open()
     {

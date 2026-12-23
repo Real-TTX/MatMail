@@ -81,12 +81,13 @@ public static class MailApi
         api.MapPost("/push/test", PushTest);
     }
 
-    private static IResult Csrf(HttpContext http, IAntiforgery antiforgery)
+    private static IResult Csrf(HttpContext http, IAntiforgery antiforgery, CurrentUser current)
     {
         // The headers the anti-forgery service sets itself: with the same values it does not complain about overriding them.
         http.Response.Headers.CacheControl = "no-cache, no-store";
         http.Response.Headers.Pragma = "no-cache";
-        return Results.Ok(new { token = antiforgery.GetAndStoreTokens(http).RequestToken });
+        // Whose token it is: a page that has been open for a while must not go on as somebody else who signed in in another window.
+        return Results.Ok(new { token = antiforgery.GetAndStoreTokens(http).RequestToken, userId = current.UserId });
     }
 
     private static IResult PushConfigOf(PushService push) => Results.Ok(new PushConfigDto(push.Enabled, push.Enabled ? push.PublicKey : null));
@@ -146,7 +147,7 @@ public static class MailApi
             }
             catch (AntiforgeryValidationException)
             {
-                return new Failure("The page is out of date. Reload it and try again.");
+                return new Failure("The page is out of date. Reload it and try again.", outdated: true);
             }
         }
 
@@ -1158,13 +1159,13 @@ public static class MailApi
     /// <summary>What a person is told who puts mail into a mailbox that has reached its storage limit (translated by <see cref="Failure"/>).</summary>
     private const string MailboxFullText = "This mailbox is full: it takes no new mail until something is deleted.";
 
-    private sealed class Failure(string? message) : IResult
+    private sealed class Failure(string? message, bool outdated = false) : IResult
     {
         public Task ExecuteAsync(HttpContext http)
         {
             var localizer = http.RequestServices.GetRequiredService<IStringLocalizer<SharedResource>>();
             string text = string.IsNullOrEmpty(message) ? string.Empty : localizer[message].Value;
-            return Results.BadRequest(new { error = text }).ExecuteAsync(http);
+            return (outdated ? Results.BadRequest(new { error = text, outdated }) : Results.BadRequest(new { error = text })).ExecuteAsync(http);
         }
     }
 }

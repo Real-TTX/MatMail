@@ -256,6 +256,13 @@ public sealed class MailSubmission
             return new SubmissionResult(false, RecipientMailboxFull, 0, 0, full, Temporary: true);
         }
 
+        // Who carries it out is clear before anybody gets a copy: refused only then, the local recipients would have it already, and again at every further try.
+        MailAccount? account = external.Count == 0 ? null : await _routing.ResolveAccountAsync(request.TenantId, request.EnvelopeFrom, request.Rule, cancel);
+        if (external.Count > 0 && account is null && !_config.Queue.AllowDirectDelivery)
+        {
+            return new SubmissionResult(false, "No external account sends for this sender.", 0, 0, external);
+        }
+
         TransferChannel channel = request.Source switch
         {
             SubmissionSource.Web => TransferChannel.WebClient,
@@ -305,12 +312,6 @@ public sealed class MailSubmission
         int queued = 0;
         if (external.Count > 0)
         {
-            MailAccount? account = await _routing.ResolveAccountAsync(request.TenantId, request.EnvelopeFrom, request.Rule, cancel);
-            if (account is null && !_config.Queue.AllowDirectDelivery)
-            {
-                return new SubmissionResult(false, "No external account sends for this sender.", localCopies, 0, external);
-            }
-
             await _queue.EnqueueAsync(
                 request.TenantId, account?.Id, request.EnvelopeFrom, external, clean, message.Subject ?? string.Empty, request.MailboxId, request.SenderUserId,
                 new TransferOrigin(channel, request.Peer, request.RemoteIp), cancel);

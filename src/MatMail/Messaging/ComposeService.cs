@@ -15,6 +15,12 @@ namespace MatMail.Messaging;
 /// <summary>Everything the compose window edits.</summary>
 public sealed class ComposeModel
 {
+    /// <summary>
+    /// The name the client gave this message (32 hexadecimal digits), the same at every try: the Message-ID is made of it. When the answer to a try got
+    /// lost, the next one does not send the message again, and does not leave a second draft.
+    /// </summary>
+    public string? Key { get; set; }
+
     /// <summary>The saved draft this window continues (it is replaced on every save and removed on send).</summary>
     public long? DraftId { get; set; }
 
@@ -51,6 +57,9 @@ public sealed record ComposeResult(bool Ok, string? Error, long? DraftId = null)
 /// </summary>
 public sealed partial class ComposeService
 {
+    /// <summary>Two tries of one message wait for each other (the first may still run while the client, without an answer, starts the second).</summary>
+    private static readonly SemaphoreSlim[] Turns = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1)).ToArray();
+
     private readonly MailAccessService _access;
     private readonly MailSubmission _submission;
     private readonly MailStore _store;
@@ -101,10 +110,24 @@ public sealed partial class ComposeService
             return new ComposeResult(false, "Too many recipients.");
         }
 
+        string messageId = MessageIdFor(identity, model.Key);
+        return await InTurnAsync(messageId, () => SendOnceAsync(user, identity, model, messageId, to.Concat(cc).Concat(bcc).Select(a => a.Address).ToList(), cancel), cancel);
+    }
+
+    private async Task<ComposeResult> SendOnceAsync(
+        MailUser user, SendIdentity identity, ComposeModel model, string messageId, List<string> recipients, CancellationToken cancel)
+    {
+        // An earlier try went out and only its answer got lost: the copy in "Sent" says so.
+        if (await CopiesOf(identity, messageId).AnyAsync(m => m.Folder!.Kind == FolderKind.Sent, cancel))
+        {
+            await AfterSendAsync(user, identity, model, messageId, cancel);
+            return new ComposeResult(true, null);
+        }
+
         MimeMessage message;
         try
         {
-            message = await BuildAsync(user, identity, model, cancel);
+            message = await BuildAsync(user, identity, model, messageId, cancel);
         }
         catch (InvalidOperationException ex)
         {
@@ -117,18 +140,19 @@ public sealed partial class ComposeService
             return new ComposeResult(false, "The message is too large.");
         }
 
+        // From here on it goes to the end even when the client hangs up: stopped half way, some would have it and some not.
         SubmissionResult result = await _submission.SubmitAsync(new SubmissionRequest
         {
             Raw = raw,
             EnvelopeFrom = identity.Alias.Address,
-            Recipients = to.Concat(cc).Concat(bcc).Select(a => a.Address).ToList(),
+            Recipients = recipients,
             TenantId = user.TenantId,
             MailboxId = identity.Mailbox.Id,
             SenderUserId = user.UserId,
             SaveToSent = true,
             Source = SubmissionSource.Web,
             Peer = user.AccountName,
-        }, cancel);
+        }, CancellationToken.None);
 
         if (!result.Accepted)
         {
@@ -142,7 +166,7 @@ public sealed partial class ComposeService
             return new ComposeResult(false, result.Error ?? "The message could not be sent.");
         }
 
-        await AfterSendAsync(user, model, cancel);
+        await AfterSendAsync(user, identity, model, messageId, CancellationToken.None);
         return new ComposeResult(true, null);
     }
 
@@ -155,10 +179,16 @@ public sealed partial class ComposeService
             return new ComposeResult(false, "You are not allowed to send as this address.");
         }
 
+        string messageId = MessageIdFor(identity, model.Key);
+        return await InTurnAsync(messageId, () => SaveDraftOnceAsync(user, identity, model, messageId, cancel), cancel);
+    }
+
+    private async Task<ComposeResult> SaveDraftOnceAsync(MailUser user, SendIdentity identity, ComposeModel model, string messageId, CancellationToken cancel)
+    {
         MimeMessage message;
         try
         {
-            message = await BuildAsync(user, identity, model, cancel, forDraft: true);
+            message = await BuildAsync(user, identity, model, messageId, cancel, forDraft: true);
         }
         catch (InvalidOperationException ex)
         {
@@ -173,7 +203,29 @@ public sealed partial class ComposeService
 
         MailMessage saved = await _store.AddAsync(drafts.Id, new NewMessage(MimeSerializer.ToBytes(message)) { IsDraft = true, IsRead = true }, cancel);
         await RemoveDraftAsync(user, model.DraftId, saved.Id, cancel);
+        await RemoveDraftsOfAsync(identity, messageId, saved.Id, cancel);
         return new ComposeResult(true, null, saved.Id);
+    }
+
+    /// <summary>The Message-ID of a message: made of the name the client gave it, or a new one (an earlier version of the client gives none).</summary>
+    private string MessageIdFor(SendIdentity identity, string? key)
+    {
+        string id = MimeUtils.GenerateMessageId(MailAddresses.DomainOf(identity.Alias.Address) is { Length: > 0 } domain ? domain : _config.Server.Hostname);
+        return key is not null && ClientKey().IsMatch(key) ? key + id[id.LastIndexOf('@')..] : id;
+    }
+
+    private static async Task<ComposeResult> InTurnAsync(string messageId, Func<Task<ComposeResult>> work, CancellationToken cancel)
+    {
+        SemaphoreSlim turn = Turns[(uint)messageId.GetHashCode() % Turns.Length];
+        await turn.WaitAsync(cancel);
+        try
+        {
+            return await work();
+        }
+        finally
+        {
+            turn.Release();
+        }
     }
 
     public async Task DiscardDraftAsync(MailUser user, long draftId, CancellationToken cancel = default)
@@ -326,7 +378,7 @@ public sealed partial class ComposeService
     // Building
     // ---------------------------------------------------------------------------------------------------------------
 
-    private async Task<MimeMessage> BuildAsync(MailUser user, SendIdentity identity, ComposeModel model, CancellationToken cancel, bool forDraft = false)
+    private async Task<MimeMessage> BuildAsync(MailUser user, SendIdentity identity, ComposeModel model, string messageId, CancellationToken cancel, bool forDraft = false)
     {
         var message = new MimeMessage();
         string fromName = identity.IsOwn ? user.DisplayName : identity.Mailbox.Name;
@@ -348,7 +400,7 @@ public sealed partial class ComposeService
         message.Bcc.AddRange(ParseAddresses(model.Bcc));
         message.Subject = model.Subject?.Trim() ?? string.Empty;
         message.Date = DateTimeOffset.Now;
-        message.MessageId = MimeUtils.GenerateMessageId(MailAddresses.DomainOf(identity.Alias.Address) is { Length: > 0 } domain ? domain : _config.Server.Hostname);
+        message.MessageId = messageId;
         message.Headers.Add("X-Mailer", "MatMail");
         if (!string.IsNullOrWhiteSpace(model.InReplyTo))
         {
@@ -429,9 +481,10 @@ public sealed partial class ComposeService
     }
 
     /// <summary>After sending: remove the draft, mark the original answered/forwarded, forget the uploads.</summary>
-    private async Task AfterSendAsync(MailUser user, ComposeModel model, CancellationToken cancel)
+    private async Task AfterSendAsync(MailUser user, SendIdentity identity, ComposeModel model, string messageId, CancellationToken cancel)
     {
         await RemoveDraftAsync(user, model.DraftId, null, cancel);
+        await RemoveDraftsOfAsync(identity, messageId, null, cancel);
         foreach (string id in model.AttachmentIds)
         {
             _staging.Delete(user.UserId, id);
@@ -466,6 +519,22 @@ public sealed partial class ComposeService
         {
             await _store.DeleteAsync(new[] { id }, permanent: true, cancel);
         }
+    }
+
+    /// <summary>Drafts of this very message the client knows nothing of, because the answer to saving them got lost.</summary>
+    private async Task RemoveDraftsOfAsync(SendIdentity identity, string messageId, long? except, CancellationToken cancel)
+    {
+        long[] drafts = await CopiesOf(identity, messageId).Where(m => m.IsDraft && m.Id != except).Select(m => m.Id).ToArrayAsync(cancel);
+        if (drafts.Length > 0)
+        {
+            await _store.DeleteAsync(drafts, permanent: true, cancel);
+        }
+    }
+
+    private IQueryable<MailMessage> CopiesOf(SendIdentity identity, string messageId)
+    {
+        string header = "<" + messageId + ">";   // as the parser stores it
+        return _db.MailMessages.AsNoTracking().Where(m => m.MailboxId == identity.Mailbox.Id && m.MessageIdHeader == header);
     }
 
     private async Task<IEnumerable<string>> OwnAddressesAsync(MailUser user, CancellationToken cancel)
@@ -568,4 +637,7 @@ public sealed partial class ComposeService
 
     [GeneratedRegex(@"src=""data:(image/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)""", RegexOptions.IgnoreCase)]
     private static partial Regex DataImage();
+
+    [GeneratedRegex("^[0-9a-f]{32}$")]
+    private static partial Regex ClientKey();
 }

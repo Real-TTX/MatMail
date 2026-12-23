@@ -158,6 +158,13 @@ public partial class ClientTextTests
     [GeneratedRegex("""(?<![\w.])(?:App\.)?(?:T|text)\("(\w+)"[,)]""")]
     private static partial Regex Named();
 
+    /// <summary>A call that chooses, T(shared ? "sharedMailboxes" : "otherMailboxes"), and the tables such a call looks into, ACCESS_TEXT = { Read: "accessRead" }.</summary>
+    [GeneratedRegex("""(?:(?<![\w.])(?:App\.)?(?:T|text)\((?!")|_TEXT = )(?:\{[^}]*\}|\([^)]*\)|[^,()\n{}])+""")]
+    private static partial Regex Choosing();
+
+    [GeneratedRegex("[?:|] ?\"(\\w+)\"")]
+    private static partial Regex Chosen();
+
     [GeneratedRegex("""App\.count\("(\w+)",""")]
     private static partial Regex Counted();
 
@@ -166,9 +173,12 @@ public partial class ClientTextTests
     public void Every_text_a_script_asks_for_is_handed_over()
     {
         IReadOnlyDictionary<string, string> texts = Texts("en-US");
-        string[] asked = Named().Matches(Scripts()).Select(m => m.Groups[1].Value).Distinct().ToArray();
+        string scripts = Scripts();
+        string[] chosen = Choosing().Matches(scripts).SelectMany(m => Chosen().Matches(m.Value)).Select(m => m.Groups[1].Value).ToArray();
+        string[] asked = Named().Matches(scripts).Select(m => m.Groups[1].Value).Concat(chosen).Distinct().ToArray();
 
         Assert.True(asked.Length > 100, $"only {asked.Length} texts found in the scripts");
+        Assert.Superset(new HashSet<string> { "sharedMailboxes", "accessRead", "reportSpam", "belongsNoLonger" }, chosen.ToHashSet());
         Assert.DoesNotContain(asked, key => !texts.ContainsKey(key));
     }
 
@@ -346,6 +356,70 @@ public class ComposeTests : IAsyncLifetime
             Assert.False(await db.MailMessages.AnyAsync(m => m.IsDraft));
         }
     }
+
+    /// <summary>The connection is cut while the server works: the client has no answer and sends the message again as soon as it is back.</summary>
+    [DbFact]
+    public async Task A_message_whose_answer_got_lost_is_not_sent_a_second_time()
+    {
+        (MailUser alice, IServiceScope scope) = await ScopeAsync(_seed.Alice);
+        using (scope)
+        {
+            var staging = scope.ServiceProvider.GetRequiredService<AttachmentStaging>();
+            StagedAttachment staged = await staging.SaveAsync(alice.UserId, "plan.txt", "text/plain", new MemoryStream("plan"u8.ToArray()), 1024);
+            var model = new ComposeModel
+            {
+                Key = NewKey(), From = "alice@example.test", To = { "bob@example.test", "friend@outside.test" }, Subject = "Once", Html = "<p>x</p>", AttachmentIds = { staged.Id },
+            };
+
+            ComposeResult[] tries = await Task.WhenAll(SendAsync(model), SendAsync(model));   // the first one is still running when the second one starts
+            ComposeResult later = await SendAsync(model);
+
+            Assert.All(tries.Append(later), t => Assert.True(t.Ok, t.Error));
+            Assert.Equal((1, 1, 1), await CountAsync("Once"));
+
+            model.Key = NewKey();
+            model.AttachmentIds.Clear();
+            Assert.True((await SendAsync(model)).Ok);
+            Assert.Equal((2, 2, 2), await CountAsync("Once"));   // written on after a try: another message
+        }
+
+        async Task<ComposeResult> SendAsync(ComposeModel model)
+        {
+            using IServiceScope request = _host.ScopeAs(_seed.Alice);
+            return await request.ServiceProvider.GetRequiredService<ComposeService>().SendAsync(alice, model);
+        }
+
+        async Task<(int Received, int Sent, int Queued)> CountAsync(string subject)
+        {
+            using IServiceScope check = _host.ScopeAs(_seed.Alice);
+            var db = check.ServiceProvider.GetRequiredService<MatMailDbContext>();
+            return (await db.MailMessages.CountAsync(m => m.MailboxId == _seed.BobMailbox.Id && m.Subject == subject),
+                await db.MailMessages.CountAsync(m => m.MailboxId == _seed.AliceMailbox.Id && m.Folder!.Kind == FolderKind.Sent && m.Subject == subject),
+                await db.OutboundMessages.CountAsync(m => m.Subject == subject));
+        }
+    }
+
+    [DbFact]
+    public async Task A_draft_whose_answer_got_lost_is_replaced_and_goes_when_the_message_is_sent()
+    {
+        (MailUser alice, IServiceScope scope) = await ScopeAsync(_seed.Alice);
+        using (scope)
+        {
+            var compose = scope.ServiceProvider.GetRequiredService<ComposeService>();
+            var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+            var model = new ComposeModel { Key = NewKey(), From = "alice@example.test", To = { "bob@example.test" }, Subject = "Draft", Html = "<p>First</p>" };
+
+            Assert.True((await compose.SaveDraftAsync(alice, model)).Ok);
+            model.Html = "<p>Second</p>";
+            ComposeResult second = await compose.SaveDraftAsync(alice, model);   // the number of the first one never arrived
+            Assert.Equal(second.DraftId, (await db.MailMessages.AsNoTracking().SingleAsync(m => m.IsDraft)).Id);
+
+            Assert.True((await compose.SendAsync(alice, model)).Ok);
+            Assert.False(await db.MailMessages.AnyAsync(m => m.IsDraft));
+        }
+    }
+
+    private static string NewKey() => Guid.NewGuid().ToString("N");
 
     [DbFact]
     public async Task Contact_suggestions_know_the_directory_and_past_correspondents()

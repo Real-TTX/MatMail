@@ -481,6 +481,28 @@ public class TenantMembershipTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task Whoever_declines_is_known_to_the_company_by_the_invited_address_only()
+    {
+        const string second = $"sales@{TestHost.Domain}";
+        await ChangeAsync(async db =>
+        {
+            long box = await db.Mailboxes.IgnoreQueryFilters().Where(m => m.OwnerUserId == _carol.Id).Select(m => m.Id).SingleAsync();
+            db.MailboxAliases.Add(new MailboxAlias { TenantId = _a, MailboxId = box, Address = second });
+            await db.SaveChangesAsync();
+        });
+        TenantInvitation invitation = await InviteAsync(second);
+
+        using (IServiceScope scope = As(_carol, _a))
+        {
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<MembershipService>().DeclineAsync(invitation.Id));
+        }
+
+        ActivityLog line = await DbAsync(db => db.ActivityLogs.AsNoTracking().SingleAsync(a => a.TenantId == _b.Id && a.Message.Contains("declined")));
+        Assert.Equal(($"'{second}' declined the invitation to join the tenant.", null), (line.Message, line.UserId));
+        Assert.False(await DbAsync(db => db.ActivityLogs.AnyAsync(a => a.TenantId == _b.Id && a.Message.Contains(Carol))));
+    }
+
+    [DbFact]
     public async Task An_invitation_works_once_and_not_after_it_expired_was_revoked_or_the_tenant_was_switched_off()
     {
         TenantInvitation expired = await InviteAsync(Carol);

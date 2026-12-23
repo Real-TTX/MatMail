@@ -393,7 +393,8 @@ public sealed class MembershipService(
         }
 
         cache.InvalidateUser(userId);
-        await log.InfoAsync(ActivityCategory.Auth, $"'{user.AccountName}' declined the invitation to join the tenant.", tenantId: invitation.TenantId, userId: userId);
+        // By the name they were invited by: the tenant is not told who has it, and which other address is theirs, when they do not want to come.
+        await log.InfoAsync(ActivityCategory.Auth, $"'{invitation.Identifier}' declined the invitation to join the tenant.", tenantId: invitation.TenantId);
         return null;
     }
 

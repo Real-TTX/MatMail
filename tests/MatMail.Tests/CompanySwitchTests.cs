@@ -407,9 +407,7 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         await browser.GetStringAsync("/Account");   // reads the notice of the change
 
         HttpResponseMessage answer = await SignIn.PostAsync(browser, before, "/Admin/Domains/Edit", new() { ["Input.Name"] = "wrong-tab-too.example" });
-        Assert.Equal("/Admin", answer.Headers.Location!.OriginalString);
-        Assert.Equal("/Account", await EndsAtAsync(browser, "/Admin"));
-        await SignIn.PostAsync(browser, before, "/Admin/Domains/Edit", new() { ["Input.Name"] = "wrong-tab-too.example" });
+        Assert.Equal("/Account", answer.Headers.Location!.OriginalString);
         Assert.Contains($"You are working in {await NameAsync(south)} now. Nothing was changed.", await browser.GetStringAsync("/Account"));
 
         // with the number of the open company it is the right that is missing, and nobody without a session gets as far as this

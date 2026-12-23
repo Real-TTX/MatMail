@@ -15,7 +15,8 @@ public sealed class CompanyFormMiddleware(RequestDelegate next)
 {
     public const string NothingChanged = "You are working in {0} now. Nothing was changed.";
 
-    private static readonly string[] Areas = ["/Admin", "/Account/Rules"];
+    private const string Administration = "/Admin";
+    private static readonly string[] Areas = [Administration, "/Account/Rules"];
 
     public async Task InvokeAsync(HttpContext http, CurrentUser current, IStringLocalizer<SharedResource> l)
     {
@@ -38,7 +39,7 @@ public sealed class CompanyFormMiddleware(RequestDelegate next)
         else
         {
             http.Notify(string.Format(l[NothingChanged].Value, current.TenantName), NoticeKind.Warn);
-            http.Response.Redirect(area);
+            http.Response.Redirect(area == Administration && !current.CanAdminister ? "/Account" : area);   // the dashboard would only say "No access"
         }
     }
 

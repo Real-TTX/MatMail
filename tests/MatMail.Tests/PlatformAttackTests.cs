@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Headers;
 using System.Security.Claims;
-using System.Text;
 using MatMail.Data;
 using MatMail.Platform;
 using MatMail.Services;
@@ -366,8 +364,11 @@ public sealed class PlatformAttackTests(PlatformFactory site) : IClassFixture<Pl
     private static async Task<HttpResponseMessage> PostBrandingAsync(HttpClient browser, string field, string value)
     {
         using var form = new MultipartFormDataContent();
-        form.Add(new StringContent(SignInToken(await browser.GetStringAsync("/Admin/Branding")), Encoding.UTF8, new MediaTypeHeaderValue("text/plain")), "__RequestVerificationToken");
-        form.Add(new StringContent(value), "Input." + field);
+        foreach ((string name, string hidden) in (await SignIn.HiddenFieldsAsync(browser, "/Admin/Branding")).Append(new("Input." + field, value)))
+        {
+            form.Add(new StringContent(hidden), name);
+        }
+
         return await browser.PostAsync("/Admin/Branding", form);
     }
 }

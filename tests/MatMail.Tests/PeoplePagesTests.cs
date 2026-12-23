@@ -912,7 +912,7 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
         string page = $"/Admin/Mailboxes/Address?mailboxId={box}";
 
         string html = await PageAsync(await (await FormAsync(company.Browser, page)).With("Input.Address", kim.Email).SendAsync(company.Browser));
-        Assert.Equal("Kim signs in with this address. Enter another e-mail there first.", ErrorAt(html, "Address"));
+        Assert.Equal($"Kim signs in with {kim.Email}. Enter another e-mail there first.", ErrorAt(html, "Address"));
         Assert.Contains($"/Admin/Users/Edit?id={kim.Id}\"", html);
 
         // somebody elsewhere whose e-mail is in our domain: that it is taken, not by whom

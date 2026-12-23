@@ -8,7 +8,7 @@ using Microsoft.Extensions.Localization;
 namespace MatMail.Pages.Admin.Mailboxes;
 
 /// <summary>Adds an address to a mailbox, or changes one.</summary>
-public class AddressModel(MailboxService mailboxes, AccountNames names, CurrentUser currentUser, IStringLocalizer<SharedResource> l) : PageModel
+public class AddressModel(MailboxService mailboxes, AccountNames names, PeopleService people, CurrentUser currentUser, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public long MailboxId { get; set; }
@@ -67,6 +67,13 @@ public class AddressModel(MailboxService mailboxes, AccountNames names, CurrentU
             ModelState.AddModelError("Input.SendAccountId", l["The account does not exist."]);
         }
 
+        // Another address: the answer says whether somebody has it, also somebody of another company.
+        if (_addresses.FirstOrDefault(a => a.Id == Id)?.Address != MailAddresses.Normalize(Input.Address)
+            && !await people.MayAskAboutAsync(Input.Address ?? string.Empty, HttpContext.RequestAborted))
+        {
+            ModelState.AddModelError("Input.Address", l[PeopleService.TooManyMessage]);
+        }
+
         if (!ModelState.IsValid)
         {
             return Page();
@@ -78,19 +85,14 @@ public class AddressModel(MailboxService mailboxes, AccountNames names, CurrentU
             : await mailboxes.AddAddressAsync(_mailbox!, input.Address, input.IsPrimary, input.CanSend, input.SendAccountId, input.RegisterDomain);
         if (error is not null)
         {
-            ModelState.AddModelError("Input.Address", await ExplainAsync(error));
+            AddressRefusal refusal = await AddressRefusal.OfAsync(names, error, Input.Address, HttpContext.RequestAborted);
+            Holder = refusal.Holder;
+            ModelState.AddModelError("Input.Address", refusal.Text(l));
             return Page();
         }
 
         this.Notify(l[IsEdit ? "The address was saved." : "The address was added."].Value);
         return RedirectToPage("Addresses", new { Id = MailboxId });
-    }
-
-    /// <summary>Who signs in with the address is only told about somebody of this company.</summary>
-    private async Task<string> ExplainAsync(string error)
-    {
-        Holder = error == AccountNames.AddressSignsIn ? await names.HolderHereAsync(Input.Address ?? string.Empty) : null;
-        return Holder is null ? l[error].Value : string.Format(l["{0} signs in with this address. Enter another e-mail there first."].Value, Holder.Name);
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()

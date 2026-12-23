@@ -384,7 +384,8 @@ public class MailboxQuotaWebTests : IAsyncLifetime
         IServiceProvider services = scope.ServiceProvider;
         EditModel page = new(
             services.GetRequiredService<MailboxService>(), services.GetRequiredService<MailboxAccessService>(), services.GetRequiredService<MailboxUsageService>(),
-            services.GetRequiredService<AccountNames>(), services.GetRequiredService<CurrentUser>(), services.GetRequiredService<IStringLocalizer<SharedResource>>()) { Id = id };
+            services.GetRequiredService<AccountNames>(), services.GetRequiredService<PeopleService>(), services.GetRequiredService<CurrentUser>(),
+            services.GetRequiredService<IStringLocalizer<SharedResource>>()) { Id = id };
         return Prepare(page);
     }
 

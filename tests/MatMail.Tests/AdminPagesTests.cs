@@ -243,4 +243,86 @@ public sealed class AdminPagesTests(PlatformFactory site) : PeoplePagesFixture(s
         Assert.DoesNotContain(offer, html);
         Assert.Equal("/Admin/Mailboxes", Target(await company.Browser.GetAsync(offer)));   // what stood behind the button
     }
+
+    /// <summary>"Somebody signs in with this address" says who has an account in another company, wherever it stands.</summary>
+    [DbFact]
+    public async Task The_address_of_a_mailbox_counts_as_a_look_up_too()
+    {
+        (Company company, Company other) = (await CompanyAsync(), await CompanyAsync());
+        string claimed = $"u{Guid.NewGuid().ToString("N")[..8]}.test", known = $"sven@{claimed}";
+        await WorkAsync(async (_, db) =>
+        {
+            db.Domains.Add(new Domain { TenantId = company.Id, Name = claimed });   // nobody has confirmed it
+            return await db.SaveChangesAsync();
+        });
+        await PersonAsync(other.Id, $"sven@{other.Domain}", "Sven");
+        await ReadAsync(db => db.Users.IgnoreQueryFilters().Where(u => u.Email == $"sven@{other.Domain}").ExecuteUpdateAsync(s => s.SetProperty(u => u.Email, known).SetProperty(u => u.EmailConfirmedDate, DateTime.UtcNow)));
+        long info = await SharedAsync(company.Id, "Info", $"info@{company.Domain}");
+        string addressPage = $"/Admin/Mailboxes/Address?mailboxId={info}";
+
+        // An answer costs a try, also on the way: one is left, and it is taken.
+        Assert.Equal(AccountNames.AddressSignsIn, await TypeAsync(addressPage, "Address", known));
+        await WorkAsync((services, _) =>
+        {
+            var tries = services.GetRequiredService<TryLimiter>();
+            int left = 0;
+            while (tries.Allow("people-lookup", company.Ada.Id, 30, TimeSpan.FromHours(1)))
+            {
+                left++;
+            }
+
+            Assert.Equal(29, left);
+            return Task.FromResult(0);
+        });
+
+        foreach (string address in new[] { known, $"nobody@{claimed}" })
+        {
+            Assert.Equal(PeopleService.TooManyMessage, await TypeAsync(addressPage, "Address", address));
+            Assert.Equal(PeopleService.TooManyMessage, await TypeAsync("/Admin/Mailboxes/Edit", "Address", address));
+            PageForm person = (await FormAsync(company.Browser, New)).With("Input.DisplayName", "Kim").With("Input.Email", $"kim@{company.Domain}").With("Input.Password", Password)
+                .With("Input.PrimaryAddress", address);
+            Assert.Equal(PeopleService.TooManyMessage, ErrorAt(await PageAsync(await person.SendAsync(company.Browser)), "PrimaryAddress"));
+        }
+
+        Assert.Null(await UserAsync($"kim@{company.Domain}"));
+
+        // in the own domain nothing is counted, and an address that stays as it is asks nothing
+        Assert.Equal(string.Empty, await TypeAsync(addressPage, "Address", $"sales@{company.Domain}"));
+        long id = await WorkAsync(async (services, db) =>
+        {
+            Mailbox box = await db.Mailboxes.IgnoreQueryFilters().SingleAsync(m => m.Id == info);
+            Assert.Null(await services.GetRequiredService<MailboxService>().AddAddressAsync(box, $"old@{claimed}", isPrimary: false));
+            return await db.MailboxAliases.IgnoreQueryFilters().Where(a => a.Address == $"old@{claimed}").Select(a => a.Id).SingleAsync();
+        });
+        PageForm same = await FormAsync(company.Browser, $"{addressPage}&id={id}");
+        Assert.Equal($"old@{claimed}", same["Input.Address"]);
+        Assert.StartsWith("/Admin/Mailboxes/Addresses", Target(await same.SendAsync(company.Browser)), StringComparison.OrdinalIgnoreCase);
+
+        async Task<string> TypeAsync(string page, string field, string address)
+        {
+            HttpResponseMessage answer = await (await FormAsync(company.Browser, page)).With("Input.Name", "Sales").With("Input.Address", address).SendAsync(company.Browser);
+            return answer.StatusCode == HttpStatusCode.Redirect ? string.Empty : ErrorAt(await PageAsync(answer), field);
+        }
+    }
+
+    /// <summary>The limit is for somebody who types: a directory with a whole department goes on giving each their address.</summary>
+    [DbFact]
+    public async Task An_import_is_no_look_up()
+    {
+        Company company = await CompanyAsync();
+        string claimed = $"u{Guid.NewGuid().ToString("N")[..8]}.test";
+        await WorkAsync(async (services, db) =>
+        {
+            db.Domains.Add(new Domain { TenantId = company.Id, Name = claimed });
+            await db.SaveChangesAsync();
+            services.GetRequiredService<CurrentUser>().RunAs(company.Ada.Id, company.Id, false, Permissions.All);
+            var mailboxes = services.GetRequiredService<MailboxService>();
+            for (int i = 0; i < 40; i++)
+            {
+                Assert.Null((await mailboxes.CreateSharedAsync($"Box {i}", $"box{i}@{claimed}")).Error);
+            }
+
+            return 0;
+        });
+    }
 }

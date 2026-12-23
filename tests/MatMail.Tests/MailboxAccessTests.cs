@@ -430,7 +430,8 @@ public class MailboxAccessTests : IAsyncLifetime
             var http = new DefaultHttpContext();
             var page = new EditModel(
                 services.GetRequiredService<MailboxService>(), services.GetRequiredService<MailboxAccessService>(), services.GetRequiredService<MailboxUsageService>(),
-                services.GetRequiredService<AccountNames>(), services.GetRequiredService<CurrentUser>(), services.GetRequiredService<IStringLocalizer<SharedResource>>())
+                services.GetRequiredService<AccountNames>(), services.GetRequiredService<PeopleService>(), services.GetRequiredService<CurrentUser>(),
+                services.GetRequiredService<IStringLocalizer<SharedResource>>())
             {
                 Id = _seed.AliceMailbox.Id, PageContext = new PageContext { HttpContext = http },
                 Input = new EditModel.InputModel { Name = "Alice", Type = nameof(MailboxType.Personal), OwnerUserId = personId, IsActive = true },

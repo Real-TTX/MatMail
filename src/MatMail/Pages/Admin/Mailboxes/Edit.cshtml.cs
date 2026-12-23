@@ -10,7 +10,8 @@ namespace MatMail.Pages.Admin.Mailboxes;
 
 /// <summary>Creates a mailbox with its first address, or changes the general data of one.</summary>
 public class EditModel(
-    MailboxService mailboxes, MailboxAccessService access, MailboxUsageService usageService, AccountNames names, CurrentUser current, IStringLocalizer<SharedResource> l) : PageModel
+    MailboxService mailboxes, MailboxAccessService access, MailboxUsageService usageService, AccountNames names, PeopleService people, CurrentUser current,
+    IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
@@ -145,6 +146,12 @@ public class EditModel(
             ModelState.AddModelError("Input.Address", l[UserService.EmailMissing]);
         }
 
+        // The answer says whether somebody has the address, also somebody of another company.
+        if (ModelState.IsValid && address is not null && !await people.MayAskAboutAsync(address, HttpContext.RequestAborted))
+        {
+            ModelState.AddModelError("Input.Address", l[PeopleService.TooManyMessage]);
+        }
+
         if (!ModelState.IsValid)
         {
             return Page();
@@ -207,11 +214,11 @@ public class EditModel(
         return RedirectToPage("Index");
     }
 
-    /// <summary>Who signs in with an address is only told about somebody of this company.</summary>
     private async Task<IActionResult> RefuseAsync(string field, string error, string? address)
     {
-        Holder = error == AccountNames.AddressSignsIn && address is not null ? await names.HolderHereAsync(address, HttpContext.RequestAborted) : null;
-        ModelState.AddModelError(field, Holder is null ? l[error].Value : string.Format(l["{0} signs in with {1}. Enter another e-mail there first."].Value, Holder.Name, address));
+        AddressRefusal refusal = await AddressRefusal.OfAsync(names, error, address, HttpContext.RequestAborted);
+        Holder = refusal.Holder;
+        ModelState.AddModelError(field, refusal.Text(l));
         return Page();
     }
 

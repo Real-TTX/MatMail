@@ -103,6 +103,13 @@ public class NewModel(
         input.PrimaryAddress = Input.PrimaryAddress;
         input.TakeMailboxId = Input.TakeMailboxId;
 
+        // Another address for the mailbox asks a second time whether somebody has it.
+        if (input.CreateMailbox && !string.IsNullOrWhiteSpace(Input.PrimaryAddress) && AccountNames.Normalize(Input.PrimaryAddress) != AccountNames.Normalize(Input.Email)
+            && !await people.MayAskAboutAsync(Input.PrimaryAddress, HttpContext.RequestAborted))
+        {
+            return Refuse(nameof(Input.PrimaryAddress), PeopleService.TooManyMessage);
+        }
+
         // Read before: afterwards the mailbox has its owner.
         string? address = string.IsNullOrWhiteSpace(Input.PrimaryAddress) ? Input.Email : Input.PrimaryAddress;
         WaitingMailbox? waiting = input.CreateMailbox && !string.IsNullOrWhiteSpace(address) ? await users.WaitingMailboxAsync(address, HttpContext.RequestAborted) : null;

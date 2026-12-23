@@ -315,6 +315,28 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
         Assert.DoesNotContain("Back to ", page);
     }
 
+    /// <summary>Whoever only wanted their mail and had to set up the code first is not left standing on the page with it.</summary>
+    [DbFact]
+    public async Task After_the_code_everybody_was_held_for_the_page_leads_on()
+    {
+        const string page = "/Account/Security", on = ">Continue</";
+        Tenant strict = await site.CompanyAsync("Strict"), relaxed = await site.CompanyAsync("Relaxed");
+        await site.WorkAsync((_, db) => db.Tenants.Where(t => t.Id == strict.Id).ExecuteUpdateAsync(set => set.SetProperty(t => t.TwoFactorMode, TwoFactorMode.Everyone)));
+        foreach (Tenant company in new[] { strict, relaxed })
+        {
+            HttpClient browser = site.Browser();
+            await SitePeople.SignInAsync(browser, await site.PersonAsync(company, "new"));
+            await SignIn.PostAsync(browser, page, page + "?handler=Start", new() { ["Start.Password"] = SitePeople.Password });
+            string html = await browser.GetStringAsync(page);
+            Assert.DoesNotContain(on, html);
+            Assert.True(Base32.TryDecode(Regex.Match(html, "mm-secret\">([^<]+)<").Groups[1].Value.Replace(" ", string.Empty), out byte[] key));
+
+            html = await (await SignIn.PostAsync(browser, page, page + "?handler=Confirm", new() { ["Enrol.Code"] = SitePeople.CodeOf(key) })).Content.ReadAsStringAsync();
+            Assert.Contains("Your recovery codes", html);
+            Assert.Equal((company.Name, company == strict), (company.Name, html.Contains(on, StringComparison.Ordinal)));   // who did it of their own accord has not come from anywhere
+        }
+    }
+
     [DbFact]
     public async Task Signing_in_again_without_MatIdentity_asks_for_the_password_and_the_code()
     {

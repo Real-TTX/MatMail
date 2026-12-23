@@ -52,6 +52,10 @@
         <div class="mat-row">
             <mm-button variant="secondary" type="button" icon="copy" data-copy="@codeText">@L["Copy"]</mm-button>
             <mm-button variant="secondary" href="@downloadHref" icon="download" download="matmail-recovery-codes.txt">@L["Download"]</mm-button>
+            @if (Model.MayGoOn)
+            {
+                <mm-button variant="primary" href="/" icon="arrow-right">@L["Continue"]</mm-button>
+            }
         </div>
     </mm-card>
 }

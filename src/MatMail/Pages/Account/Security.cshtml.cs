@@ -63,6 +63,9 @@ public class SecurityModel(
     public string? CreatedAppPassword { get; private set; }
     public string? CreatedAppPasswordName { get; private set; }
 
+    /// <summary>They were held at this page until just now: everything is open again, and the page says where it goes on.</summary>
+    public bool MayGoOn => NewRecoveryCodes is not null && currentUser.TwoFactorSetupRequired;
+
     public TwoFactorStatus Status => Overview.Status;
 
     /// <summary>The own company demands the second factor, or the one that is open right now does of its guests: until it is set up, everything leads to this page.</summary>

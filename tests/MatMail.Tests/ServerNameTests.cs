@@ -133,4 +133,42 @@ public sealed class ServerNameWebTests(PlatformFactory site) : IClassFixture<Pla
         Assert.Equal("mailbox.matthix.de", config.Server.Hostname);   // learned from the request of the platform administrator
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/Platform/Settings")).StatusCode);
     }
+
+    /// <summary>The certificate and the greeting of the mail servers follow the name at once, so saving something else must not take it away.</summary>
+    [DbFact]
+    public async Task Saving_the_server_settings_changes_the_name_only_when_somebody_has_typed_another_one()
+    {
+        const string page = "/Platform/Settings", variable = "MATMAIL__Server__Hostname";
+        AppConfig config = site.Services.GetRequiredService<AppConfig>();
+        string before = config.Server.Hostname, stored = AppConfigLoader.LoadFile(site.DataDir).Server.Hostname;
+        HttpClient admin = site.Browser();
+        await SignIn.LocalAsync(admin, "/Account/Login");
+        async Task<PageForm> FormAsync() => new PageForm(await admin.GetStringAsync(page), "name=\"Input.Hostname\"", page);
+        async Task SaveAsync(PageForm form) => Assert.Equal(HttpStatusCode.Redirect, (await form.SendAsync(admin)).StatusCode);
+
+        try
+        {
+            // from the environment, as it was read at the start: it stays, and the file keeps what it had
+            Environment.SetEnvironmentVariable(variable, "mail.example.net");
+            config.Server.Hostname = "mail.example.net";
+            PageForm form = await FormAsync();
+            Assert.Equal("mail.example.net", form["Input.Hostname"]);
+            await SaveAsync(form.With("Input.TrashDays", 12).With("Input.Hostname", "typed.example.net"));
+            Assert.Equal("mail.example.net", config.Server.Hostname);
+            Assert.Equal((stored, 12), (AppConfigLoader.LoadFile(site.DataDir).Server.Hostname, AppConfigLoader.LoadFile(site.DataDir).Retention.TrashDays));
+
+            // without it: the one in the file waits for the restart (the platform wrote it there), or was learned and could not be written
+            Environment.SetEnvironmentVariable(variable, null);
+            await SaveAsync((await FormAsync()).With("Input.TrashDays", 13));
+            Assert.Equal("mail.example.net", config.Server.Hostname);
+
+            await SaveAsync((await FormAsync()).With("Input.Hostname", "typed.example.net"));
+            Assert.Equal("typed.example.net", config.Server.Hostname);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, null);
+            config.Server.Hostname = before;
+        }
+    }
 }

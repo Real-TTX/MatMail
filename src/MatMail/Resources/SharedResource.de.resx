@@ -1442,6 +1442,7 @@
   <data name="Sessions" xml:space="preserve"><value>Sitzungen</value></data>
   <data name="Set a password first." xml:space="preserve"><value>Legen Sie zuerst ein Passwort fest.</value></data>
   <data name="Set these variables and restart MatMail." xml:space="preserve"><value>Setzen Sie diese Variablen und starten Sie MatMail neu.</value></data>
+  <data name="Set through MATMAIL__Server__Hostname." xml:space="preserve"><value>Über MATMAIL__Server__Hostname festgelegt.</value></data>
   <data name="Set up" xml:space="preserve"><value>Einrichten</value></data>
   <data name="Set up MatMail" xml:space="preserve"><value>MatMail einrichten</value></data>
   <data name="Set up the authenticator app" xml:space="preserve"><value>Authenticator-App einrichten</value></data>

@@ -79,15 +79,29 @@ public class IndexModel(
 
     public string? SuggestedName => ServerName.PublicNameOf(Request.Host);
 
+    /// <summary>An environment variable sets the name: the page shows the one that holds, and what stands in the file stays as it is.</summary>
+    public bool NameIsFixed { get; } = ServerName.IsSetByEnvironment;
+
     public async Task OnGetAsync()
     {
         Input = ToInput(AppConfigLoader.LoadFile(AppInfo.DataDir));
         Input.SystemMailAccountId = await systemMail.ChosenAsync(HttpContext.RequestAborted);
+        ShowFixedName();
         await LoadAccountsAsync();
+    }
+
+    private void ShowFixedName()
+    {
+        if (NameIsFixed)
+        {
+            ModelState.Remove("Input.Hostname");
+            Input.Hostname = serverName.Configured;
+        }
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
+        ShowFixedName();
         await LoadAccountsAsync();
         Validate();
         if (!ModelState.IsValid)
@@ -96,11 +110,15 @@ public class IndexModel(
         }
 
         AppConfig config = AppConfigLoader.LoadFile(AppInfo.DataDir);
+        string nameBefore = config.Server.Hostname;
         Apply(config);
         try
         {
             AppConfigLoader.Save(AppInfo.DataDir, config);
-            serverName.Apply(config.Server.Hostname);   // the name holds at once (mail servers, certificate); ports wait for the restart
+            if (config.Server.Hostname != nameBefore)
+            {
+                serverName.Apply(config.Server.Hostname);   // a new name holds at once (mail servers, certificate); ports wait for the restart
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -207,7 +225,7 @@ public class IndexModel(
 
     private void Apply(AppConfig c)
     {
-        c.Server.Hostname = Input.Hostname.Trim();
+        c.Server.Hostname = NameIsFixed ? c.Server.Hostname : Input.Hostname.Trim();
         c.Server.MaxUploadMb = Input.MaxUploadMb;
         c.Smtp.Enabled = Input.SmtpEnabled;
         c.Smtp.Port = Input.SmtpPort;

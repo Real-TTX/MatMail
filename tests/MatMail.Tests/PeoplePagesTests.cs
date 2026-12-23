@@ -450,6 +450,15 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
         await (await FormAsync(company.Browser, guest)).With("RoleIds", administrator).SendAsync(company.Browser);
         HttpResponseMessage removed = await (await FormAsync(browser, guest)).SendAsync(browser, "Remove");
         Assert.Contains(UserService.MoreRights, Text(await browser.GetStringAsync(Target(removed))));
+
+        // nor do they lose a role that the helper could give
+        await WorkAsync(async (_, db) =>
+        {
+            db.UserRoles.Add(new UserRole { UserId = other.Ada.Id, RoleId = role });
+            return await db.SaveChangesAsync();
+        });
+        Assert.Contains(UserService.MoreRights, Text(await PageAsync(await (await FormAsync(browser, guest)).With("RoleIds", administrator).SendAsync(browser))));
+        Assert.True(await ReadAsync(db => db.UserRoles.IgnoreQueryFilters().AnyAsync(r => r.UserId == other.Ada.Id && r.RoleId == role)));
         Assert.True(await ReadAsync(db => db.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => m.UserId == other.Ada.Id && m.TenantId == company.Id)));
     }
 

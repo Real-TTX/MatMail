@@ -205,6 +205,11 @@ public sealed class MembershipService(
             return MailboxService.NotInCompany;
         }
 
+        if (await UserService.HasMoreRightsAsync(db, current, userId, tenantId))
+        {
+            return UserService.MoreRights;   // as at home: without the administrator's rights nobody takes mail away from the administrator either
+        }
+
         List<Role> tenantRoles = await db.Roles.AsNoTracking().ToListAsync();
         bool Manageable(Role role) => current.IsSystemAdmin || role.Permissions.All(current.Can);
         long[] wanted = roleIds.ToArray();

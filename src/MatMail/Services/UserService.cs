@@ -296,6 +296,7 @@ public sealed class UserService
             user.PasswordHash = _signIn.HashPassword(user, input.Password!);
             user.FailedLoginCount = 0;
             user.LockedUntilDate = null;
+            user.DirectoryDisabledDate = null;   // the directory that locked them out is gone: whoever gets a password of their own comes in with it
         }
 
         error = await _names.SaveAsync();

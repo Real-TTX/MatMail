@@ -202,8 +202,7 @@ public partial class EditModel(
             return Refuse();
         }
 
-        int deleted = await db.DirectoryConnections.Where(d => d.Id == Id).ExecuteDeleteAsync();
-        if (deleted == 0)
+        if (!await provisioner.DeleteAsync(Id, HttpContext.RequestAborted))
         {
             return this.Gone(l);
         }

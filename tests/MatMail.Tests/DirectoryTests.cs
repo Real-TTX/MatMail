@@ -742,6 +742,43 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         Assert.True((await SignInAsync("fry", "A-Very-Long-Passw0rd")).Succeeded);
     }
 
+    [DbFact]
+    public async Task Whoever_the_directory_has_locked_out_comes_in_with_a_new_password_once_it_is_deleted_and_not_before()
+    {
+        DirectoryEntry gone = _directory.AddPerson("fry", "Philip Fry", "fry@example.test");
+        _directory.AddPerson("leela", "Turanga Leela", "leela@example.test");
+        Assert.True((await SignInAsync("fry", "fry")).Succeeded);
+        Assert.True((await SignInAsync("leela", "leela")).Succeeded);
+        User fry = (await UserAsync("fry"))!, leela = (await UserAsync("leela"))!;
+        string appPassword = await OpenSessionSupport.CreateAppPasswordAsync(_host, fry);
+        _directory.Remove(gone);
+        Assert.Equal(1, (await SyncAsync()).Blocked);
+
+        using (IServiceScope scope = _host.ScopeAs(_seed.Bob, Permissions.DirectoriesManage))
+        {
+            Assert.IsType<RedirectToPageResult>(await EditOf(scope, "ldap.example.test").OnPostDeleteAsync());
+        }
+
+        // they have left: deleting the directory is no way back, and the password nobody has ever seen is none
+        Assert.False((await SignInAsync("fry", "fry")).Succeeded);
+        Assert.False((await SignInAsync("fry", appPassword, SignInPurpose.Protocol)).Succeeded);
+        Assert.False((await _host.ReloadAsync(fry)).HasPassword);
+        Assert.False((await _host.ReloadAsync(leela)).HasPassword);
+
+        // what the question before the deletion says: they need a password
+        using (IServiceScope scope = _host.Scope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserService>();
+            Assert.Null(await users.UpdateAsync(fry.Id, new UserInput { Username = "fry", Email = fry.Email, DisplayName = "Philip Fry" }));
+            Assert.NotNull((await _host.ReloadAsync(fry)).DirectoryDisabledDate);
+            Assert.Null(await users.UpdateAsync(fry.Id, new UserInput { Username = "fry", Email = fry.Email, DisplayName = "Philip Fry", Password = "A-Very-Long-Passw0rd" }));
+        }
+
+        Assert.Null((await _host.ReloadAsync(fry)).DirectoryDisabledDate);
+        Assert.True((await SignInAsync("fry", "A-Very-Long-Passw0rd")).Succeeded);
+        Assert.False((await SignInAsync("leela", "leela")).Succeeded);
+    }
+
     // ---- whom a typed password goes to -------------------------------------------------------------------------------------------
 
     private async Task<long> AddCompanyAsync(string name, params Domain[] domains)

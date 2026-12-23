@@ -103,6 +103,29 @@ public sealed class DirectoryProvisioner
         return held.TrueForAll(HoldsAll) ? null : MoreRights;
     }
 
+    /// <summary>
+    /// Deletes a directory of the open company. Its people stay, without a password: the one they had was the directory's. Whoever it has locked out stays
+    /// locked out (they have left, and an app password of theirs would work again), until an administrator gives them a password. False: there is no such directory.
+    /// </summary>
+    public async Task<bool> DeleteAsync(long directoryId, CancellationToken cancel = default)
+    {
+        await using IDbContextTransaction? own = await _names.BeginAsync(cancel);
+        List<long> people = await _db.Users.Where(u => u.DirectoryId == directoryId).Select(u => u.Id).ToListAsync(cancel);
+        await _db.Users.Where(u => u.DirectoryId == directoryId).ExecuteUpdateAsync(set => set.SetProperty(u => u.PasswordHash, string.Empty), cancel);
+        if (await _db.DirectoryConnections.Where(d => d.Id == directoryId).ExecuteDeleteAsync(cancel) == 0)
+        {
+            return false;
+        }
+
+        if (own is not null)
+        {
+            await own.CommitAsync(cancel);
+        }
+
+        people.ForEach(Forget);
+        return true;
+    }
+
     /// <summary>Whether the person at the page holds what these roles of the open company give: a directory is no way to rights that nobody gave them.</summary>
     public async Task<bool> MayHandOutAsync(long[] roleIds, CancellationToken cancel = default)
         => (await _db.Roles.Where(r => roleIds.Contains(r.Id)).Select(r => r.Permissions).ToListAsync(cancel)).TrueForAll(HoldsAll);

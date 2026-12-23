@@ -213,6 +213,22 @@ public class OpenSmtpSessionTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task Whoever_may_not_use_mail_any_more_sends_nothing_with_an_open_session()
+    {
+        (RawSmtpClient client, int code) = await SignInAsync(Password);
+        await using (client)
+        {
+            Assert.Equal(235, code);
+            Assert.Equal(250, (await client.CommandAsync("MAIL FROM:<alice@example.test>")).Code);
+            await client.CommandAsync("RSET");
+
+            await _host.WriteAsync(db => db.UserRoles.Where(r => r.UserId == _seed.Alice.Id).ExecuteDeleteAsync());
+
+            Assert.Equal("530 5.7.0 Authentication required", (await client.CommandAsync("MAIL FROM:<alice@example.test>")).ToString());
+        }
+    }
+
+    [DbFact]
     public async Task A_session_with_an_app_password_goes_on_until_it_is_revoked()
     {
         await OpenSessionSupport.TurnOnTwoFactorAsync(_host, _seed.Alice.Id);

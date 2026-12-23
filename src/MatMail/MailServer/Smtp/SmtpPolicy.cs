@@ -89,13 +89,10 @@ internal sealed class SmtpPolicy
     }
 
     /// <summary>
-    /// Whether a signed-in user may still send: a session can outlive disabling the user or the tenant, revoking the app password it
-    /// signed in with, and the start of two-factor authentication for a user who signed in with the account password.
+    /// Whether a signed-in user may still send: a session can outlive disabling the user or the tenant, taking the right to use mail away, revoking
+    /// the app password it signed in with, and the start of two-factor authentication for a user who signed in with the account password.
     /// </summary>
-    public async Task<bool> IsStillActiveAsync(MailUser user, CancellationToken cancel)
-        => await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Id == user.UserId && u.IsActive && u.DirectoryDisabledDate == null, cancel)
-           && (user.IsSystemAdmin || await _db.Tenants.AnyAsync(t => t.Id == user.TenantId && t.IsActive, cancel))
-           && await _access.SignInStillCountsAsync(user, cancel);
+    public async Task<bool> IsStillActiveAsync(MailUser user, CancellationToken cancel) => await _access.RefreshAsync(user, cancel) is not null;
 
     /// <summary>
     /// "&lt;Postmaster&gt;" without a domain (RFC 5321 4.5.1) is the postmaster of this server: at the first registered domain among the

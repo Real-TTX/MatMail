@@ -13,16 +13,24 @@
   // ---------------------------------------------------------------------------------------------
   // Service worker
   // ---------------------------------------------------------------------------------------------
+  // The page tells the worker what it is made of, so that the next visit works without a connection. It tells the one of this release: after an update the
+  // one before still answers for a moment, and what that one keeps goes with it.
+  function tellWorker(registration) {
+    var urls = [].slice.call(doc.querySelectorAll('link[rel="stylesheet"][href], script[src]')).map(function (node) { return node.href || node.src; });
+    var tell = function () { if (registration.active) { registration.active.postMessage({ type: "cache-assets", urls: urls }); } };
+    var next = registration.installing || registration.waiting;
+    if (!next) { navigator.serviceWorker.ready.then(tell); return; }
+    next.addEventListener("statechange", function () { if (next.state === "activated") { tell(); } });
+  }
+
   var ready = Promise.resolve(null);
   if ("serviceWorker" in navigator && workerUrl) {
     ready = new Promise(function (resolve) {
       var start = function () {
-        navigator.serviceWorker.register(workerUrl, { scope: "/" }).then(function () { return navigator.serviceWorker.ready; }).then(function (registration) {
-          // The page tells the worker what it is made of, so that the next visit works without a connection.
-          var urls = [].slice.call(doc.querySelectorAll('link[rel="stylesheet"][href], script[src]')).map(function (node) { return node.href || node.src; });
-          if (registration.active) { registration.active.postMessage({ type: "cache-assets", urls: urls }); }
-          resolve(registration);
-        }).catch(function () { resolve(null); });
+        navigator.serviceWorker.register(workerUrl, { scope: "/" }).then(function (registration) {
+          tellWorker(registration);
+          return navigator.serviceWorker.ready;
+        }).then(resolve).catch(function () { resolve(null); });
       };
       if (doc.readyState === "complete") { start(); } else { window.addEventListener("load", start); }
     });

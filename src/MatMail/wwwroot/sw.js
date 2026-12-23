@@ -40,6 +40,8 @@ self.addEventListener("message", (event) => {
           if (response.ok) { await cache.put(url.href, response); }
         } catch (error) { /* the next visit */ }
       }
+      // The first visit and the one after an update were loaded without this worker: it has seen neither the mail page nor its data yet.
+      if (event.source && isMailPage(new URL(event.source.url))) { await keepMailPage(); }
     })());
   } else if (data.type === "forget") {
     // Signing out: what the pages cache holds belongs to the person who signed in.
@@ -49,6 +51,21 @@ self.addEventListener("message", (event) => {
 
 function isAsset(url) {
   return /^\/(css|js|icons|matui)\//.test(url.pathname);
+}
+
+function isMailPage(url) {
+  return url.pathname.toLowerCase().replace(/\/$/, "") === MAIL_PAGE.toLowerCase();
+}
+
+/** What the mail page needs to open without a connection, as far as it is missing. */
+async function keepMailPage() {
+  const cache = await caches.open(PAGES);
+  const address = new URL(MAIL_PAGE, self.location.origin);
+  const data = new URL("/api/mail/bootstrap", self.location.origin).href;
+  if (!await cache.match(address.href)) { await page(new Request(address.href), address); }
+  if (!await cache.match(data)) {
+    try { await startupData(new Request(data)); } catch (error) { /* the next visit */ }
+  }
 }
 
 self.addEventListener("fetch", (event) => {
@@ -73,7 +90,7 @@ async function fromCacheFirst(request) {
 
 /** A page: from the network; the mail page also from the last visit when there is no connection. */
 async function page(request, url) {
-  const isMail = url.pathname.toLowerCase().replace(/\/$/, "") === MAIL_PAGE.toLowerCase();
+  const isMail = isMailPage(url);
   try {
     const response = await fetch(request);
     // Kept: the page itself – not a redirect to the sign-in page and not an error.

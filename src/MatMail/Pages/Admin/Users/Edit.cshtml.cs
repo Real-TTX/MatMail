@@ -11,7 +11,7 @@ namespace MatMail.Pages.Admin.Users;
 /// <summary>Somebody at home in the company: who they are, how they sign in, what they may do and which mailboxes they have.</summary>
 public class EditModel(
     UserService users, PeopleService people, MailboxAccessService access, AccountNames names, TwoFactorService twoFactor, ExternalSignInService external, KeptPassword kept,
-    WebAddress web, MatPlatformSettings platform, CurrentUser current, IStringLocalizer<SharedResource> l, MatAccess? identity = null) : PageModel
+    AppPasswordService appPasswords, WebAddress web, MatPlatformSettings platform, CurrentUser current, IStringLocalizer<SharedResource> l, MatAccess? identity = null) : PageModel
 {
     /// <summary>The person <see cref="NewModel"/> has just added: their page shows once what to pass on to them.</summary>
     public const string JustAdded = "JustAddedPerson";
@@ -164,7 +164,8 @@ public class EditModel(
         string? before = Account.Email ?? Account.Username;
         Person = (await people.GetAsync(Id, HttpContext.RequestAborted))!;
         string? now = Account.Email ?? Account.Username;
-        this.Notify(string.Format((before == now ? l["{0} was saved."] : l["{0} signs in with {1} now."]).Value, Account.DisplayName, now));
+        string? still = string.IsNullOrEmpty(password) ? null : await appPasswords.StillWorkingAsync(Id, l, HttpContext.RequestAborted);
+        this.Notify(string.Format((before == now ? l["{0} was saved."] : l["{0} signs in with {1} now."]).Value, Account.DisplayName, now) + (still is null ? null : " " + still));
         return RedirectToPage("Index");
     }
 

@@ -642,6 +642,31 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
         Assert.False((await UserAsync(karl.Email!))!.MustChangePassword);
     }
 
+    [DbFact]
+    public async Task A_new_password_says_how_many_app_passwords_go_on_working()
+    {
+        Company company = await CompanyAsync();
+        User ben = await PersonAsync(company.Id, $"ben@{company.Domain}", "Ben");
+        async Task<string> SaveAsync(string? password)
+        {
+            Target(await (await FormAsync(company.Browser, $"/Admin/Users/Edit?id={ben.Id}")).With("Input.Password", password).SendAsync(company.Browser));
+            return await company.Browser.GetStringAsync("/Admin/Users");
+        }
+
+        Assert.DoesNotContain("app password", await SaveAsync("Another-Pw-123"));
+        foreach (string name in new[] { "Phone", "Laptop" })
+        {
+            await WorkAsync(async (services, _) =>
+            {
+                Assert.Null((await services.GetRequiredService<AppPasswordService>().CreateAsync(ben, name)).Error);
+                return 0;
+            });
+        }
+
+        Assert.Contains("Ben was saved. 2 app passwords still work.", await SaveAsync("Another-Pw-456"));
+        Assert.DoesNotContain("app password", await SaveAsync(null));   // nothing has changed for them
+    }
+
     // ---- mailboxes -------------------------------------------------------------------------------------------------------------------------
 
     [DbFact]

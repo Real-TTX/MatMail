@@ -3,6 +3,7 @@ using System.Text;
 using MatMail.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 
 namespace MatMail.Services;
 
@@ -87,6 +88,14 @@ public sealed class AppPasswordService
 
     public async Task<IReadOnlyList<AppPassword>> ListAsync(long userId, CancellationToken cancel = default)
         => await _db.AppPasswords.AsNoTracking().Where(a => a.UserId == userId).OrderBy(a => a.Name).ThenBy(a => a.CreateDate).ToListAsync(cancel);
+
+    public Task<int> CountAsync(long userId, CancellationToken cancel = default) => _db.AppPasswords.CountAsync(a => a.UserId == userId, cancel);
+
+    /// <summary>
+    /// What is said after a new password: whoever changes it because somebody else knows it has to look at these as well. Null: there are none.
+    /// </summary>
+    public async Task<string?> StillWorkingAsync(long userId, IStringLocalizer l, CancellationToken cancel = default)
+        => await CountAsync(userId, cancel) switch { 0 => null, 1 => l["One app password still works."].Value, int count => string.Format(l["{0} app passwords still work."].Value, count) };
 
     /// <summary>
     /// Creates an app password for the user. Returns the password in the form to show (this is the only time it exists in the clear)

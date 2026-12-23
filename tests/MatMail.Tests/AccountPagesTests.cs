@@ -225,6 +225,29 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
     // ---- what somebody is held at ----------------------------------------------------------------------------------------------------------
 
     [DbFact]
+    public async Task A_new_password_says_how_many_app_passwords_go_on_working_and_leads_to_them()
+    {
+        const string page = "/Account/Password";
+        Regex way = new("<a class=\"mat-btn[^>]*href=\"/Account/Security\"");
+        User person = await site.PersonAsync(await site.CompanyAsync("Apps"), "apps");
+        HttpClient browser = await site.SignedInAsync(person);
+        Dictionary<string, string> Passwords(string old, string wanted) => new() { ["Input.Current"] = old, ["Input.New"] = wanted, ["Input.Repeat"] = wanted };
+        Assert.DoesNotMatch(way, await browser.ReadAsync(page));
+        string text = await browser.FollowAsync(await SignIn.PostAsync(browser, page, page, Passwords(SitePeople.Password, "Another-Passw0rd!")));
+        Assert.Contains("Your password was changed.", text);
+        Assert.DoesNotContain("app password", text);
+
+        await site.WorkAsync(async (services, _) =>
+        {
+            Assert.Null((await services.GetRequiredService<AppPasswordService>().CreateAsync(person, "Phone")).Error);
+            return 0;
+        });
+        text = await browser.FollowAsync(await SignIn.PostAsync(browser, page, page, Passwords("Another-Passw0rd!", "A-Third-Passw0rd!")));
+        Assert.Contains("Your password was changed. One app password still works.", text);
+        Assert.Matches(way, text);
+    }
+
+    [DbFact]
     public async Task A_password_that_has_to_be_changed_is_another_one_and_then_the_way_is_free()
     {
         User person = await site.PersonAsync(await site.CompanyAsync("Forced"), "forced");

@@ -5,13 +5,16 @@ using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Account;
 
-public class PasswordModel(AccountService account, IStringLocalizer<SharedResource> l) : PageModel
+public class PasswordModel(AccountService account, AppPasswordService appPasswords, CurrentUser current, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
     /// <summary>Why the password cannot be changed here: it is the one of a directory, or there is none. Null: it can.</summary>
     public string? NotHere { get; private set; }
+
+    /// <summary>A new password does not touch them: whoever changes it because somebody else knows it has to look there, too.</summary>
+    public bool HasAppPasswords { get; private set; }
 
     public class InputModel
     {
@@ -57,7 +60,8 @@ public class PasswordModel(AccountService account, IStringLocalizer<SharedResour
         }
 
         // Whoever was held back here until now goes on to where they wanted to go: to their mail.
-        this.Notify(l["Your password was changed."].Value);
+        string? still = await appPasswords.StillWorkingAsync(current.UserId ?? 0, l, HttpContext.RequestAborted);
+        this.Notify(l["Your password was changed."].Value + (still is null ? null : " " + still));
         return Redirect(User.HasClaim(AppClaims.MustChangePassword, "1") ? "/" : "/Account/Password");
     }
 
@@ -67,5 +71,6 @@ public class PasswordModel(AccountService account, IStringLocalizer<SharedResour
         NotHere = me.DirectoryName is { } directory ? string.Format(l["Change your password in the directory {0}."].Value, directory)
             : me.HasPassword ? null
             : l[AccountService.NoPasswordHere].Value;
+        HasAppPasswords = NotHere is null && await appPasswords.CountAsync(current.UserId ?? 0, HttpContext.RequestAborted) > 0;
     }
 }

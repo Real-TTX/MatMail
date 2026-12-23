@@ -101,6 +101,7 @@
   <data name="{0} answers without an account. People who can sign in: {2}." xml:space="preserve"><value>{0} antwortet ohne Konto. Personen, die sich anmelden können: {2}.</value></data>
   <data name="{0} answers." xml:space="preserve"><value>{0} antwortet.</value></data>
   <data name="{0} answers. People who can sign in: {3}." xml:space="preserve"><value>{0} antwortet. Personen, die sich anmelden können: {3}.</value></data>
+  <data name="{0} app passwords still work." xml:space="preserve"><value>{0} App-Passwörter gelten weiter.</value></data>
   <data name="{0} attachment(s)" xml:space="preserve"><value>{0} Anhang/Anhänge</value></data>
   <data name="{0} belongs to no company here" xml:space="preserve"><value>{0} gehört hier zu keiner Firma</value></data>
   <data name="{0} blocked" xml:space="preserve"><value>{0} gesperrt</value></data>
@@ -1426,6 +1427,7 @@
   <data name="On day" xml:space="preserve"><value>Am Tag</value></data>
   <data name="On since" xml:space="preserve"><value>Eingeschaltet seit</value></data>
   <data name="On the server" xml:space="preserve"><value>Auf dem Server</value></data>
+  <data name="One app password still works." xml:space="preserve"><value>Ein App-Passwort gilt weiter.</value></data>
   <data name="One device (192.168.1.20) or a whole network (192.168.1.0/24)." xml:space="preserve"><value>Ein Gerät (192.168.1.20) oder ein ganzes Netz (192.168.1.0/24).</value></data>
   <data name="One folder per line, as the provider names it. Empty: only the inbox." xml:space="preserve"><value>Ein Ordner pro Zeile, so wie ihn der Anbieter nennt. Leer: nur der Posteingang.</value></data>
   <data name="One mailbox" xml:space="preserve"><value>Ein Postfach</value></data>
@@ -2608,6 +2610,7 @@
   <data name="Your account is not active here. Ask your administrator." xml:space="preserve"><value>Ihr Konto ist hier nicht aktiv. Wenden Sie sich an Ihren Administrator.</value></data>
   <data name="Your account needs a code from your phone. Set it up now." xml:space="preserve"><value>Ihr Konto braucht einen Code vom Smartphone. Richten Sie ihn jetzt ein.</value></data>
   <data name="Your account needs a code: set it up again right afterwards." xml:space="preserve"><value>Ihr Konto braucht einen Code: Richten Sie ihn gleich danach neu ein.</value></data>
+  <data name="Your app passwords keep working." xml:space="preserve"><value>Ihre App-Passwörter gelten weiter.</value></data>
   <data name="Your appearance settings were saved." xml:space="preserve"><value>Ihre Darstellungseinstellungen wurden gespeichert.</value></data>
   <data name="Your browser blocks notifications for this site. Allow them in the settings of the site, then come back." xml:space="preserve"><value>Ihr Browser blockiert Benachrichtigungen für diese Seite. Erlauben Sie sie in den Einstellungen der Seite und kommen Sie dann zurück.</value></data>
   <data name="Your DNS provider needs these records when mail arrives here directly." xml:space="preserve"><value>Diese Einträge braucht Ihr DNS-Anbieter, wenn E-Mails direkt hier ankommen.</value></data>

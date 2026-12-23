@@ -23,8 +23,8 @@ public class IndexModel(MatMailDbContext db, OutboundQueue queue, IStringLocaliz
     [BindProperty(SupportsGet = true)]
     public int PageNumber { get; set; } = 1;
 
-    /// <summary>Something is searched or filtered: an empty list says "nothing matches" and not "everything is sent".</summary>
-    public bool IsFiltered => !string.IsNullOrWhiteSpace(Search) || !string.IsNullOrEmpty(Status);
+    /// <summary>Something is searched or filtered: an empty list says "nothing matches" and not "everything is sent". That is true of "waiting" as well, unless something failed.</summary>
+    public bool IsFiltered => !string.IsNullOrWhiteSpace(Search) || (!string.IsNullOrEmpty(Status) && (Status != "waiting" || AnyFailed));
 
     /// <summary>There is something to try again.</summary>
     public bool AnyFailed { get; private set; }

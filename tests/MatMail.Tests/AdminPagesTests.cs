@@ -133,6 +133,22 @@ public sealed class AdminPagesTests(PlatformFactory site) : PeoplePagesFixture(s
     }
 
     [DbFact]
+    public async Task The_list_behind_a_zero_says_that_everything_is_sent_unless_something_failed()
+    {
+        Company company = await CompanyAsync();
+        Assert.Contains("Everything is sent.", await company.Browser.GetStringAsync("/Admin/Queue?status=waiting"));
+
+        await WorkAsync(async (_, db) =>
+        {
+            db.OutboundMessages.Add(new OutboundMessage { TenantId = company.Id, Subject = "Lost", EnvelopeFrom = "a@example.org", Recipients = ["b@example.net"], Status = OutboundStatus.Failed, NextAttemptDate = DateTime.UtcNow });
+            return await db.SaveChangesAsync();
+        });
+        string html = await company.Browser.GetStringAsync("/Admin/Queue?status=waiting");
+        Assert.DoesNotContain("Everything is sent.", html);
+        Assert.Empty(Rows(html));
+    }
+
+    [DbFact]
     public async Task Without_a_mailbox_are_those_who_wait_for_one()
     {
         (Company company, Company other) = (await CompanyAsync(), await CompanyAsync());
@@ -285,6 +301,16 @@ public sealed class AdminPagesTests(PlatformFactory site) : PeoplePagesFixture(s
         }
 
         Assert.Null(await UserAsync($"kim@{company.Domain}"));
+
+        // a message to the address is no way around: the mail is assigned, the address is not, and what is only for it goes on waiting
+        long first = await LostAsync(company.Id, "One", $"{known}, sales@example.org, office@{company.Domain}");
+        await LostAsync(company.Id, "Two", known);
+        await (await FormAsync(company.Browser, $"/Admin/Unassigned/Assign?id={first}")).With("Input.MailboxId", info).SendAsync(company.Browser);
+        string assigned = Warning(await company.Browser.GetStringAsync("/Admin/Unassigned"));
+        Assert.Contains($"{known}: {PeopleService.TooManyMessage}", assigned);
+        Assert.Contains($"sales@example.org: {MailboxService.NotOurDomain}", assigned);   // nothing is looked up there, so nothing is counted
+        Assert.Equal([$"info@{company.Domain}", $"office@{company.Domain}"], await AddressesAsync(info));
+        Assert.Equal(["One"], await SubjectsAsync(info));
 
         // in the own domain nothing is counted, and an address that stays as it is asks nothing
         Assert.Equal(string.Empty, await TypeAsync(addressPage, "Address", $"sales@{company.Domain}"));

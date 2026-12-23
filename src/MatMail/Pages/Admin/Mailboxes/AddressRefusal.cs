@@ -8,8 +8,8 @@ namespace MatMail.Pages.Admin.Mailboxes;
 /// <param name="Holder">Somebody of the open company signs in with it. About anybody else is only told that somebody does.</param>
 public sealed record AddressRefusal(string Address, string Error, PersonName? Holder)
 {
-    /// <summary>The address is somebody else's: mail for it is theirs, too.</summary>
-    public bool IsSomebodyElses => Error is AccountNames.AddressSignsIn or MailboxService.AddressTaken;
+    /// <summary>The address is somebody else's, or nobody could look: mail for it is theirs, too.</summary>
+    public bool IsSomebodyElses => Error is AccountNames.AddressSignsIn or MailboxService.AddressTaken or PeopleService.TooManyMessage;
 
     public static async Task<AddressRefusal> OfAsync(AccountNames names, string error, string? address, CancellationToken cancel = default)
         => new(address ?? string.Empty, error, error == AccountNames.AddressSignsIn && address is not null ? await names.HolderHereAsync(address, cancel) : null);

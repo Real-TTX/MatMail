@@ -395,7 +395,7 @@ public class MailboxQuotaWebTests : IAsyncLifetime
         AssignModel page = new(
             services.GetRequiredService<MatMailDbContext>(), services.GetRequiredService<MailStore>(), services.GetRequiredService<FolderService>(),
             services.GetRequiredService<MailboxService>(), services.GetRequiredService<MailboxQuotaService>(), services.GetRequiredService<AccountNames>(),
-            services.GetRequiredService<IStringLocalizer<SharedResource>>()) { Id = messageId };
+            services.GetRequiredService<PeopleService>(), services.GetRequiredService<IStringLocalizer<SharedResource>>()) { Id = messageId };
         return Prepare(page);
     }
 

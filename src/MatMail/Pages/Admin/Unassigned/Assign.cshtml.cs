@@ -11,7 +11,8 @@ using Microsoft.Extensions.Localization;
 namespace MatMail.Pages.Admin.Unassigned;
 
 public class AssignModel(
-    MatMailDbContext db, MailStore store, FolderService folders, MailboxService mailboxes, MailboxQuotaService quota, AccountNames names, IStringLocalizer<SharedResource> l) : PageModel
+    MatMailDbContext db, MailStore store, FolderService folders, MailboxService mailboxes, MailboxQuotaService quota, AccountNames names, PeopleService people,
+    IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
@@ -83,11 +84,14 @@ public class AssignModel(
     /// <summary>The mailbox gets the addresses the message went to. Returns those it cannot have: their next message is unassigned again.</summary>
     private async Task<List<AddressRefusal>> GiveAddressesAsync(Mailbox target)
     {
-        List<string> has = await mailboxes.GetAddressesAsync(target.Id);
+        List<string> has = await mailboxes.GetAddressesAsync(target.Id), domains = await db.Domains.Select(d => d.Name).ToListAsync();
         var refused = new List<AddressRefusal>();
         foreach (string address in Addresses.Except(has))
         {
-            if (await mailboxes.AddAddressAsync(target, address, isPrimary: false) is { } error)
+            // As on the pages of the mailboxes: in a domain nobody has confirmed the answer says whether somebody of another company has the address.
+            bool mayAsk = !domains.Contains(MailAddresses.DomainOf(address)) || await people.MayAskAboutAsync(address, HttpContext.RequestAborted);
+            string? error = mayAsk ? await mailboxes.AddAddressAsync(target, address, isPrimary: false) : PeopleService.TooManyMessage;
+            if (error is not null)
             {
                 refused.Add(await AddressRefusal.OfAsync(names, error, address, HttpContext.RequestAborted));
             }

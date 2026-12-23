@@ -95,12 +95,16 @@ public sealed class TwoFactorPolicy
         return null;
     }
 
-    /// <summary>How many users of the tenant use the authenticator and how many are bound to it but have not set it up yet.</summary>
+    /// <summary>
+    /// How many people of the tenant use the authenticator and how many are bound to it but have not set it up yet. Its guests are bound by it while they
+    /// work there, so they count, by their roles there – also one who is switched off at home: that is the business of their home, and a number would tell it.
+    /// Not a system administrator who is a guest: only the rule of their home binds them.
+    /// </summary>
     public async Task<TwoFactorSummary> GetSummaryAsync(long tenantId, CancellationToken cancel = default)
     {
         TwoFactorMode mode = await GetModeAsync(tenantId, cancel);
         var users = await _db.Users.IgnoreQueryFilters().AsNoTracking()
-            .Where(u => u.TenantId == tenantId && u.IsActive)
+            .Where(u => u.TenantId == tenantId ? u.IsActive : !u.IsSystemAdmin && _db.TenantMemberships.IgnoreQueryFilters().Any(m => m.UserId == u.Id && m.TenantId == tenantId))
             .Select(u => new { u.Id, u.IsSystemAdmin })
             .ToListAsync(cancel);
 

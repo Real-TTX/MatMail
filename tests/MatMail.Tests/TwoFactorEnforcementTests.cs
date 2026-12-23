@@ -230,6 +230,42 @@ public class TwoFactorEnforcementTests : IAsyncLifetime
         Assert.Equal(3, summary.StillToSetUp);
     }
 
+    [DbFact]
+    public async Task The_security_page_counts_the_guests_whom_the_rule_binds()
+    {
+        long other;
+        using (IServiceScope scope = _host.Scope())
+        {
+            other = (await scope.ServiceProvider.GetRequiredService<TenantService>().CreateAsync("Other", null)).Tenant!.Id;
+        }
+
+        Role plain = await _host.CreateRoleAsync(other, "Mail", requiresTwoFactor: false, Permissions.MailUse), manages = await _host.CreateRoleAsync(other, "Boxes", requiresTwoFactor: false, Permissions.MailboxesManage);
+        await _host.WriteAsync(async db =>
+        {
+            db.UserRoles.AddRange(
+                new UserRole { UserId = _seed.Alice.Id, RoleId = manages.Id }, new UserRole { UserId = _seed.Bob.Id, RoleId = plain.Id },
+                new UserRole { UserId = _manager.Id, RoleId = plain.Id }, new UserRole { UserId = _root.Id, RoleId = manages.Id });
+            db.TenantMemberships.AddRange(new[] { _seed.Alice, _seed.Bob, _manager, _root }.Select(u => new TenantMembership { TenantId = other, UserId = u.Id }));
+
+            // switched off at home: the company they visit must not learn it from a number either
+            (await db.Users.SingleAsync(u => u.Id == _seed.Bob.Id)).IsActive = false;
+        });
+        await _host.EnrolAsync(_clock, _manager);
+        async Task<TwoFactorSummary> CountAsync(TwoFactorMode mode)
+        {
+            await _host.SetPolicyAsync(other, mode);
+            using IServiceScope scope = _host.Scope();
+            return await scope.ServiceProvider.GetRequiredService<TwoFactorPolicy>().GetSummaryAsync(other);
+        }
+
+        // Alice, Bob and the manager; root is bound by the rule of their home only, wherever they work
+        Assert.Equal(new TwoFactorSummary(3, 1, 2), await CountAsync(TwoFactorMode.Everyone));
+
+        // what they administer here counts, not what they do at home
+        Assert.Equal(new TwoFactorSummary(3, 1, 1), await CountAsync(TwoFactorMode.Administrators));
+        Assert.Equal(new TwoFactorSummary(3, 1, 0), await CountAsync(TwoFactorMode.Optional));
+    }
+
     private async Task<Guid> OpenSessionAsync(User user, long tenantId)
     {
         var token = Guid.NewGuid();

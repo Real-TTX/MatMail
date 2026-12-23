@@ -1,10 +1,14 @@
 using System.Globalization;
 using System.Net;
+using System.Security.Claims;
 using MatMail.Data;
 using MatMail.Platform;
 using MatMail.Services;
 using MatMail.Tests.Support;
 using MatPlatform;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -510,6 +514,26 @@ public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassF
         await site.ChangeAsync(person, u => u.ExternalSubject = "sub-letters");
         var there = new IdentityBrowser(site);
         Assert.Equal(escaped, await there.ReturnFromIdentityAsync((await there.Client.GetAsync("/Account/Login?" + query)).Headers.Location!, "sub-letters", person.Email));
+    }
+
+    /// <summary>The server of the tests takes any header, the real one refuses these letters: so the cookie must not write the address at all.</summary>
+    [Fact]
+    public async Task The_cookie_leaves_the_way_back_to_the_page()
+    {
+        await using ServiceProvider services = new ServiceCollection().AddLogging().AddScoped<SessionCookieEvents>()
+            .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+            .AddCookie(o => (o.LoginPath, o.LogoutPath, o.EventsType) = ("/Account/Login", "/Account/Logout", typeof(SessionCookieEvents)))
+            .Services.BuildServiceProvider();
+
+        HttpContext signIn = At("/Account/Login"), signOut = At("/Account/Logout");
+        await signIn.SignInAsync(new ClaimsPrincipal(new ClaimsIdentity("test")));
+        await signOut.SignOutAsync();
+        Assert.Contains("Cookies=", signIn.Response.Headers.SetCookie.ToString());
+        Assert.False(signIn.Response.Headers.ContainsKey("Location"));
+        Assert.False(signOut.Response.Headers.ContainsKey("Location"));
+
+        HttpContext At(string path)
+            => new DefaultHttpContext { RequestServices = services, Request = { Path = path, QueryString = QueryString.Create("returnUrl", "/Mail?q=grün") } };
     }
 
     [DbFact]

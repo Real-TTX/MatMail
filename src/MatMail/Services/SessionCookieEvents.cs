@@ -18,6 +18,12 @@ public sealed class SessionCookieEvents : CookieAuthenticationEvents
     public override Task RedirectToAccessDenied(RedirectContext<CookieAuthenticationOptions> context)
         => IsApi(context.Request) ? Answer(context.Response, StatusCodes.Status403Forbidden) : base.RedirectToAccessDenied(context);
 
+    /// <summary>
+    /// The page that signs somebody in or out says where they go. The handler would write the address of the query into the header as it stands,
+    /// and a letter like "ü" in it ends in an error there.
+    /// </summary>
+    public override Task RedirectToReturnUrl(RedirectContext<CookieAuthenticationOptions> context) => Task.CompletedTask;
+
     private static bool IsApi(HttpRequest request)
         => request.Path.StartsWithSegments("/api") || string.Equals(request.Headers.XRequestedWith, "XMLHttpRequest", StringComparison.OrdinalIgnoreCase);
 

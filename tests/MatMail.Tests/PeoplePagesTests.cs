@@ -669,6 +669,23 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
 
     // ---- mailboxes -------------------------------------------------------------------------------------------------------------------------
 
+    /// <summary>The page of such a guest offers to create a mailbox: the way must not end at a sentence that is not true.</summary>
+    [DbFact]
+    public async Task A_guest_who_is_switched_off_at_home_can_get_a_mailbox_of_their_own()
+    {
+        (Company company, Company other) = (await CompanyAsync(), await CompanyAsync());
+        User guest = await PersonAsync(other.Id, $"guest@{other.Domain}", "Gina Guest");
+        await JoinAsync(guest, company.Id);
+        await WorkAsync((_, db) => db.Users.IgnoreQueryFilters().Where(u => u.Id == guest.Id).ExecuteUpdateAsync(set => set.SetProperty(u => u.IsActive, false)));
+        string page = $"/Admin/Mailboxes/Edit?owner={guest.Id}";
+        Assert.Contains($"href=\"{page}\"", await company.Browser.GetStringAsync($"/Admin/Users/Guest?id={guest.Id}&tab=mailboxes"), StringComparison.OrdinalIgnoreCase);
+
+        PageForm form = await FormAsync(company.Browser, page);
+        Target(await form.With("Input.Address", $"gina@{company.Domain}").SendAsync(company.Browser));
+
+        Assert.Equal(guest.Id, await ReadAsync(db => db.MailboxAliases.IgnoreQueryFilters().Where(a => a.Address == $"gina@{company.Domain}").Select(a => a.Mailbox!.OwnerUserId).SingleAsync()));
+    }
+
     [DbFact]
     public async Task What_is_switched_off_is_said_where_somebody_looks_for_it()
     {

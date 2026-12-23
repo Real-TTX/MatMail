@@ -234,7 +234,8 @@ public sealed class MailboxAccessService(
             taken = await db.Mailboxes.Where(m => m.TenantId == here && m.Type == MailboxType.Personal && m.OwnerUserId != null).Select(m => m.OwnerUserId!.Value).ToArrayAsync(cancel);
         }
 
-        return await PeopleOf(here).Where(u => u.IsActive && u.DirectoryDisabledDate == null && !taken.Contains(u.Id))
+        // Whether a guest may still sign in is the business of their home (PeopleService says nothing of it either): they are offered like every other.
+        return await PeopleOf(here).Where(u => (u.TenantId != here || (u.IsActive && u.DirectoryDisabledDate == null)) && !taken.Contains(u.Id))
             .OrderBy(u => u.DisplayName).ThenBy(u => u.Email ?? u.Username)
             .Select(u => new PickItem(u.Id, u.DisplayName, u.Email ?? u.Username, u.TenantId != here))
             .ToListAsync(cancel);

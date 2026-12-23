@@ -364,6 +364,30 @@ public class MailboxAccessTests : IAsyncLifetime
         Assert.Equal(["admin-a", "carol@outside.test"], (await AsAsync(_adminA, _a, s => s.ListPeopleToPickAsync(null))).Select(p => p.Detail).Order());
     }
 
+    /// <summary>The list of the people shows such a guest without a word: whoever compared the two would know what happened at their home.</summary>
+    [DbTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_guest_who_is_switched_off_at_home_can_be_chosen_like_every_other(bool byDirectory)
+    {
+        await _host.WriteAsync(async db =>
+        {
+            foreach (User person in await db.Users.Where(u => u.Id == _carol.Id || u.Id == _seed.Bob.Id).ToListAsync())
+            {
+                person.IsActive = byDirectory;
+                person.DirectoryDisabledDate = byDirectory ? DateTime.UtcNow : null;
+            }
+        });
+
+        // for an access, and as the owner of a mailbox; somebody of the company who cannot sign in is offered in neither
+        foreach (long? mailbox in new long?[] { _seed.Info.Id, null })
+        {
+            long[] offered = [.. (await AsAsync(_adminA, _a, s => s.ListPeopleToPickAsync(mailbox))).Select(p => p.Id)];
+            Assert.Contains(_carol.Id, offered);
+            Assert.DoesNotContain(_seed.Bob.Id, offered);
+        }
+    }
+
     [DbFact]
     public async Task A_mailbox_is_found_by_the_name_of_its_people_guests_too()
     {

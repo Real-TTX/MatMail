@@ -297,7 +297,7 @@ and from then on the switcher at the foot of the menu offers both.
 |---|---|---|
 | ![A directory: server, encryption, the account that searches](docs/images/admin-directory.png) | ![Base, filter, attribute of the username and the attributes that fill a person](docs/images/admin-directory-people.png) | ![A group decides who may sign in; what new people get](docs/images/admin-directory-access.png) |
 
-| Import people | In the list of people |
+| Add people of the directory | In the list of people |
 |---|---|
 | ![People of the directory, some of them here already](docs/images/admin-directory-import.png) | ![The list of people, filtered by those who come from the directory](docs/images/admin-users-directory.png) |
 
@@ -649,7 +649,8 @@ password is right – checked by signing in at the directory as that person – 
 the roles and the mailbox the directory names. The password is always checked at the directory and
 never stored here; IMAP and SMTP remember a success for two minutes, because mail programs sign in
 again for every folder. A username that exists on this server already always belongs to that person,
-so a local account is never taken over by accident (*Import people* can switch one over on purpose).
+so a local account is never taken over by accident (*Add people* on the page of the directory can switch
+one over on purpose).
 
 **Several companies with directories.** A password of somebody new only goes to the directories of
 one company, so MatMail has to know which: the first sign-in is on the company's own page

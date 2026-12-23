@@ -78,6 +78,8 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
   .mm-company-bar .mm-company-bar__short { display: block; line-height: 1.3; }
   .mm-company-bar__short > .mat-truncate { display: block; }
 }
+/* On a phone the news stands at the top: below the bar, which has the way out. */
+@media (max-width: 600px) { body:has(.mm-company-bar) .mat-toasts { margin-top: calc(var(--mat-control-h-sm) + 2 * var(--mat-space-2)); } }
 
 /* Account, "Companies and mailboxes": the tables of the cards stand under each other, so their columns do, too. */
 .mm-company-card__name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
@@ -103,6 +105,11 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 /* A long entry of the menu stays on one line beside its number. */
 .mat-app:not([data-area="mail"]) .mat-nav__item:has(> .mat-nav__badge) { column-gap: var(--mat-space-1); }
 .mat-app:not([data-area="mail"]) .mat-nav__item:has(> .mat-nav__badge) > .mat-icon { margin-right: var(--mat-space-2); }
+.mat-app:not([data-area="mail"]) .mat-nav__item > .mat-nav__badge { padding-inline: var(--mat-space-1); }
+/* Tabs on a phone need the room for their words. */
+@media (max-width: 720px) { .mat-tab > .mat-icon { display: none; } }
+/* News and questions name companies, people and files: one long word of theirs breaks before it runs out of the box. */
+.mm-company-bar, .mat-toast, .mat-alert__body, .mat-dialog__body { overflow-wrap: anywhere; }
 
 /* A sentence and what to do about it: an invitation, a step that is still open. On a phone the buttons stand below. */
 .mm-next, .mm-step { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mat-space-2) var(--mat-space-4); }

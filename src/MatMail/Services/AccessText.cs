@@ -12,7 +12,7 @@ public static class AccessText
     private static string Why(AccessReason reason, RoleLabel? role, string? givenBy, DateTime? givenDate, IStringLocalizer l, Fmt fmt) => reason switch
     {
         AccessReason.Own => l["Own mailbox"].Value,
-        AccessReason.Given when givenBy is null => string.Format(l["Since {0}"].Value, fmt.DateText(givenDate)),
+        AccessReason.Given when givenBy is null => string.Format(l["Access given on {0}"].Value, fmt.DateText(givenDate)),
         AccessReason.Given => string.Format(l["By {0}, since {1}"].Value, givenBy, fmt.DateText(givenDate)),
         AccessReason.Role => string.Format(l["Through the role {0}"].Value, RoleText.Name(role!, l)),
         _ => l["As platform administrator"].Value,

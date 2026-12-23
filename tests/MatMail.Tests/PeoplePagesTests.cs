@@ -252,10 +252,10 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
         Assert.Equal((finn.Id, "Old office"), await ReadAsync(async db => (await db.Mailboxes.IgnoreQueryFilters().Where(m => m.Id == box).Select(m => m.OwnerUserId).SingleAsync(), "Old office")));
         Assert.Contains("Finn was added and got the mailbox Old office.", WebUtility.HtmlDecode(await company.Browser.GetStringAsync(page)));
         Assert.Equal(HttpStatusCode.Redirect, (await SignInAsync(Anonymous(), email, Password)).StatusCode);
-        Assert.Equal(["Finn | Full control | Own mailbox", "Ada | Read | Since"], Rows(await company.Browser.GetStringAsync($"/Admin/Mailboxes/Access?id={box}")).Select(Short));
+        Assert.Equal(["Finn | Full control | Own mailbox", "Ada | Read | Access given on"], Rows(await company.Browser.GetStringAsync($"/Admin/Mailboxes/Access?id={box}")).Select(Short));
 
-        // The name in front, without the address, and "Since" without its date.
-        static string Short(string row) => Regex.Replace(Regex.Replace(row, " \\S+@\\S+", ""), "Since .*", "Since");
+        // The name in front, without the address, and without the day of the access.
+        static string Short(string row) => Regex.Replace(Regex.Replace(row, " \\S+@\\S+", ""), "given on .*", "given on");
     }
 
     [DbFact]

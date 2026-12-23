@@ -54,7 +54,7 @@ public class CompaniesModel(
     public string WhyOf(MailboxAccessRow row) => row.Reason switch
     {
         AccessReason.Own => l["Your own mailbox"].Value,
-        AccessReason.Given when row.GivenBy is null => string.Format(l["Since {0}"].Value, fmt.DateText(row.GivenDate)),
+        AccessReason.Given when row.GivenBy is null => string.Format(l["Access given on {0}"].Value, fmt.DateText(row.GivenDate)),
         AccessReason.Given => string.Format(l["By {0}, since {1}"].Value, row.GivenBy, fmt.DateText(row.GivenDate)),
         AccessReason.Role => string.Format(l["Through the role {0}"].Value, Names([row.Role!])),
         _ => l["As platform administrator"].Value,

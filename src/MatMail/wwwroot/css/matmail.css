@@ -194,7 +194,7 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 .mm-rte__button { font-family: var(--mat-mono); }
 .mm-rte__button[aria-pressed="true"] { background: var(--mat-accent-soft-strong); color: var(--mat-accent-text); }
 .mm-rte__separator { width: 1px; height: 1.3rem; margin: 0 var(--mat-space-1); background: var(--mat-border-strong); }
-.mm-rte__select { width: auto; max-width: 11rem; }
+.mm-rte__select { width: auto; max-width: 13rem; }
 .mm-rte__color { width: var(--mat-control-h-sm); height: var(--mat-control-h-sm); padding: 2px; border: 1px solid var(--mat-border); border-radius: var(--mat-radius-sm); background: var(--mat-surface); cursor: pointer; }
 .mm-rte__editor { min-height: 12rem; max-height: 32rem; padding: var(--mat-space-3) var(--mat-space-4); overflow: auto; background: var(--mat-thumb); color: var(--mat-picker-dark); font: 14px/1.5 var(--mat-font); outline: none; border-radius: 0 0 var(--mat-radius) var(--mat-radius); }
 .mm-rte__editor img { max-width: 100%; height: auto; cursor: pointer; }
@@ -330,5 +330,6 @@ select.mat-input, .mat-toolbar__search input:placeholder-shown { text-overflow: 
 .mm-pre-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* What the other side answered word by word, closed below the sentence that says it plainly (_StoredText). */
 .mm-answer { color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
-.mm-answer > summary { width: fit-content; min-height: var(--mat-control-h-sm); line-height: var(--mat-control-h-sm); cursor: pointer; }
+.mm-answer > summary { display: flex; align-items: center; gap: var(--mat-space-1); width: fit-content; min-height: var(--mat-control-h-sm); cursor: pointer; }
+.mm-answer[open] > summary .mat-accordion__chev { transform: rotate(180deg); }
 .mm-answer > summary:hover { color: var(--mat-text); }

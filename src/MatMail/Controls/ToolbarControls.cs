@@ -174,11 +174,6 @@ public sealed class ToolbarTagHelper(IStringLocalizer<SharedResource> l, Toolkit
             fields.Append("</div>");
         }
 
-        if (parts.Search is { Value.Length: > 0 } || parts.Sort is not null)
-        {
-            fields.Append($"<p class=\"mat-hint\">{WebUtility.HtmlEncode(l["The search and the sort order in effect are kept."].Value)}</p>");
-        }
-
         return fields.ToString();
     }
 

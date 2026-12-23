@@ -36,7 +36,7 @@
 }
 @if (!Model.HasMailbox)
 {
-    <mm-alert kind="info">@string.Format(L["You have no mailbox in {0} yet."].Value, Model.Me.HomeCompany)</mm-alert>
+    <mm-alert kind="info">@string.Format(L["You have no mailbox in {0} yet."].Value, Model.Me.HomeCompany) @(Model.CreatesMailboxes ? null : L["Ask your administrator for one."].Value)</mm-alert>
     return;
 }
 

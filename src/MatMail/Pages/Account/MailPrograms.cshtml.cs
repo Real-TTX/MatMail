@@ -40,6 +40,9 @@ public class MailProgramsModel(
 
     public bool HasMailbox { get; private set; }
 
+    /// <summary>Whoever creates mailboxes has nobody to ask for one.</summary>
+    public bool CreatesMailboxes => current.Can(Permissions.MailboxesManage);
+
     /// <summary>
     /// The password of the account does not work in mail programs, or there is none: two-factor authentication is on or required (they cannot ask for a
     /// code), or MatIdentity is the only way in.

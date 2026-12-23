@@ -14,6 +14,11 @@
     <mm-alert kind="info" id="domain-waits"><strong>@L["Not confirmed"]</strong> @L["A platform administrator still has to confirm this domain. Mail arrives already."]</mm-alert>
 }
 
+@if (Model.Elsewhere.All.Count > 0)
+{
+    <mm-alert kind="warn" id="domain-elsewhere"><partial name="_PeopleElsewhere" model="Model.Elsewhere" /></mm-alert>
+}
+
 <mm-form>
     <input type="hidden" asp-for="Id" />
 

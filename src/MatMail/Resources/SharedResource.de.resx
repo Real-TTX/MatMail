@@ -1527,6 +1527,7 @@
   <data name="People" xml:space="preserve"><value>Personen</value></data>
   <data name="People and roles" xml:space="preserve"><value>Personen und Rollen</value></data>
   <data name="People compared: {0}. Updated: {1}. Locked: {2}. Let in again: {3}." xml:space="preserve"><value>Abgeglichene Personen: {0}. Aktualisiert: {1}. Gesperrt: {2}. Wieder zugelassen: {3}.</value></data>
+  <data name="People of other companies have an unconfirmed e-mail of this domain:" xml:space="preserve"><value>Personen anderer Firmen haben eine nicht bestätigte E-Mail-Adresse dieser Domäne:</value></data>
   <data name="People of the directory who have no user yet can be made users now, with a mailbox and rights, before they sign in the first time." xml:space="preserve"><value>Personen des Verzeichnisses, die noch keinen Benutzer haben, können jetzt zu Benutzern gemacht werden – mit Postfach und Rechten, bevor sie sich zum ersten Mal anmelden.</value></data>
   <data name="People sign in with the password of your directory." xml:space="preserve"><value>Personen melden sich mit dem Passwort Ihres Verzeichnisses an.</value></data>
   <data name="People turn this on per device in their account (App). The push service of the browser carries the message; it needs https." xml:space="preserve"><value>Jeder schaltet das pro Gerät in seinem Konto ein (App). Der Push-Dienst des Browsers überträgt die Nachricht; das braucht https.</value></data>

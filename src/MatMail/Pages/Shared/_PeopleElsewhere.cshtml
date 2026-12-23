@@ -1,0 +1,14 @@
+@using MatMail.Pages.Platform
+@model PeopleElsewhere
+@* Each name opens the person in their company: there the address is taken away or confirmed. *@
+@if (Model.All.Count > 0)
+{
+    <div class="mm-elsewhere">
+        <span>@L[PeopleElsewhere.Sentence]</span>
+        @foreach (var person in Model.Shown)
+        {
+            <partial name="/Pages/Platform/_OpenInTenant.cshtml" model='new OpenInTenant(person.TenantId, $"/Admin/Users/Edit?id={person.UserId}", PeopleElsewhere.NameOf(person))' />
+        }
+        @Model.More
+    </div>
+}

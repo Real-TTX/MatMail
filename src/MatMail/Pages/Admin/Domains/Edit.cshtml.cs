@@ -1,5 +1,6 @@
 using MatMail.Configuration;
 using MatMail.Data;
+using MatMail.Pages.Platform;
 using MatMail.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -20,6 +21,9 @@ public class EditModel(DomainService domains, AppConfig config, IStringLocalizer
 
     /// <summary>A platform administrator still has to say that the domain belongs to the company.</summary>
     public bool Waits { get; private set; }
+
+    /// <summary>People of other companies who have an address of the domain; only a platform administrator sees them.</summary>
+    public PeopleElsewhere Elsewhere { get; private set; } = new([]);
     public string Hostname => config.Server.Hostname;
     public IReadOnlyList<SelectListItem> MailboxItems { get; private set; } = Array.Empty<SelectListItem>();
 
@@ -94,6 +98,7 @@ public class EditModel(DomainService domains, AppConfig config, IStringLocalizer
         MailboxItems = (await domains.CatchAllChoicesAsync(HttpContext.RequestAborted)).Select(m => new SelectListItem(m.Name, m.Id.ToString())).ToList();
         Domain? domain = IsEdit ? await domains.FindAsync(Id, HttpContext.RequestAborted) : null;
         Waits = domain is { VerifiedDate: null };
+        Elsewhere = new PeopleElsewhere(domain is null ? [] : (await domains.UnconfirmedElsewhereAsync([domain.Id], HttpContext.RequestAborted))[domain.Id].ToList());
         return domain;
     }
 

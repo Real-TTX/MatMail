@@ -43,6 +43,7 @@
             <tr data-row-submit>
                 <td>
                     <div class="mat-table__name mm-names"><span><partial name="_OpenInTenant" model="new OpenInTenant(domain.TenantId, target, domain.Name)" /> @if (!domain.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> } @if (domain.Waits) { <mm-badge kind="warn">@L["Not confirmed"]</mm-badge> }@if (!string.IsNullOrEmpty(domain.Notes)) { <small>@domain.Notes</small> }</span></div>
+                    <partial name="_PeopleElsewhere" model="new PeopleElsewhere(Model.Elsewhere[domain.Id].ToList())" />
                 </td>
                 <td><span class="mm-names">@Model.TenantName(domain.TenantId)</span></td>
                 <td class="mat-num mat-hide-sm">@domain.Addresses</td>
@@ -54,7 +55,7 @@
                             <form method="post" asp-page-handler="Confirm" asp-route-Search="@Model.Search" asp-route-TenantId="@Model.TenantId" asp-route-Status="@Model.Status" asp-route-Sort="@Model.Sort" data-no-busy>
                                 <input type="hidden" name="id" value="@domain.Id" />
                                 <mm-button variant="secondary" small="true" confirm-ok='@L["Confirm"]'
-                                           confirm='@string.Format(L["Does {0} belong to {1}?"].Value, domain.Name, Model.TenantName(domain.TenantId))'>@L["Confirm"]</mm-button>
+                                           confirm="@Model.QuestionFor(domain)">@L["Confirm"]</mm-button>
                             </form>
                         }
                         <partial name="_OpenInTenant" model='new OpenInTenant(domain.TenantId, target, openLabel, OpenInTenant.OpenIcon)' />

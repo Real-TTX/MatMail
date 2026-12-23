@@ -295,6 +295,50 @@ public sealed class PlatformPagesTests(PlatformFactory site) : IClassFixture<Pla
     }
 
     [DbFact]
+    public async Task Whoever_confirms_a_domain_reads_who_has_an_address_of_it_elsewhere()
+    {
+        Tenant company = await _pages.CompanyAsync("Owns it"), other = await _pages.CompanyAsync("Typed it");
+        string name = $"d{Guid.NewGuid().ToString("N")[..8]}.example";
+        await _pages.WriteAsync(db => db.Domains.Add(new Domain { TenantId = company.Id, Name = name }));
+        long id = await _pages.ReadAsync(db => db.Domains.IgnoreQueryFilters().Where(d => d.Name == name).Select(d => d.Id).SingleAsync());
+        User elsewhere = await _pages.PersonAsync(other.Id, "elsewhere"), own = await _pages.PersonAsync(company.Id, "own"), boss = await _pages.PersonAsync(company.Id, "boss", [.. Permissions.All]);
+        foreach (User person in new[] { elsewhere, own })
+        {
+            await _pages.WorkAsync((_, db) => db.Users.IgnoreQueryFilters().Where(u => u.Id == person.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.Email, $"{person.Username}@{name}").SetProperty(u => u.EmailConfirmedDate, (DateTime?)null)));
+        }
+
+        const string sentence = "People of other companies have an unconfirmed e-mail of this domain:";
+        string who = $"{elsewhere.DisplayName} ({other.Name})", waiting = $"/Platform/Domains?Status=waiting&TenantId={Id(company.Id)}";
+        HttpClient admin = await _pages.SignedInAsync();
+        string list = WebUtility.HtmlDecode(await admin.GetStringAsync(waiting));
+        Assert.Contains($"Does {name} belong to {company.Name}? {sentence} {who}\"", list);   // the question, and nobody else in it
+        Assert.Contains(who, PageDriver.TextOf(list));
+
+        // the name leads to the account, in its company
+        HttpResponseMessage there = await PageDriver.SubmitAsync(admin, waiting, $"/Admin/Users/Edit?id={Id(elsewhere.Id)}\"");
+        Assert.Equal($"/Admin/Users/Edit?id={Id(elsewhere.Id)}", there.Headers.Location?.OriginalString);
+        Assert.Contains(elsewhere.DisplayName, await PageDriver.TextAsync(admin, there.Headers.Location!.OriginalString));
+
+        // the page of the domain says it too, to the platform. The company reads that it waits, not who is in another one.
+        await PageDriver.SubmitAsync(admin, waiting, $"/Admin/Domains/Edit?id={Id(id)}\"");
+        string page = $"/Admin/Domains/Edit?id={Id(id)}";
+        Assert.Contains($"{sentence} {who}", await PageDriver.TextAsync(admin, page));
+        string theirs = await PageDriver.TextAsync(await _pages.SignedInAsync(boss.Email!), page);
+        Assert.Contains("Not confirmed", theirs);
+        Assert.DoesNotContain(sentence, theirs);
+        Assert.DoesNotContain(elsewhere.DisplayName, theirs);
+
+        // it can be confirmed all the same: nobody is moved, and the account stays named where the domain is
+        await PageDriver.SubmitAsync(admin, waiting, $"name=\"id\" value=\"{Id(id)}\"");
+        Assert.True(await _pages.ReadAsync(db => db.Domains.IgnoreQueryFilters().AnyAsync(d => d.Id == id && d.VerifiedDate != null)));
+        User still = await _pages.ReadAsync(db => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Id == elsewhere.Id));
+        Assert.Equal((other.Id, $"{elsewhere.Username}@{name}"), (still.TenantId, still.Email));
+        await PageDriver.SubmitAsync(admin, $"/Platform/Domains?TenantId={Id(company.Id)}", $"/Admin/Domains/Edit?id={Id(id)}\"");
+        Assert.Contains(who, await PageDriver.TextAsync(admin, page));
+    }
+
+    [DbFact]
     public async Task The_messages_of_MatMail_leave_through_the_account_that_was_chosen()
     {
         Tenant company = await _pages.CompanyAsync("Sender");

@@ -8,11 +8,22 @@ public class DomainsModel(PlatformListService lists, DomainService domains, IStr
 {
     public PageResult<PlatformDomainRow> Paged { get; private set; } = new(Array.Empty<PlatformDomainRow>(), 0, 1, 1, Pager.DefaultPageSize);
 
+    /// <summary>For each domain that waits: the people of other companies who have an address of it. Whoever confirms the domain knows them then.</summary>
+    public ILookup<long, UnconfirmedElsewhere> Elsewhere { get; private set; } = Array.Empty<UnconfirmedElsewhere>().ToLookup(u => u.DomainId);
+
+    public string QuestionFor(PlatformDomainRow domain)
+    {
+        string question = string.Format(l["Does {0} belong to {1}?"].Value, domain.Name, TenantName(domain.TenantId));
+        var people = new PeopleElsewhere(Elsewhere[domain.Id].ToList());
+        return people.All.Count == 0 ? question : $"{question} {l[PeopleElsewhere.Sentence].Value} {people.Names}";
+    }
+
     public async Task OnGetAsync()
     {
         await LoadTenantsAsync();
         Paged = await Lists.DomainsAsync(Query);
         PageNumber = Paged.PageNumber;
+        Elsewhere = await domains.UnconfirmedElsewhereAsync(Paged.Rows.Where(d => d.Waits).Select(d => d.Id).ToArray(), HttpContext.RequestAborted);
     }
 
     /// <summary>The platform says that a domain belongs to its tenant. Back to the same list: the next one may wait there.</summary>

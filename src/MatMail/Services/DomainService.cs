@@ -20,6 +20,9 @@ public sealed class DomainInput
 /// <param name="CatchAllMailbox">Where mail for unknown addresses goes; null: to the unassigned messages.</param>
 public sealed record DomainRow(long Id, string Name, string? Notes, bool IsActive, bool Waits, string? CatchAllMailbox, int Addresses);
 
+/// <summary>Somebody of another tenant whose account has an address of a domain, typed there and never confirmed.</summary>
+public sealed record UnconfirmedElsewhere(long DomainId, long UserId, string Name, long TenantId, string Company);
+
 /// <summary>
 /// The only writer of <see cref="Domain"/>. A domain is confirmed at once when a platform administrator (or the system) registers it or while there
 /// is only one tenant; every other one waits until a platform administrator says that it belongs to the tenant (<see cref="Domain.VerifiedDate"/>).
@@ -70,6 +73,21 @@ public sealed class DomainService(MatMailDbContext db, AccountNames names, Curre
 
     /// <summary>A domain of the open tenant; null: it does not exist (any more). Not tracked.</summary>
     public Task<Domain?> FindAsync(long id, CancellationToken cancel = default) => db.Domains.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id, cancel);
+
+    /// <summary>
+    /// Who keeps the tenants of these domains from giving an address to its owner: accounts of other tenants that have it as an unconfirmed e-mail. Nobody
+    /// there can do anything about it, and nobody is told of it but the platform, which opens the account and clears it up.
+    /// </summary>
+    public async Task<ILookup<long, UnconfirmedElsewhere>> UnconfirmedElsewhereAsync(IReadOnlyCollection<long> domainIds, CancellationToken cancel = default)
+    {
+        List<UnconfirmedElsewhere> found = !current.IsSystemAdmin || domainIds.Count == 0 ? [] : await (
+            from d in db.Domains.IgnoreQueryFilters().AsNoTracking()
+            from u in db.Users
+            where domainIds.Contains(d.Id) && u.TenantId != d.TenantId && u.EmailConfirmedDate == null && u.Email != null && u.Email.EndsWith("@" + d.Name)
+            orderby u.DisplayName, u.Id
+            select new UnconfirmedElsewhere(d.Id, u.Id, u.DisplayName, u.TenantId, db.Tenants.Where(t => t.Id == u.TenantId).Select(t => t.Name).First())).ToListAsync(cancel);
+        return found.ToLookup(u => u.DomainId);
+    }
 
     /// <summary>The mailboxes of the open tenant that can take the mail for unknown addresses.</summary>
     public async Task<IReadOnlyList<Mailbox>> CatchAllChoicesAsync(CancellationToken cancel = default)

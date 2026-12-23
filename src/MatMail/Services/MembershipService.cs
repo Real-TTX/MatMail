@@ -267,7 +267,7 @@ public sealed class MembershipService(
         var roles = await db.UserRoles.IgnoreQueryFilters().AsNoTracking()
             .Where(ur => ur.UserId == user.Id && ids.Contains(ur.Role!.TenantId))
             .OrderBy(ur => ur.Role!.Name)
-            .Select(ur => new { ur.Role!.TenantId, ur.Role.Name, ur.Role.IsBuiltIn })
+            .Select(ur => new { ur.Role!.TenantId, ur.Role.Name, ur.Role.IsBuiltIn, ur.Role.Permissions })
             .ToListAsync(cancel);
         var addresses = await db.MailboxAliases.IgnoreQueryFilters().AsNoTracking()
             .Where(a => ids.Contains(a.TenantId) && a.Mailbox!.OwnerUserId == user.Id && a.Mailbox.Type == MailboxType.Personal && a.Mailbox.IsActive)
@@ -279,7 +279,7 @@ public sealed class MembershipService(
             .OrderBy(t => t.Id == user.TenantId ? 0 : 1).ThenBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)
             .Select(t => new CompanyChoice(
                 t.Id, t.Name, t.Id == user.TenantId, addresses.FirstOrDefault(a => a.TenantId == t.Id)?.Address,
-                roles.Where(r => r.TenantId == t.Id).Select(r => new RoleLabel(r.Name, r.IsBuiltIn)).ToList()))
+                roles.Where(r => r.TenantId == t.Id).Select(r => RoleLabel.Of(r.Name, r.IsBuiltIn, r.Permissions)).ToList()))
             .ToList();
     }
 
@@ -554,7 +554,7 @@ public sealed class MembershipService(
     {
         List<Role> ofTenant = roles.Where(r => r.TenantId == invitation.TenantId).ToList();
         List<Role> given = ofTenant.Where(r => invitation.RoleIds.Contains(r.Id)).ToList();
-        return (given.Count > 0 ? given : BuiltInRole(ofTenant, administrator: false) is { } basic ? [basic] : []).ConvertAll(r => new RoleLabel(r.Name, r.IsBuiltIn));
+        return (given.Count > 0 ? given : BuiltInRole(ofTenant, administrator: false) is { } basic ? [basic] : []).ConvertAll(RoleLabel.Of);
     }
 
     /// <summary>The built-in role "Administrator" or "User" of a tenant.</summary>

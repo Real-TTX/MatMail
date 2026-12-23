@@ -12,17 +12,19 @@
 <mm-form>
     <input type="hidden" asp-for="Id" />
 
-    <mm-form-section title='@L["Role"]' icon="shield">
-        @if (Model.HasFixedName)
-        {
-            <p>@Model.Input.Description</p>
-        }
-        else
-        {
+    @if (!Model.HasFixedName)
+    {
+        <mm-form-section title='@L["Role"]' icon="shield">
             <mm-field asp-for="Input.Name" label='@L["Name"]' maxlength="@MatMail.Pages.Admin.Roles.EditModel.NameLength" autofocus="@(Model.IsEdit ? null : "autofocus")" />
             <mm-field asp-for="Input.Description" kind="textarea" rows="2" label='@L["Description"]' />
-        }
-    </mm-form-section>
+        </mm-form-section>
+    }
+    else if (Model.Input.Description is { } about)
+    {
+        <mm-form-section title='@L["Role"]' icon="shield">
+            <p>@about</p>
+        </mm-form-section>
+    }
 
     <mm-form-section title='@L["Permissions"]' icon="key">
         @foreach (var group in Permissions.Catalogue.GroupBy(p => p.Group))

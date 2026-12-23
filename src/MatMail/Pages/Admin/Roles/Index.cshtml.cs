@@ -27,11 +27,11 @@ public class IndexModel(MatMailDbContext db, IStringLocalizer<SharedResource> l)
     {
         // All of them, there are few: the built-in ones are stored in English, and one searches and sorts what one reads.
         var stored = await db.Roles.AsNoTracking()
-            .Select(r => new { r.Id, r.Name, r.IsBuiltIn, r.Description, Permissions = r.Permissions.Length, Users = db.UserRoles.Count(ur => ur.RoleId == r.Id) }).ToListAsync();
+            .Select(r => new { r.Id, r.Name, r.IsBuiltIn, r.Description, r.Permissions, Users = db.UserRoles.Count(ur => ur.RoleId == r.Id) }).ToListAsync();
         IEnumerable<RoleRow> rows = stored.Select(r =>
         {
-            var label = new RoleLabel(r.Name, r.IsBuiltIn);
-            return new RoleRow(r.Id, RoleText.Name(label, l), RoleText.Description(label, r.Description, l), r.Permissions, r.Users);
+            var label = RoleLabel.Of(r.Name, r.IsBuiltIn, r.Permissions);
+            return new RoleRow(r.Id, RoleText.Name(label, l), RoleText.Description(label, r.Description, l), r.Permissions.Length, r.Users);
         });
         if (Search?.Trim() is { Length: > 0 } wanted)
         {

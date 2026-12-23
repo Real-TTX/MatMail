@@ -573,6 +573,53 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
         Assert.Empty(await ListAsync("?search=user"));
     }
 
+    /// <summary>The role everybody gets can be given more than mail, and may have been before its name was fixed: then nothing may call it harmless.</summary>
+    [DbFact]
+    public async Task The_role_for_mail_only_is_called_that_only_while_it_is_true()
+    {
+        Company company = await CompanyAsync();
+        long mail = await ReadAsync(db => RoleAsync(db, company.Id, TenantService.UserRoleName)), office = await WorkAsync(async (_, db) =>
+        {
+            var role = new Role { TenantId = company.Id, Name = "Office", Permissions = [Permissions.MailUse] };
+            db.Roles.Add(role);
+            await db.SaveChangesAsync();
+            return role.Id;
+        });
+        User ben = await PersonAsync(company.Id, $"ben@{company.Domain}", "Ben");
+        await WorkAsync((_, db) =>
+        {
+            db.UserRoles.Add(new UserRole { UserId = ben.Id, RoleId = office });
+            return db.SaveChangesAsync();
+        });
+        async Task<string> RolesOfBenAsync() => Rows(await company.Browser.GetStringAsync("/Admin/Users")).Single(r => r.StartsWith("Ben ")).Split(" | ")[1];
+        async Task<string> OfferedAsync() => Text(Regex.Match(await company.Browser.GetStringAsync(New), $"name=\"Input.RoleId\" value=\"{mail}\".*?</label>", RegexOptions.Singleline).Value);
+
+        Assert.Equal("Office", await RolesOfBenAsync());   // beside another role "Mail only" would contradict it
+        Assert.EndsWith("Mail only Uses mail, manages nothing.", await OfferedAsync());
+
+        string page = $"/Admin/Roles/Edit?id={mail}";
+        Assert.Equal("/Admin/Roles", Target(await (await FormAsync(company.Browser, page)).With("Input.Permissions", Permissions.UsersManage).SendAsync(company.Browser)));
+
+        Assert.Equal("Office, User", await RolesOfBenAsync());
+        Assert.EndsWith("> User", "> " + (await OfferedAsync()).Split("/> ")[^1]);
+        foreach (string address in new[] { New, page, "/Admin/Roles", "/Admin/Users", $"/Admin/Users/Edit?id={ben.Id}" })
+        {
+            string html = await company.Browser.GetStringAsync(address);
+            Assert.False(html.Contains("Mail only") || html.Contains("manages nothing") || html.Contains("no administration"), address);
+        }
+
+        // and a new role does not take the name it gets back with its old permissions
+        PageForm second = await FormAsync(company.Browser, "/Admin/Roles/Edit");
+        Assert.Equal("A role with that name already exists.", ErrorAt(await PageAsync(await second.With("Input.Name", "Mail only").SendAsync(company.Browser)), "Name"));
+        Target(await (await FormAsync(company.Browser, page)).With("Input.Permissions", Permissions.MailUse).SendAsync(company.Browser));
+        Assert.Equal("Office", await RolesOfBenAsync());
+
+        // nor the one it would get with more of them, which is another one in German
+        company.Browser.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", "de-DE");
+        PageForm third = await FormAsync(company.Browser, "/Admin/Roles/Edit");
+        Assert.Equal("Eine Rolle mit diesem Namen existiert bereits.", ErrorAt(await PageAsync(await third.With("Input.Name", "Benutzer").SendAsync(company.Browser)), "Name"));
+    }
+
     // ---- mailboxes -------------------------------------------------------------------------------------------------------------------------
 
     [DbFact]

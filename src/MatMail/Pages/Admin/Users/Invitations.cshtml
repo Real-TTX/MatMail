@@ -24,7 +24,7 @@
             {
                 <tr>
                     <td class="mat-table__primary"><div class="mat-table__name">@invitation.Identifier</div></td>
-                    <td class="mat-text-break">@(invitation.Roles.Count == 0 ? "–" : string.Join(", ", invitation.Roles.Select(r => RoleText.Name(r, L))))</td>
+                    <td class="mat-text-break">@(invitation.Roles.Count == 0 ? "–" : RoleText.Names(invitation.Roles, L))</td>
                     <td class="mat-text-break mat-table__keep-label">@(invitation.InvitedBy ?? "–")</td>
                     <td class="mat-table__keep-label">@(invitation.State == InvitationState.Open ? Fmt.DateText(invitation.ExpiresDate) : "–")</td>
                     <td><mm-badge kind="@InvitationsModel.KindOf(invitation)">@Model.StatusOf(invitation)</mm-badge></td>

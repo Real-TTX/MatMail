@@ -525,7 +525,7 @@ public sealed class SignInService
             user.ConversationView,
             user.Email,
             tenant.Id == user.TenantId ? tenant.Name : await _db.Tenants.Where(t => t.Id == user.TenantId).Select(t => t.Name).FirstOrDefaultAsync(),
-            roles.Where(r => r.TenantId == tenant.Id).Select(r => new RoleLabel(r.Name, r.IsBuiltIn)).ToList(),
+            roles.Where(r => r.TenantId == tenant.Id).Select(r => RoleLabel.Of(r.Name, r.IsBuiltIn, r.Permissions)).ToList(),
             companies,
             await MembershipService.CountOffersAsync(_db, user),
             isGuest,

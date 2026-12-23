@@ -64,7 +64,7 @@ public sealed class ShellCompanies(CurrentUser user, IHttpContextAccessor http, 
     /// <summary>What a screen reader says for the button in the top bar, which has room for little more than the beginning of the name.</summary>
     public string Label => string.Format(l["Company: {0}"].Value, Name) + (Invitations is { Label: { } invitations } ? ", " + invitations : string.Empty);
 
-    public string Names(IEnumerable<RoleLabel> roles) => string.Join(", ", roles.Select(r => RoleText.Name(r, l)));
+    public string Names(IEnumerable<RoleLabel> roles) => RoleText.Names(roles, l);
 
     /// <summary>Where a change of the company leads from this page: a page about something in the company that is left is not one of them.</summary>
     public string ReturnUrl => ReturnUrlFrom(Path);

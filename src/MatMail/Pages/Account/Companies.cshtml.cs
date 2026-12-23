@@ -47,7 +47,7 @@ public class CompaniesModel(
             : card.Company.Company.Roles is { Count: > 0 } roles ? string.Format(l["Role: {0}"].Value, Names(roles))
             : null;
 
-    public string Names(IEnumerable<RoleLabel> roles) => string.Join(", ", roles.Select(r => RoleText.Name(r, l)));
+    public string Names(IEnumerable<RoleLabel> roles) => RoleText.Names(roles, l);
 
     public string NameOf(MailboxAccessRow row) => row.Type == MailboxType.Unassigned ? l["Unassigned"].Value : row.Name;
 

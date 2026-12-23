@@ -348,7 +348,7 @@ public sealed class MailboxAccessService(
             .Select(ur => new { ur.UserId, ur.RoleId, ComesIn = ur.User!.TenantId != tenantId || (ur.User.IsActive && ur.User.DirectoryDisabledDate == null) }).ToListAsync(cancel);
         return held.Select(h => (h.UserId, Role: roles.Find(r => r.Id == h.RoleId)!, h.ComesIn))
             .OrderBy(h => h.Role.Name, StringComparer.Ordinal)
-            .Select(h => (h.UserId, new RoleLabel(h.Role.Name, h.Role.IsBuiltIn), h.ComesIn))
+            .Select(h => (h.UserId, RoleLabel.Of(h.Role), h.ComesIn))
             .ToList();
     }
 

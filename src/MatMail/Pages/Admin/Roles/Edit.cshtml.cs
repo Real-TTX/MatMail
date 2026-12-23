@@ -153,11 +153,11 @@ public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser curr
 
     private static bool IsFixed(Role role) => role is { IsBuiltIn: true, Name: TenantService.AdministratorRoleName or TenantService.UserRoleName };
 
-    /// <summary>As it is stored or as it is shown: two roles with one name in the list are no help.</summary>
+    /// <summary>As it is stored, or as it is shown with whatever permissions: two roles with one name in the list are no help.</summary>
     private bool IsCalled(Role role, string name)
-        => string.Equals(role.Name, name, StringComparison.CurrentCultureIgnoreCase) || string.Equals(NameOf(role), name, StringComparison.CurrentCultureIgnoreCase);
+        => new[] { false, true }.Select(more => RoleText.Name(new RoleLabel(role.Name, role.IsBuiltIn, more), l)).Append(role.Name).Contains(name, StringComparer.CurrentCultureIgnoreCase);
 
-    private string NameOf(Role role) => RoleText.Name(new RoleLabel(role.Name, role.IsBuiltIn), l);
+    private string NameOf(Role role) => RoleText.Name(RoleLabel.Of(role), l);
 
-    private string? AboutOf(Role role) => RoleText.Description(new RoleLabel(role.Name, role.IsBuiltIn), role.Description, l);
+    private string? AboutOf(Role role) => RoleText.Description(RoleLabel.Of(role), role.Description, l);
 }

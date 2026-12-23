@@ -95,7 +95,7 @@ public sealed class PeopleService(MatMailDbContext db, CurrentUser current, Acco
             .Select(u => new
             {
                 u.Id, u.DisplayName, u.Email, u.Username, IsGuest = u.TenantId != here, u.LastLoginDate, u.IsActive, u.LockedUntilDate, u.DirectoryDisabledDate,
-                Roles = db.UserRoles.Where(ur => ur.UserId == u.Id && ur.Role!.TenantId == here).OrderBy(ur => ur.Role!.Name).Select(ur => new RoleLabel(ur.Role!.Name, ur.Role.IsBuiltIn)).ToList(),
+                Roles = db.UserRoles.Where(ur => ur.UserId == u.Id && ur.Role!.TenantId == here).OrderBy(ur => ur.Role!.Name).Select(ur => new { ur.Role!.Name, ur.Role.IsBuiltIn, ur.Role.Permissions }).ToList(),
                 OwnAddress = db.MailboxAliases
                     .Where(a => a.TenantId == here && a.Mailbox!.OwnerUserId == u.Id && a.Mailbox.IsActive && !a.Address.StartsWith(MailAddresses.CatchAllPrefix))
                     .OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Address).Select(a => a.Address).FirstOrDefault(),
@@ -105,7 +105,7 @@ public sealed class PeopleService(MatMailDbContext db, CurrentUser current, Acco
             .ToListAsync(cancel);
 
         return (rows.ConvertAll(u => new PersonRow(
-            u.Id, u.DisplayName, u.Email ?? u.Username, u.Email is not null, u.IsGuest, u.Roles, u.OwnAddress ?? u.OwnMailbox ?? u.GivenMailbox,
+            u.Id, u.DisplayName, u.Email ?? u.Username, u.Email is not null, u.IsGuest, u.Roles.ConvertAll(r => RoleLabel.Of(r.Name, r.IsBuiltIn, r.Permissions)), u.OwnAddress ?? u.OwnMailbox ?? u.GivenMailbox,
             u.IsGuest ? null : u.LastLoginDate, u.IsGuest ? null : StateOf(u.IsActive, u.LockedUntilDate, u.DirectoryDisabledDate))), count);
     }
 
@@ -201,8 +201,8 @@ public sealed class PeopleService(MatMailDbContext db, CurrentUser current, Acco
     private async Task<(long[] Ids, List<RoleLabel> Roles)> RolesOfAsync(long userId, long here, CancellationToken cancel)
     {
         var roles = await db.UserRoles.AsNoTracking().Where(ur => ur.UserId == userId && ur.Role!.TenantId == here)
-            .OrderBy(ur => ur.Role!.Name).Select(ur => new { ur.RoleId, ur.Role!.Name, ur.Role.IsBuiltIn }).ToListAsync(cancel);
-        return (roles.Select(r => r.RoleId).ToArray(), roles.ConvertAll(r => new RoleLabel(r.Name, r.IsBuiltIn)));
+            .OrderBy(ur => ur.Role!.Name).Select(ur => ur.Role!).ToListAsync(cancel);
+        return (roles.Select(r => r.Id).ToArray(), roles.ConvertAll(RoleLabel.Of));
     }
 
     private Task<bool> HasSecondFactorAsync(long userId, CancellationToken cancel) => db.UserTotps.AnyAsync(t => t.UserId == userId && t.ConfirmedDate != null, cancel);
@@ -225,7 +225,7 @@ public sealed class PeopleService(MatMailDbContext db, CurrentUser current, Acco
         }
 
         List<Role> roles = await db.Roles.AsNoTracking().Where(r => r.TenantId == here).OrderByDescending(r => r.IsBuiltIn).ThenByDescending(r => r.IsBuiltIn && r.Name == TenantService.UserRoleName).ThenBy(r => r.Name).ToListAsync(cancel);
-        return roles.ConvertAll(r => new RoleChoice(r.Id, new RoleLabel(r.Name, r.IsBuiltIn), r.Description, current.IsSystemAdmin || r.Permissions.All(current.Can)));
+        return roles.ConvertAll(r => new RoleChoice(r.Id, RoleLabel.Of(r), r.Description, current.IsSystemAdmin || r.Permissions.All(current.Can)));
     }
 
     /// <summary>

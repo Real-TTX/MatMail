@@ -342,7 +342,7 @@ public sealed class PlatformAttackTests(PlatformFactory site) : IClassFixture<Pl
     [InlineData("/Platform/Tenants", "Company", "Administrators")]
     [InlineData("/Platform/Users", "Person", "Companies", "Sign-in")]
     [InlineData("/Platform/Administrators", "Person", "Company")]
-    [InlineData("/Platform/Mailboxes", "Mailbox", "Company", "Addresses")]
+    [InlineData("/Platform/Mailboxes", "Mailbox", "Company")]   // the address stands below the name: the next test
     [InlineData("/Platform/Queue", "Message", "Company", "Recipients", "Status")]
     public async Task A_phone_shows_who_belongs_where_and_how_they_sign_in(string page, params string[] columns)
     {
@@ -355,6 +355,21 @@ public sealed class PlatformAttackTests(PlatformFactory site) : IClassFixture<Pl
         string html = await (await _pages.SignedInAsync()).GetStringAsync(page);
         Assert.Equal(columns, System.Text.RegularExpressions.Regex.Matches(html, "<th(?: class=\"(?<class>[^\"]*)\")?>(?<text>[^<]+)</th>")
             .Where(th => !th.Groups["class"].Value.Contains("mat-hide-sm")).Select(th => WebUtility.HtmlDecode(th.Groups["text"].Value)));
+    }
+
+    [DbFact]
+    public async Task A_phone_shows_the_address_of_a_mailbox_below_its_name()
+    {
+        long home = await _pages.HomeAsync();
+        string name = PageDriver.New("Box"), address = name.ToLowerInvariant().Replace(' ', '-') + "@example.org";
+        await _pages.WriteAsync(db =>
+        {
+            var box = new Mailbox { TenantId = home, Name = name, Type = MailboxType.Shared };
+            box.Aliases.Add(new MailboxAlias { TenantId = home, Address = address, IsPrimary = true });
+            db.Mailboxes.Add(box);
+        });
+        string html = await (await _pages.SignedInAsync()).GetStringAsync("/Platform/Mailboxes?Search=" + Uri.EscapeDataString(name));
+        Assert.Matches("<td class=\"mat-table__primary\"[^>]*>(?:(?!</td>)[\\s\\S])*<small>" + System.Text.RegularExpressions.Regex.Escape(address) + "</small>", html);
     }
 
     [DbFact]

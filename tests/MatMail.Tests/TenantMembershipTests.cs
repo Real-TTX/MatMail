@@ -449,8 +449,8 @@ public class TenantMembershipTests : IAsyncLifetime
         Assert.Equal("admin-b lädt Sie ein", message.Subject);
         Assert.Equal(_carol.Id, await DbAsync(db => db.Mailboxes.Where(m => m.Id == message.MailboxId && m.TenantId == _a).Select(m => m.OwnerUserId).SingleAsync()));
         string text = await TextAsync(message);
-        Assert.Contains("admin-b lädt Sie zur Mitarbeit in Other ein.", text);
-        Assert.Matches(@"Die Einladung gilt bis \d\d\.\d\d\.\d{4}\.", text);
+        Assert.Contains("admin-b lädt Sie zu Other ein.", text);
+        Assert.Matches(@"antworten Sie bis \d\d\.\d\d\.\d{4}\.", text);
         Assert.DoesNotContain("http", text);
         Assert.DoesNotContain("href", text);
 

@@ -633,7 +633,7 @@ public class TwoFactorTests : IAsyncLifetime
 
         using (IServiceScope self = _host.ScopeAs(_seed.Alice, Permissions.UsersManage))
         {
-            Assert.StartsWith("You cannot reset your own", await self.ServiceProvider.GetRequiredService<TwoFactorService>().ResetAsync(_seed.Alice.Id));
+            Assert.StartsWith("Turn off your own two-factor authentication", await self.ServiceProvider.GetRequiredService<TwoFactorService>().ResetAsync(_seed.Alice.Id));
         }
 
         // A manager of another tenant does not even see her.

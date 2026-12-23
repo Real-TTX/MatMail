@@ -200,6 +200,28 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
         }
     }
 
+    /// <summary>A browser that does not keep to the length, or a script: what was typed stays, and a sentence says what is wrong.</summary>
+    [DbFact]
+    public async Task A_text_that_is_too_long_is_refused_and_not_an_error_page()
+    {
+        User person = await site.PersonAsync(await site.CompanyAsync("Longer"), "longer");
+        HttpClient browser = await site.SignedInAsync(person);
+        async Task<string> SaveAsync(string field, string text)
+        {
+            HttpResponseMessage answer = await SignIn.PostAsync(browser, "/Account", "/Account", new() { ["Input.DisplayName"] = "Longer", ["Input.JobTitle"] = "Joiner", ["Input." + field] = text });
+            Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+            return WebUtility.HtmlDecode(await answer.Content.ReadAsStringAsync());
+        }
+
+        const string mobile = "0170 1234567 (after six) or 0170 7654321 (weekends only)";
+        string page = await SaveAsync("Mobile", mobile);
+        Assert.Contains(AccountNames.TextTooLong, page);
+        Assert.Contains(mobile, page);
+        Assert.Contains("value=\"Joiner\"", page);
+        Assert.Contains(UserService.NameTooLong, await SaveAsync("DisplayName", new string('a', 201)));
+        Assert.Equal((person.DisplayName, null), ((await site.ReloadAsync(person)).DisplayName, (await site.ReloadAsync(person)).Mobile));
+    }
+
     // ---- what somebody is held at ----------------------------------------------------------------------------------------------------------
 
     [DbFact]

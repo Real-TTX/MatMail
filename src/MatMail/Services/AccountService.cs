@@ -198,6 +198,11 @@ public sealed class AccountService(
             return UserService.NameMissing;
         }
 
+        if (displayName.Trim().Length > UserService.NameLength)
+        {
+            return UserService.NameTooLong;
+        }
+
         using Home home = await GoHomeAsync(cancel);
         User user = await home.LoadAsync(cancel);
         string? contact = Clean(contactEmail);
@@ -217,7 +222,11 @@ public sealed class AccountService(
         user.Phone = Clean(details.Phone);
         user.Mobile = Clean(details.Mobile);
         user.Fax = Clean(details.Fax);
-        await home.Db.SaveChangesAsync(cancel);
+        if (await home.Names.SaveAsync(cancel) is { } error)
+        {
+            return error;
+        }
+
         cache.InvalidateUser(user.Id);
         return null;
     }

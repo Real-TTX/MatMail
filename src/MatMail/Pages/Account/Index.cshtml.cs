@@ -74,7 +74,7 @@ public class IndexModel(AccountService account, CurrentUser current, IStringLoca
         string? error = await account.SaveProfileAsync(Input.DisplayName, Input.ContactEmail, details);
         if (error is not null)
         {
-            ModelState.AddModelError($"Input.{UserService.FieldOf(error)}", l[error]);
+            ModelState.AddModelError(UserService.FieldOf(error) is { } field ? $"Input.{field}" : string.Empty, l[error]);
             Me = await account.GetAsync();
             return Page();
         }

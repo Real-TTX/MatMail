@@ -358,6 +358,7 @@ public sealed class MailRuleEngine
                 await delivery.DeliverAsync(resent, new DeliverySource
                 {
                     EnvelopeRecipients = new[] { target },
+                    SenderTenantId = mailbox.TenantId,
                     Channel = TransferChannel.Rule,
                     Peer = origin,
                     EnvelopeSender = envelopeFrom,

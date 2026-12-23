@@ -26,6 +26,9 @@ public sealed record DeliverySource
     /// <summary>Limit address lookups to one tenant (provider accounts belong to a tenant).</summary>
     public long? TenantId { get; init; }
 
+    /// <summary>The company somebody of which sends the message from here (null: it comes from outside), for the transfer log.</summary>
+    public long? SenderTenantId { get; init; }
+
     /// <summary>Remote: the raw bytes are only a header stub, the message stays at the provider (live access).</summary>
     public MessageStorage Storage { get; init; } = MessageStorage.Local;
 
@@ -46,7 +49,11 @@ public sealed record DeliverySource
 /// One mailbox that received (or already had) the message. <see cref="Message"/> is null when a rule of the mailbox deleted it;
 /// <see cref="Rules"/> says what the rules of the mailbox decided.
 /// </summary>
-public sealed record DeliveredCopy(Mailbox Mailbox, MailMessage? Message, bool WasDuplicate, bool WentToUnassigned, RuleOutcome? Rules = null);
+public sealed record DeliveredCopy(Mailbox Mailbox, MailMessage? Message, bool WasDuplicate, bool WentToUnassigned, RuleOutcome? Rules = null)
+{
+    /// <summary>The recipients that led to the mailbox.</summary>
+    public IReadOnlyList<string> Addresses { get; init; } = [];
+}
 
 public sealed record DeliveryResult(IReadOnlyList<DeliveredCopy> Copies, IReadOnlyList<string> UnknownRecipients)
 {
@@ -144,7 +151,7 @@ public sealed class MailDelivery
         var copies = new List<DeliveredCopy>();
         foreach ((Mailbox mailbox, List<string> addresses, bool wentToUnassigned) in targets.Values)
         {
-            copies.Add(await StoreAsync(mailbox, raw, parsed, source, addresses, wentToUnassigned, cancel));
+            copies.Add(await StoreAsync(mailbox, raw, parsed, source, addresses, wentToUnassigned, cancel) with { Addresses = addresses });
         }
 
         if (source.Channel is TransferChannel channel)
@@ -302,57 +309,71 @@ public sealed class MailDelivery
         }
     }
 
-    /// <summary>One line in the mail transfer log for a delivery: who sent it, who got it, and what the rules did.</summary>
+    /// <summary>
+    /// The lines in the mail transfer log for a delivery: who sent it, who got it, and what the rules did. A company reads of its own recipients only, the
+    /// others may have got a blind copy; the one that sends also reads whom it wrote to, but not which mailboxes are behind the addresses of another one.
+    /// </summary>
     private async Task RecordTransferAsync(
         TransferChannel channel, byte[] raw, ParsedMessage parsed, DeliverySource source, List<string> addressed, List<DeliveredCopy> copies, List<string> unknown)
     {
-        var where = new List<string>();
-        foreach (DeliveredCopy copy in copies)
+        long? home = source.SenderTenantId ?? source.TenantId ?? source.Account?.TenantId;
+        foreach (IGrouping<long, DeliveredCopy> company in copies.Where(c => c.Mailbox.TenantId != home).GroupBy(c => c.Mailbox.TenantId))
         {
-            string name = copy.Mailbox.Name;
-            if (copy.Message is null && copy.Rules?.Discard == true)
-            {
-                where.Add($"{name} (deleted by a rule)");
-            }
-            else if (copy.WasDuplicate)
-            {
-                where.Add($"{name} (already there)");
-            }
-            else if (copy.WentToUnassigned)
-            {
-                where.Add($"{name} (unassigned)");
-            }
-            else if (copy.Rules is { Matched: true })
-            {
-                where.Add($"{name} ({copy.Rules.MatchedRuleIds.Count} rule(s) applied)");
-            }
-            else
-            {
-                where.Add(name);
-            }
+            await WriteAsync(company.Key, company.SelectMany(c => c.Addresses).ToList(), company.ToList(), []);
         }
 
-        string detail = copies.Count == 0 ? "Not delivered: no mailbox." : "Delivered to " + string.Join(", ", where) + ".";
-        if (unknown.Count > 0)
+        if (home is not null)
         {
-            detail += " Unknown recipients: " + string.Join(", ", unknown) + ".";
+            await WriteAsync(home, addressed, copies, unknown);
+        }
+        else if (unknown.Count > 0 || copies.Count == 0)
+        {
+            await WriteAsync(null, unknown, [], unknown);
         }
 
-        bool inbound = channel is TransferChannel.SmtpServer or TransferChannel.ProviderAccount;
-        bool allDiscarded = copies.Count > 0 && copies.All(c => c.Message is null && c.Rules?.Discard == true);
-        await _transfers.RecordAsync(
-            inbound ? TransferDirection.Inbound : TransferDirection.Internal,
-            channel,
-            copies.Count == 0 ? TransferStatus.Failed : allDiscarded ? TransferStatus.Discarded : TransferStatus.Delivered,
-            string.IsNullOrWhiteSpace(source.EnvelopeSender) ? parsed.FromAddress : source.EnvelopeSender,
-            addressed,
-            parsed.Subject,
-            source.Storage == MessageStorage.Remote ? 0 : raw.LongLength,
-            copies.FirstOrDefault()?.Mailbox.TenantId ?? source.TenantId ?? source.Account?.TenantId,
-            parsed.MessageId,
-            source.Peer ?? source.Account?.Name,
-            source.RemoteIp,
-            detail);
+        Task WriteAsync(long? tenantId, List<string> recipients, List<DeliveredCopy> made, List<string> notFound)
+        {
+            string detail = made.Count == 0
+                ? "Not delivered: no mailbox."
+                : "Delivered to " + string.Join(", ", made.Select(c => c.Mailbox.TenantId == tenantId ? Outcome(c) : string.Join(", ", c.Addresses))) + ".";
+            if (notFound.Count > 0)
+            {
+                detail += " Unknown recipients: " + string.Join(", ", notFound) + ".";
+            }
+
+            bool inbound = channel is TransferChannel.SmtpServer or TransferChannel.ProviderAccount;
+            bool allDiscarded = made.Count > 0 && made.All(c => IsDiscarded(c) && c.Mailbox.TenantId == tenantId);
+            bool tellsWhoSent = home is null || tenantId == home;
+            return _transfers.RecordAsync(
+                inbound ? TransferDirection.Inbound : TransferDirection.Internal,
+                channel,
+                made.Count == 0 ? TransferStatus.Failed : allDiscarded ? TransferStatus.Discarded : TransferStatus.Delivered,
+                string.IsNullOrWhiteSpace(source.EnvelopeSender) ? parsed.FromAddress : source.EnvelopeSender,
+                recipients,
+                parsed.Subject,
+                source.Storage == MessageStorage.Remote ? 0 : raw.LongLength,
+                tenantId,
+                parsed.MessageId,
+                tellsWhoSent ? source.Peer ?? source.Account?.Name : null,
+                tellsWhoSent ? source.RemoteIp : null,
+                detail);
+        }
+    }
+
+    private static bool IsDiscarded(DeliveredCopy copy) => copy.Message is null && copy.Rules?.Discard == true;
+
+    /// <summary>The mailbox and what became of the message there.</summary>
+    private static string Outcome(DeliveredCopy copy)
+    {
+        string name = copy.Mailbox.Name;
+        return copy switch
+        {
+            _ when IsDiscarded(copy) => $"{name} (deleted by a rule)",
+            { WasDuplicate: true } => $"{name} (already there)",
+            { WentToUnassigned: true } => $"{name} (unassigned)",
+            { Rules: { Matched: true } rules } => $"{name} ({rules.MatchedRuleIds.Count} rule(s) applied)",
+            _ => name,
+        };
     }
 
     /// <summary>

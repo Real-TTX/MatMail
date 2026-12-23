@@ -285,6 +285,7 @@ public sealed class MailSubmission
                     .DeliverAsync(clean, new DeliverySource
                     {
                         EnvelopeRecipients = local,
+                        SenderTenantId = request.TenantId,
                         Channel = channel,
                         Peer = request.Peer,
                         RemoteIp = request.RemoteIp,

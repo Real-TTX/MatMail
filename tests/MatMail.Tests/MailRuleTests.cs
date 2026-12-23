@@ -551,6 +551,98 @@ public class MailRuleDeliveryTests : IAsyncLifetime
         Assert.Contains("unknown.test", line.Detail);
     }
 
+    /// <summary>A second company with the mailbox "Miriam", miriam@other.test.</summary>
+    private async Task<long> OtherCompanyAsync()
+    {
+        using IServiceScope scope = _host.Scope();
+        (Tenant? other, string? error) = await scope.ServiceProvider.GetRequiredService<TenantService>().CreateAsync("Other", null);
+        Assert.Null(error);
+        var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+        db.Domains.Add(DomainService.New(other!.Id, "other.test", confirmed: true));
+        await db.SaveChangesAsync();
+        var mailboxes = scope.ServiceProvider.GetRequiredService<MailboxService>();
+        Mailbox miriam = await mailboxes.CreateMailboxAsync("Miriam", MailboxType.Shared, null, other.Id);
+        Assert.Null(await mailboxes.AddAddressAsync(miriam, "miriam@other.test", isPrimary: true));
+        return other.Id;
+    }
+
+    [DbFact]
+    public async Task Each_company_reads_only_its_own_recipients_of_a_message_for_several()
+    {
+        long other = await OtherCompanyAsync();
+        using (IServiceScope scope = _host.Scope())
+        {
+            await scope.ServiceProvider.GetRequiredService<MailDelivery>().DeliverAsync(
+                RawMail.Build("max@sender.test", "alice@example.test", "For some", "Hello"),
+                new DeliverySource
+                {
+                    EnvelopeRecipients = ["alice@example.test", "miriam@other.test", "bob@example.test", "nobody@unknown.test"],   // all but the first got a blind copy
+                    Channel = TransferChannel.SmtpServer, EnvelopeSender = "max@sender.test", RemoteIp = "203.0.113.7",
+                });
+        }
+
+        List<MailTransfer> log = await TransfersAsync();
+        Assert.Equal(3, log.Count);
+        Assert.All(log, line => Assert.Equal(("203.0.113.7", "max@sender.test", "For some"), (line.RemoteIp, line.Sender, line.Subject)));
+        MailTransfer ours = Assert.Single(log, t => t.TenantId == _seed.Tenant.Id), theirs = Assert.Single(log, t => t.TenantId == other), lost = Assert.Single(log, t => t.TenantId is null);
+        Assert.Equal((TransferStatus.Delivered, "alice@example.test, bob@example.test", 2, "Delivered to Alice, Bob."), (ours.Status, ours.Recipients, ours.RecipientCount, ours.Detail));
+        Assert.Equal((TransferStatus.Delivered, "miriam@other.test", 1, "Delivered to Miriam."), (theirs.Status, theirs.Recipients, theirs.RecipientCount, theirs.Detail));
+        Assert.Equal((TransferStatus.Failed, "nobody@unknown.test"), (lost.Status, lost.Recipients));   // nobody's business but the platform's
+    }
+
+    [DbFact]
+    public async Task The_company_that_sends_reads_whom_it_wrote_to_and_the_other_one_only_that_it_got_mail()
+    {
+        long other = await OtherCompanyAsync();
+        async Task<List<MailTransfer>> SentAsync(params string[] recipients)
+        {
+            int before = (await TransfersAsync()).Count;
+            using IServiceScope scope = _host.Scope();
+            SubmissionResult result = await scope.ServiceProvider.GetRequiredService<MailSubmission>().SubmitAsync(new SubmissionRequest
+            {
+                Raw = RawMail.Build("Alice <alice@example.test>", recipients[0], "Hi", "Hello"), EnvelopeFrom = "alice@example.test", Recipients = recipients,
+                TenantId = _seed.Tenant.Id, MailboxId = _seed.AliceMailbox.Id, SenderUserId = _seed.Alice.Id, Peer = "alice", RemoteIp = "192.0.2.9",
+            });
+            Assert.True(result.Accepted);
+            return (await TransfersAsync()).Skip(before).ToList();
+        }
+
+        foreach ((string[] recipients, string detail) in new[]
+                 {
+                     (new[] { "bob@example.test", "miriam@other.test" }, "Delivered to Bob, miriam@other.test."), (["miriam@other.test"], "Delivered to miriam@other.test."),
+                 })
+        {
+            List<MailTransfer> log = await SentAsync(recipients);
+            Assert.Equal(2, log.Count);
+            MailTransfer ours = Assert.Single(log, t => t.TenantId == _seed.Tenant.Id), theirs = Assert.Single(log, t => t.TenantId == other);
+            Assert.Equal((string.Join(", ", recipients), detail, "alice", "192.0.2.9"), (ours.Recipients, ours.Detail, ours.Peer, ours.RemoteIp));
+            Assert.Equal(("miriam@other.test", "Delivered to Miriam.", null, null), (theirs.Recipients, theirs.Detail, theirs.Peer, theirs.RemoteIp));
+        }
+
+        // a rule that forwards into the other company sends for the one its mailbox belongs to
+        await AddRuleAsync(_seed.AliceMailbox, "To Miriam", r => { r.Conditions.Add(From("shop")); r.Actions.Add(Do(RuleActionType.ForwardTo, value: "miriam@other.test")); });
+        await DeliverAsync("Offers");
+        List<MailTransfer> forwarded = (await TransfersAsync()).FindAll(t => t.Channel == TransferChannel.Rule);
+        Assert.Equal((2, "rule of Alice"), (forwarded.Count, Assert.Single(forwarded, t => t.TenantId == _seed.Tenant.Id).Peer));
+        Assert.Null(Assert.Single(forwarded, t => t.TenantId == other).Peer);
+
+        // blocked by a rule of the other company: that is not told either
+        using (IServiceScope scope = _host.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+            long miriam = await db.Mailboxes.IgnoreQueryFilters().Where(m => m.Name == "Miriam").Select(m => m.Id).SingleAsync();
+            MailRuleCondition condition = From("alice");
+            MailRuleAction action = Do(RuleActionType.Discard);
+            (condition.TenantId, action.TenantId) = (other, other);
+            db.MailRules.Add(new MailRule { TenantId = other, MailboxId = miriam, Name = "No Alice", Conditions = [condition], Actions = [action] });
+            await db.SaveChangesAsync();
+        }
+
+        List<MailTransfer> refused = await SentAsync("miriam@other.test");
+        Assert.Equal(TransferStatus.Delivered, Assert.Single(refused, t => t.TenantId == _seed.Tenant.Id).Status);
+        Assert.Equal(TransferStatus.Discarded, Assert.Single(refused, t => t.TenantId == other).Status);
+    }
+
     [DbFact]
     public async Task The_transfer_log_can_be_switched_off_and_can_leave_out_subjects()
     {

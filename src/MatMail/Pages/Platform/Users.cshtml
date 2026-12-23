@@ -57,7 +57,7 @@
                     </div>
                 </td>
                 <td class="mat-table__keep-label"><span class="mm-names">@string.Join(", ", person.Companies)</span></td>
-                <td class="mat-table__keep-label">@Model.SignInOf(person)</td>
+                <td class="mat-table__keep-label mat-nowrap">@Model.SignInOf(person)</td>
                 <td class="mat-hide-sm mat-nowrap" title="@Fmt.DateTimeText(person.LastLoginDate)">@(person.LastLoginDate is null ? L["Never"].Value : Fmt.Ago(person.LastLoginDate))</td>
                 <td class="mm-opens" title="@openLabel"><mm-icon name="@OpenInTenant.OpenIcon" /></td>
             </tr>

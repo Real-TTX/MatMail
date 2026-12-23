@@ -27,7 +27,7 @@
         <div class="mm-next">
             <div>
                 <strong>@string.Format(L["{0} has invited you."].Value, offer.TenantName)</strong>
-                <small class="mm-menu-line">@string.Format(L["By {0} · Role: {1} · valid until {2}"].Value, offer.InvitedBy, Model.Names(offer.Roles), Fmt.DateText(offer.ExpiresDate))</small>
+                <small class="mm-menu-line">@Model.TermsOf(offer)</small>
             </div>
             <form method="post">
                 <input type="hidden" name="id" value="@offer.Id" />

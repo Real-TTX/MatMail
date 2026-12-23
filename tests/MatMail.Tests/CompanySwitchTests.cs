@@ -448,6 +448,13 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         await HoldsAsTextAsync(admin, "/Mail", Bar, "</form>");
     }
 
+    /// <summary>Beside a drawer there is no breadcrumb: every page below another one says where back is, also where its address does not tell.</summary>
+    [DbTheory]
+    [InlineData("/Admin/Domains/Edit", "/Admin/Domains")]
+    [InlineData("/Platform/Backup/RestoreConfirm", "/Platform/Backup/Restore")]
+    public async Task The_page_above_is_the_way_back_beside_a_drawer(string page, string above)
+        => Assert.Contains($"href=\"{above}\"", Between(await (await AdministratorAsync()).GetStringAsync(page), "class=\"mat-btn mat-btn--ghost mm-back\"", ">"));
+
     [DbFact]
     public async Task A_refused_switch_says_so_and_changes_nothing()
     {
@@ -475,6 +482,11 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
     [InlineData("/\\elsewhere.example/Mail", "/", "/")]
     [InlineData("javascript:alert(1)", "/", "/")]
     [InlineData("", "/", "/")]
+    [InlineData("/Mail?q=a%2Fb#mailbox=8", "/Mail?q=a%2Fb#mailbox=8", "/Mail?q=a%2Fb#mailbox=8")]
+    [InlineData("/Mail?q=für#büro", "/Mail?q=f%C3%BCr#b%C3%BCro", "/Mail?q=f%C3%BCr#b%C3%BCro")]
+    [InlineData("/Account/../Platform", "/Platform", "/")]
+    [InlineData("/.//elsewhere.example/Mail", "/", "/")]
+    [InlineData("/Mail/..//elsewhere.example", "/", "/")]
     public async Task The_way_back_is_only_a_page_the_person_may_open_there(string asked, string administrator, string mailOnly)
     {
         (long north, long south, long home) = (await CompanyAsync("North"), await CompanyAsync("South"), await HomeAsync());
@@ -549,12 +561,15 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
     {
         (long north, long south, long west) = (await CompanyAsync("North"), await CompanyAsync("South"), await CompanyAsync("West"));
         User person = await PersonAsync(north, "gus"), other = await PersonAsync(north, "hal");
-        long invitation = await InviteAsync(south, person.Email!), unwanted = await InviteAsync(west, person.Email!), foreign = await InviteAsync(south, other.Email!);
+        long invitation = await InviteAsync(south, person.Email!, await PersonAsync(south, "sue")), unwanted = await InviteAsync(west, person.Email!), foreign = await InviteAsync(south, other.Email!);
         HttpClient browser = await SignedInAsync(person);
 
         string html = await browser.GetStringAsync(Page);
         Assert.Contains($"{await NameAsync(south)} has invited you.", html);
         Assert.Equal(2, Regex.Count(html, "handler=Accept"));
+        List<string> terms = Small(html).FindAll(line => line.Contains("valid until"));
+        Assert.Single(terms, line => line.StartsWith("By sue", StringComparison.Ordinal));
+        Assert.Single(terms, line => line.StartsWith("Role: Mail only · valid until ", StringComparison.Ordinal));   // whoever sent it is gone: nobody is named
         Assert.DoesNotContain($"value=\"{foreign}\"", html);
 
         // the invitation of somebody else and one that does not exist get the same answer, and nothing happens
@@ -727,9 +742,9 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         return saved;
     });
 
-    private Task<long> InviteAsync(long company, string address) => WorkAsync(async (services, db) =>
+    private Task<long> InviteAsync(long company, string address, User? by = null) => WorkAsync(async (services, db) =>
     {
-        var invitation = new TenantInvitation { TenantId = company, Identifier = address, RoleIds = [await RoleAsync(db, company)], ExpiresDate = DateTime.UtcNow.AddDays(7) };
+        var invitation = new TenantInvitation { TenantId = company, Identifier = address, RoleIds = [await RoleAsync(db, company)], ExpiresDate = DateTime.UtcNow.AddDays(7), CreateUserId = by?.Id };
         db.TenantInvitations.Add(invitation);
         await db.SaveChangesAsync();
         services.GetRequiredService<SessionCache>().Clear();

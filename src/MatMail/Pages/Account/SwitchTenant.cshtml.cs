@@ -39,22 +39,21 @@ public class SwitchTenantModel(SignInService signIn, IStringLocalizer<SharedReso
             this.Notify(l[MembershipService.CannotBeOpened].Value, NoticeKind.Warn);
         }
 
-        return LocalRedirect(now is not null && !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) && MayOpen(now, returnUrl) ? returnUrl : "/");
+        return LocalRedirect(now is not null && Url.IsLocalUrl(returnUrl) ? WayBack(now, returnUrl) : "/");
     }
+
+    /// <summary>The address the browser goes to, the way the server will see it: without dots, and escaped, because a header takes nothing else.</summary>
+    private static string WayBack(SessionSnapshot open, string returnUrl)
+        => Uri.TryCreate(new Uri("http://localhost"), returnUrl, out Uri? address) && address.Host == "localhost" && MayOpen(open, PathString.FromUriComponent(address))
+            ? address.PathAndQuery + address.Fragment
+            : "/";
 
     /// <summary>
     /// Whether an address of this site is a page the person can use in the tenant that is open now. The pages decide for themselves who may see them;
     /// this only keeps a switch from ending at "access denied", or at a page about something in the tenant that was left.
     /// </summary>
-    private static bool MayOpen(SessionSnapshot open, string returnUrl)
+    private static bool MayOpen(SessionSnapshot open, PathString path)
     {
-        // The path as the server will see it: without dots, escapes, query and fragment.
-        if (!Uri.TryCreate(new Uri("http://localhost"), returnUrl, out Uri? address) || address.Host != "localhost")
-        {
-            return false;
-        }
-
-        PathString path = PathString.FromUriComponent(address);
         if (path.StartsWithSegments("/Mail"))
         {
             return open.IsSystemAdmin || open.Permissions.Contains(Permissions.MailUse);

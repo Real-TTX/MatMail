@@ -60,6 +60,12 @@ public class CompaniesModel(
         _ => l["As platform administrator"].Value,
     };
 
+    /// <summary>Who invites, as what and until when. The account of whoever did it may be gone.</summary>
+    public string TermsOf(InvitationOffer offer)
+        => string.IsNullOrEmpty(offer.InvitedBy)
+            ? string.Format(l["Role: {0}"].Value, Names(offer.Roles)) + " · " + string.Format(l["valid until {0}"].Value, fmt.DateText(offer.ExpiresDate))
+            : string.Format(l["By {0} · Role: {1} · valid until {2}"].Value, offer.InvitedBy, Names(offer.Roles), fmt.DateText(offer.ExpiresDate));
+
     public async Task OnGetAsync()
     {
         Invitations = await memberships.ListOffersAsync();

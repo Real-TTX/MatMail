@@ -337,6 +337,21 @@ public class PeopleTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task The_log_names_other_roles_and_an_account_that_was_switched_off()
+    {
+        await ChangeAsync(_seed.Bob, i => i.Phone = "123");
+        Assert.DoesNotContain(await LogsAsync(), l => l.Message.Contains("roles of 'Bob'") || l.Message.Contains("switched"));
+
+        long administrator = await RoleAsync(_a, TenantService.AdministratorRoleName);
+        await ChangeAsync(_seed.Bob, i => i.RoleIds = [administrator]);
+        await ChangeAsync(_seed.Bob, i => i.IsActive = false);
+        await ChangeAsync(_seed.Bob, i => i.IsActive = true);
+
+        string[] about = (await LogsAsync()).OrderBy(l => l.Id).Where(l => l.UserId == _admin.Id && l.Message.Contains("'Bob'") && !l.Message.StartsWith("The person")).Select(l => l.Message).ToArray();
+        Assert.Equal(["The roles of 'Bob' were changed.", "The account of 'Bob' was switched off.", "The account of 'Bob' was switched on."], about);
+    }
+
+    [DbFact]
     public async Task When_all_sessions_end_the_devices_are_told_nothing_any_more()
     {
         Guid kept = Guid.NewGuid();

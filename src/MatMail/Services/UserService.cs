@@ -285,6 +285,7 @@ public sealed class UserService
             user.SetEmail(after.Email, proven ? DateTime.UtcNow : null);
         }
 
+        bool switched = user.IsActive != input.IsActive;
         user.Username = after.Username;
         ApplyProfile(user, input);
         user.IsActive = input.IsActive;
@@ -303,7 +304,7 @@ public sealed class UserService
             return error;
         }
 
-        await SetRolesAsync(user, input.RoleIds);
+        bool rolesChanged = await SetRolesAsync(user, input.RoleIds);
 
         // A deactivated user and a new password end the sessions that were signed in before (a stolen session must not survive a reset).
         if (!input.IsActive || passwordChanged)
@@ -318,6 +319,16 @@ public sealed class UserService
 
         _cache.InvalidateUser(id);
         await LogChangesAsync(user, before, passwordChanged);
+        if (rolesChanged)
+        {
+            await LogAsync($"The roles of '{user.DisplayName}' were changed.", user.TenantId);
+        }
+
+        if (switched)
+        {
+            await LogAsync($"The account of '{user.DisplayName}' was switched {(user.IsActive ? "on" : "off")}.", user.TenantId);
+        }
+
         return null;
     }
 
@@ -514,7 +525,8 @@ public sealed class UserService
 
     private Task LogAsync(string message, long tenantId) => _log.InfoAsync(ActivityCategory.Admin, message, tenantId: tenantId, userId: _current.UserId);
 
-    private async Task SetRolesAsync(User user, long[] roleIds)
+    /// <returns>Whether anything changed.</returns>
+    private async Task<bool> SetRolesAsync(User user, long[] roleIds)
     {
         // Only roles of the user's own tenant can be assigned, and nobody hands out (or takes away) rights they do not hold themselves:
         // a role with a permission the acting person lacks stays exactly as it is. The roles the person has in other tenants are none of our business.
@@ -533,7 +545,7 @@ public sealed class UserService
             _db.UserRoles.Add(new UserRole { UserId = user.Id, RoleId = roleId });
         }
 
-        await _db.SaveChangesAsync();
+        return await _db.SaveChangesAsync() > 0;
     }
 
     /// <param name="user">Whose profile changes; null: a new person.</param>

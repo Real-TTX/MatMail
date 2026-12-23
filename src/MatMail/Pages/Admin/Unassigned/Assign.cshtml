@@ -11,8 +11,8 @@
     <mm-card title='@(string.IsNullOrWhiteSpace(message.Subject) ? L["(no subject)"].Value : message.Subject)' icon="mail">
         <dl class="mat-kv">
             <dt>@L["From"]</dt><dd>@(string.IsNullOrWhiteSpace(message.FromName) ? message.FromAddress : $"{message.FromName} <{message.FromAddress}>")</dd>
-            <dt>@L["Addressed to"]</dt><dd class="mat-mono">@(message.EnvelopeRecipients ?? "–")</dd>
-            <dt>@L["Received"]</dt><dd class="mat-mono">@Fmt.DateTimeText(message.ReceivedDate)</dd>
+            <dt>@L["Addressed to"]</dt><dd>@(message.EnvelopeRecipients ?? "–")</dd>
+            <dt>@L["Received"]</dt><dd>@Fmt.DateTimeText(message.ReceivedDate)</dd>
             <dt>@L["Preview"]</dt><dd class="mat-muted">@message.Preview</dd>
         </dl>
         <mm-list-actions><mm-button variant="secondary" href='@($"/Mail#mailbox={message.MailboxId}&m={message.Id}")' icon="eye">@L["Read the message"]</mm-button></mm-list-actions>

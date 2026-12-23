@@ -225,6 +225,8 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 /* What a search field asks for ends in "…" on a phone and not in the middle of a letter. */
 .mat-toolbar__search input:placeholder-shown { text-overflow: ellipsis; }
 /* A chosen text that is longer than its field ends in "…" and not below the button that takes the choice away. */
-.mat-picker__value:not(:has(> *)) { display: block; }
+.mat-picker__value > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A name or an address that is one long word breaks instead of running out of the page. */
+.mat-main h1, .mat-check__text, .mm-who, .mat-table td:has(> .mat-table__name) { min-width: 0; overflow-wrap: anywhere; }
 
 /* ==== Platform ==== */

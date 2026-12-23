@@ -44,7 +44,7 @@
                     <span class="mat-mono">@dir.Host:@dir.Port</span>
                     <mm-badge kind="@(dir.Security == DirectorySecurity.None ? "warn" : "muted")">@Model.SecurityLabel(dir.Security)</mm-badge>
                 </td>
-                <td class="mat-num">
+                <td class="mat-num mat-table__keep-label">
                     @row.Users
                     @if (row.Blocked > 0) { <mm-badge kind="warn">@string.Format(L["{0} blocked"].Value, row.Blocked)</mm-badge> }
                 </td>

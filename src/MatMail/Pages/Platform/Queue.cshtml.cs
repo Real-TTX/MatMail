@@ -7,6 +7,8 @@ public class QueueModel(PlatformListService lists) : PlatformListModel(lists)
 {
     public PageResult<PlatformQueueRow> Paged { get; private set; } = new(Array.Empty<PlatformQueueRow>(), 0, 1, 1, Pager.DefaultPageSize);
 
+    public bool IsFiltered => !string.IsNullOrWhiteSpace(Search) || !string.IsNullOrEmpty(Status) || TenantId is not null;
+
     public async Task OnGetAsync()
     {
         if (string.IsNullOrEmpty(Request.Query["Sort"]))

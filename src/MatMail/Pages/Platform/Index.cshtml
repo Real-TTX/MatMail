@@ -23,7 +23,7 @@
                 {
                     <tr data-row-href="/Platform/Tenants/Edit?id=@company.Id">
                         <td>
-                            <div class="mat-table__name"><span><a href="/Platform/Tenants/Edit?id=@company.Id">@company.Name</a> @if (!company.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</span></div>
+                            <div class="mat-table__name mm-names"><span><a href="/Platform/Tenants/Edit?id=@company.Id">@company.Name</a> @if (!company.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</span></div>
                         </td>
                         <td class="mat-num">@company.People</td>
                         <td class="mat-num mat-hide-sm">@company.Mailboxes</td>

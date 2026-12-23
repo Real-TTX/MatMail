@@ -36,11 +36,11 @@
             {
                 <tr data-row-href="/Platform/Tenants/Edit?id=@company.Id">
                     <td>
-                        <div class="mat-table__name"><span><a href="/Platform/Tenants/Edit?id=@company.Id">@company.Name</a> @if (!company.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }@if (!string.IsNullOrEmpty(company.Description)) { <small>@company.Description</small> }</span></div>
+                        <div class="mat-table__name mm-names"><span><a href="/Platform/Tenants/Edit?id=@company.Id">@company.Name</a> @if (!company.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }@if (!string.IsNullOrEmpty(company.Description)) { <small>@company.Description</small> }</span></div>
                     </td>
-                    <td class="mm-names">
+                    <td>
                         @if (company.Administrators.Count == 0) { <mm-badge kind="warn">@L["None"]</mm-badge> }
-                        else { <span>@string.Join(", ", company.Administrators.Take(2))@(company.Administrators.Count > 2 ? $" +{company.Administrators.Count - 2}" : "")</span> }
+                        else { <span class="mm-names">@string.Join(", ", company.Administrators.Take(2))@(company.Administrators.Count > 2 ? $" +{company.Administrators.Count - 2}" : "")</span> }
                     </td>
                     <td class="mat-num mat-hide-sm">@company.People</td>
                     <td class="mat-num mat-hide-sm">@company.Mailboxes</td>

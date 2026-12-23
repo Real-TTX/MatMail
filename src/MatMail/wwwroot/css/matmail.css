@@ -260,11 +260,14 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 .mat-collapse > .mm-guide { display: flex; flex-direction: column; gap: var(--mat-space-5); margin: 0; padding-inline-start: var(--mat-space-5); }
 .mm-copy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-2) var(--mat-space-3); margin-top: var(--mat-space-2); }
 .mm-copy > .mat-code { display: block; flex: 1 1 18rem; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-/* A name, an address or a domain may be one long word: it breaks where it stands instead of pushing the page or the buttons beside it away. */
-.mat-main h1, .mat-listgroup__text, .mat-table td:has(> .mat-table__name), .mm-names { overflow-wrap: anywhere; }
-@media (min-width: 601px) {
-  .mat-table td:has(> .mat-table__name) { min-width: 14rem; }   /* room for an ordinary one, though: only what is longer breaks */
-  .mm-names { min-width: 8rem; }
-}
+/* A name, an address or a domain may be one long word: it breaks instead of pushing the page or the buttons beside it away. In a table only what is
+   longer than an ordinary one does: up to that width the column takes the room it needs. */
+.mat-main h1, .mat-listgroup__text, .mm-names { overflow-wrap: anywhere; }
+.mm-names { display: block; min-width: 0; }
+.mat-table__name.mm-names { display: flex; }
+.mat-table__name.mm-names > span { min-width: 0; }
+.mm-names form, .mm-names button { max-width: 100%; }   /* a name that opens its company is a button */
+@media (min-width: 601px) { .mm-names { max-width: 15rem; overflow-wrap: break-word; } }
+@media (min-width: 1100px) { .mm-names { max-width: 20rem; } }
 /* A choice that is longer than its field ends in "…". */
 select.mat-input { text-overflow: ellipsis; }

@@ -291,6 +291,30 @@ public sealed class PlatformAttackTests(PlatformFactory site) : IClassFixture<Pl
         Assert.DoesNotContain("Lost in Trash", waiting);
     }
 
+    [DbTheory]
+    [InlineData("/Platform", "Company", "People", "External accounts")]
+    [InlineData("/Platform/Tenants", "Company", "Administrators")]
+    [InlineData("/Platform/Users", "Person", "Companies", "Sign-in")]
+    [InlineData("/Platform/Administrators", "Person", "Company")]
+    [InlineData("/Platform/Mailboxes", "Mailbox", "Company", "Addresses")]
+    [InlineData("/Platform/Queue", "Message", "Company", "Recipients", "Status")]
+    public async Task A_phone_shows_who_belongs_where_and_how_they_sign_in(string page, params string[] columns)
+    {
+        long home = await _pages.HomeAsync();   // a table without rows has no columns
+        await _pages.WriteAsync(db =>
+        {
+            db.Mailboxes.Add(new Mailbox { TenantId = home, Name = PageDriver.New("Box"), Type = MailboxType.Shared });
+            db.OutboundMessages.Add(new OutboundMessage { TenantId = home, EnvelopeFrom = "a@example.org", Recipients = ["b@example.net"], Status = OutboundStatus.Sent, NextAttemptDate = DateTime.UtcNow });
+        });
+        string html = await (await _pages.SignedInAsync()).GetStringAsync(page);
+        Assert.Equal(columns, System.Text.RegularExpressions.Regex.Matches(html, "<th(?: class=\"(?<class>[^\"]*)\")?>(?<text>[^<]+)</th>")
+            .Where(th => !th.Groups["class"].Value.Contains("mat-hide-sm")).Select(th => WebUtility.HtmlDecode(th.Groups["text"].Value)));
+    }
+
+    [DbFact]
+    public async Task A_search_without_a_result_does_not_call_the_queue_empty()
+        => Assert.Contains("No messages match your search.", await PageDriver.TextAsync(await _pages.SignedInAsync(), "/Platform/Queue?Search=nobody-writes-this"));
+
     [DbFact]
     public async Task What_does_not_fit_into_the_branding_is_said_at_its_field()
     {

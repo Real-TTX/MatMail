@@ -28,12 +28,12 @@
     </mm-toolbar-select>
 </mm-toolbar>
 
-<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["The queue is empty."]' empty-icon="send">
+<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L[Model.IsFiltered ? "No messages match your search." : "The queue is empty."]' empty-icon="send">
     <thead>
         <tr>
             <th>@L["Message"]</th>
             <th>@L["Company"]</th>
-            <th class="mat-hide-sm">@L["Recipients"]</th>
+            <th>@L["Recipients"]</th>
             <th>@L["Status"]</th>
             <th class="mat-hide-sm mat-num">@L["Attempts"]</th>
             <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
@@ -46,10 +46,10 @@
             string subject = string.IsNullOrWhiteSpace(item.Subject) ? L["(no subject)"].Value : item.Subject;
             <tr data-row-submit>
                 <td>
-                    <div class="mat-table__name"><span><partial name="_OpenInTenant" model="new OpenInTenant(item.TenantId, target, subject)" /><small>@item.EnvelopeFrom · @Fmt.Size(item.SizeBytes)</small></span></div>
+                    <div class="mat-table__name mm-names"><span><partial name="_OpenInTenant" model="new OpenInTenant(item.TenantId, target, subject)" /><small>@item.EnvelopeFrom · @Fmt.Size(item.SizeBytes)</small></span></div>
                 </td>
-                <td class="mm-names">@Model.TenantName(item.TenantId)</td>
-                <td class="mat-hide-sm mm-names">@string.Join(", ", item.Recipients.Take(2))@(item.Recipients.Length > 2 ? $" +{item.Recipients.Length - 2}" : "")</td>
+                <td><span class="mm-names">@Model.TenantName(item.TenantId)</span></td>
+                <td><span class="mm-names">@string.Join(", ", item.Recipients.Take(2))@(item.Recipients.Length > 2 ? $" +{item.Recipients.Length - 2}" : "")</span></td>
                 <td>
                     <div>
                         @switch (item.Status)

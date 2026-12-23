@@ -50,15 +50,15 @@
             string target = "/Admin/Mailboxes/Edit?id=" + mailbox.Id;
             <tr data-row-submit>
                 <td>
-                    <div class="mat-table__name"><span><partial name="_OpenInTenant" model="new OpenInTenant(mailbox.TenantId, target, mailbox.Name)" /> @if (!mailbox.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }@if (mailbox.OwnerName is not null && mailbox.OwnerName != mailbox.Name) { <small>@mailbox.OwnerName</small> }</span></div>
+                    <div class="mat-table__name mm-names"><span><partial name="_OpenInTenant" model="new OpenInTenant(mailbox.TenantId, target, mailbox.Name)" /> @if (!mailbox.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }@if (mailbox.OwnerName is not null && mailbox.OwnerName != mailbox.Name) { <small>@mailbox.OwnerName</small> }</span></div>
                 </td>
-                <td class="mm-names">@Model.TenantName(mailbox.TenantId)</td>
+                <td><span class="mm-names">@Model.TenantName(mailbox.TenantId)</span></td>
                 <td class="mat-hide-sm">
                     @(mailbox.Type == MailboxType.Shared ? L["Shared mailbox"] : L["Personal"])
                 </td>
-                <td class="mm-names">
+                <td>
                     @if (mailbox.PrimaryAddress is null) { <span class="mat-muted">–</span> }
-                    else { <span>@mailbox.PrimaryAddress @if (mailbox.AddressCount > 1) { <span class="mat-muted">+@(mailbox.AddressCount - 1)</span> }</span> }
+                    else { <span class="mm-names">@mailbox.PrimaryAddress @if (mailbox.AddressCount > 1) { <span class="mat-muted">+@(mailbox.AddressCount - 1)</span> }</span> }
                 </td>
                 <td class="mat-num mat-hide-sm">@mailbox.MessageCount</td>
                 <td class="mat-num mat-hide-sm">

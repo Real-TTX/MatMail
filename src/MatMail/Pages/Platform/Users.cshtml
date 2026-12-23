@@ -36,7 +36,7 @@
         <tr>
             <th>@L["Person"]</th>
             <th>@L["Companies"]</th>
-            <th class="mat-hide-sm">@L["Sign-in"]</th>
+            <th>@L["Sign-in"]</th>
             <th class="mat-hide-sm">@L["Last sign-in"]</th>
             <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
         </tr>
@@ -47,7 +47,7 @@
             string target = "/Admin/Users/Edit?id=" + person.Id;
             <tr data-row-submit>
                 <td>
-                    <div class="mat-table__name">
+                    <div class="mat-table__name mm-names">
                         <span>
                             <partial name="_OpenInTenant" model="new OpenInTenant(person.TenantId, target, person.DisplayName)" />
                             @if (person.IsSystemAdmin) { <mm-badge kind="info" icon="shield">@L["Platform administrator"]</mm-badge> }
@@ -59,8 +59,8 @@
                         </span>
                     </div>
                 </td>
-                <td class="mm-names">@string.Join(", ", person.Companies)</td>
-                <td class="mat-hide-sm">@Model.SignInOf(person)</td>
+                <td><span class="mm-names">@string.Join(", ", person.Companies)</span></td>
+                <td>@Model.SignInOf(person)</td>
                 <td class="mat-hide-sm mat-nowrap">@(person.LastLoginDate is null ? L["Never"].Value : Fmt.Ago(person.LastLoginDate))</td>
                 <td class="mat-table__cell-actions">
                     <div class="mat-table__actions"><partial name="_OpenInTenant" model='new OpenInTenant(person.TenantId, target, openLabel, OpenInTenant.OpenIcon)' /></div>

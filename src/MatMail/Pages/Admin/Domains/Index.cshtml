@@ -35,7 +35,7 @@
             {
                 <tr data-row-href="/Admin/Domains/Edit?id=@domain.Id">
                     <td>
-                        <div class="mat-table__name"><span><a href="/Admin/Domains/Edit?id=@domain.Id">@domain.Name</a> @if (!domain.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> } @if (domain.Waits) { <mm-badge kind="warn">@L["Not confirmed"]</mm-badge> }@if (!string.IsNullOrEmpty(domain.Notes)) { <small>@domain.Notes</small> }</span></div>
+                        <div class="mat-table__name mm-names"><span><a href="/Admin/Domains/Edit?id=@domain.Id">@domain.Name</a> @if (!domain.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> } @if (domain.Waits) { <mm-badge kind="warn">@L["Not confirmed"]</mm-badge> }@if (!string.IsNullOrEmpty(domain.Notes)) { <small>@domain.Notes</small> }</span></div>
                     </td>
                     <td class="mat-num mat-hide-sm">@domain.Addresses</td>
                     <td class="mat-hide-sm">@(domain.CatchAllMailbox is null ? L["Unassigned"].Value : domain.CatchAllMailbox)</td>

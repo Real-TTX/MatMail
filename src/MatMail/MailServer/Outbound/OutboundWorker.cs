@@ -205,7 +205,9 @@ public sealed class OutboundWorker : BackgroundService
         return removed;
     }
 
-    /// <summary>Takes the next due entry (Pending → Sending) in one statement; null when nothing is due.</summary>
+    /// <summary>
+    /// Takes the next due entry (Pending → Sending) in one statement; null when nothing is due. The mail of a tenant that is switched off waits.
+    /// </summary>
     private async Task<long?> ClaimNextAsync(CancellationToken cancel)
     {
         await using AsyncServiceScope scope = _scopes.CreateAsyncScope();
@@ -220,7 +222,7 @@ public sealed class OutboundWorker : BackgroundService
             UPDATE "OutboundMessage" SET "Status" = {sending}, "NextAttemptDate" = {leaseEnd}, "UpdateDate" = {now}
             WHERE "Id" = (
                 SELECT "Id" FROM "OutboundMessage"
-                WHERE "Status" = {pending} AND "NextAttemptDate" <= {now}
+                WHERE "Status" = {pending} AND "NextAttemptDate" <= {now} AND "TenantId" IN (SELECT "Id" FROM "Tenant" WHERE "IsActive")
                 ORDER BY "NextAttemptDate", "Id"
                 LIMIT 1
                 FOR UPDATE SKIP LOCKED)

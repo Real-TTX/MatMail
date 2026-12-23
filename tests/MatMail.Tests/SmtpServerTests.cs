@@ -820,6 +820,25 @@ public class SmtpServerTests : IAsyncLifetime
         Assert.Equal(customer, (await QueueAsync()).Last().TenantId);
     }
 
+    [DbFact]
+    public async Task The_relay_rule_of_a_company_that_is_switched_off_counts_no_more()
+    {
+        await AddRelayRuleAsync("127.0.0.1", "printers.test");
+        await RelayAsync(async client =>
+        {
+            Assert.Equal(250, (await client.CommandAsync("MAIL FROM:<scanner@printers.test>")).Code);
+            Assert.Equal(250, (await client.CommandAsync("RCPT TO:<friend@outside.test>")).Code);
+            await InDatabaseAsync(db => db.Tenants.Where(t => t.Id == _seed.Tenant.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, false)));
+
+            // also for whoever was connected before
+            Assert.Equal(250, (await client.CommandAsync("RSET")).Code);
+            Assert.Equal(250, (await client.CommandAsync("MAIL FROM:<scanner@printers.test>")).Code);
+            SmtpReplyLines refused = await client.CommandAsync("RCPT TO:<friend@outside.test>");
+            Assert.Equal(554, refused.Code);
+            return refused;
+        });
+    }
+
     /// <summary>Something a client of the relay port does; returns the code of the last answer.</summary>
     private async Task<int> RelayAsync(Func<RawSmtpClient, Task<SmtpReplyLines>> talk)
     {

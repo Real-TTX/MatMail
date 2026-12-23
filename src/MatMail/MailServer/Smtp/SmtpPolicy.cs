@@ -74,11 +74,12 @@ internal sealed class SmtpPolicy
 
     /// <summary>
     /// Every enabled relay rule whose network contains the address, the most specific network first. Networks of several tenants
-    /// may overlap (a hoster's 10.0.0.0/8 and a customer's 10.1.2.3), so all of them are asked, not just the first.
+    /// may overlap (a hoster's 10.0.0.0/8 and a customer's 10.1.2.3), so all of them are asked, not just the first. A tenant that is switched off sends nothing.
     /// </summary>
     public async Task<IReadOnlyList<RelayRule>> FindRulesAsync(IPAddress remote, CancellationToken cancel)
     {
-        List<RelayRule> rules = await _db.RelayRules.IgnoreQueryFilters().AsNoTracking().Where(r => r.IsEnabled).OrderBy(r => r.Id).ToListAsync(cancel);
+        List<RelayRule> rules = await _db.RelayRules.IgnoreQueryFilters().AsNoTracking()
+            .Where(r => r.IsEnabled && _db.Tenants.Any(t => t.Id == r.TenantId && t.IsActive)).OrderBy(r => r.Id).ToListAsync(cancel);
         return rules
             .Select(rule => (Rule: rule, Prefix: RelayPolicy.TryParseNetwork(rule.Network, out IPNetwork network) ? network.PrefixLength : -1))
             .Where(r => r.Prefix >= 0 && RelayPolicy.Matches(r.Rule.Network, remote))

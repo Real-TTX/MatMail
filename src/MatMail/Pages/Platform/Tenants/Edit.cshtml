@@ -24,7 +24,7 @@
         <mm-field asp-for="Input.Description" kind="textarea" rows="2" label='@L["Description"]' />
         @if (Model.Company is { IsOwn: false })
         {
-            <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Inactive: nobody of this company can sign in, and no mail is fetched."]' />
+            <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Inactive: nobody of this company can sign in, and no mail is fetched or sent."]' />
         }
     </mm-form-section>
 

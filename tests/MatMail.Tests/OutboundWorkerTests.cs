@@ -144,6 +144,24 @@ public class OutboundWorkerTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task The_mail_of_a_company_that_is_switched_off_waits_until_it_is_on_again()
+    {
+        long id = await EnqueueAsync(await AddAccountAsync(), "alice@example.test", "friend@outside.test");
+        foreach (bool on in new[] { false, true })
+        {
+            using (IServiceScope scope = _host.Scope())
+            {
+                await scope.ServiceProvider.GetRequiredService<MatMailDbContext>().Tenants.Where(t => t.Id == _seed.Tenant.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, on));
+            }
+
+            Assert.Equal(on ? 1 : 0, await Worker().ProcessDueAsync());
+            OutboundMessage row = await LoadAsync(id);
+            Assert.Equal(on ? (OutboundStatus.Sent, 1) : (OutboundStatus.Pending, 0), (row.Status, row.AttemptCount));
+            Assert.Equal(on ? 1 : 0, _sink.Messages.Count);
+        }
+    }
+
+    [DbFact]
     public async Task A_temporary_failure_is_retried_along_the_schedule()
     {
         _host.Config.Queue.RetryMinutes = new[] { 5, 15 };

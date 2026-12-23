@@ -816,6 +816,7 @@
   <data name="Inactive: MatMail accepts no mail for this domain." xml:space="preserve"><value>Inaktiv: Für diese Domäne nimmt MatMail keine E-Mails an.</value></data>
   <data name="Inactive: nobody can open it." xml:space="preserve"><value>Inaktiv: Niemand kann es öffnen.</value></data>
   <data name="Inactive: nobody of this company can sign in, and no mail is fetched." xml:space="preserve"><value>Inaktiv: Niemand aus dieser Firma kann sich anmelden, und es werden keine E-Mails abgeholt.</value></data>
+  <data name="Inactive: nobody of this company can sign in, and no mail is fetched or sent." xml:space="preserve"><value>Inaktiv: Niemand aus dieser Firma kann sich anmelden, und es werden keine E-Mails abgeholt oder gesendet.</value></data>
   <data name="Inactive: people of this directory cannot sign in." xml:space="preserve"><value>Inaktiv: Personen dieses Verzeichnisses können sich nicht anmelden.</value></data>
   <data name="Inactive: the person cannot sign in." xml:space="preserve"><value>Inaktiv: Die Person kann sich nicht anmelden.</value></data>
   <data name="Inactive: the rule does nothing." xml:space="preserve"><value>Inaktiv: Die Regel tut nichts.</value></data>

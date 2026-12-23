@@ -44,7 +44,6 @@ internal sealed class SmtpSession
     private readonly SmtpMessageHandler _handler;
 
     private SmtpPolicy _policy = null!;
-    private IReadOnlyList<RelayRule>? _rules;
     private string? _helo;
     private bool _extended;
     private bool _secure;
@@ -548,14 +547,10 @@ internal sealed class SmtpSession
             return;
         }
 
-        if (_user is null)
-        {
-            _rules ??= await _policy.FindRulesAsync(_remote, cancel);
-        }
-
+        // asked for every message: a rule or a tenant that is switched off must not go on for whoever is connected
+        IReadOnlyList<RelayRule> rules = _user is null ? await _policy.FindRulesAsync(_remote, cancel) : [];
         bool submissionPort = _listener != SmtpListenerKind.Relay;
-        (SmtpTransaction? transaction, string? rejection) = await _policy.CheckSenderAsync(
-            sender, _user, _user is null ? _rules! : Array.Empty<RelayRule>(), submissionPort, cancel);
+        (SmtpTransaction? transaction, string? rejection) = await _policy.CheckSenderAsync(sender, _user, rules, submissionPort, cancel);
         if (transaction is null)
         {
             await ReportRefusedSenderAsync(sender, rejection!);

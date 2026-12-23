@@ -150,8 +150,12 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
   .mm-names { max-width: 20rem; }
   .mm-named > div:first-child { max-width: 28rem; }
 }
-@media (min-width: 721px) and (max-width: 1279px) { .mm-names--one { max-width: 8.5rem; } }
-/* With the whole width the company of a row stays on one line, and the reason below a state does not take the room for it. */
+/* The company of a row stays on one line where there is room: with the whole width, or beside few columns.
+   The reason below a state does not take that room. */
+@media (min-width: 721px) {
+  .mm-names--one { max-width: 8.5rem; }
+  .mat-table:not(:has(th:nth-child(6))) .mm-names--one { width: max-content; max-width: 13rem; }
+}
 @media (min-width: 1280px) {
   .mm-names--one { width: max-content; max-width: 13rem; }
   .mat-table td > small.mat-d-block { max-width: 20rem; }

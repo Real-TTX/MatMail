@@ -187,11 +187,13 @@ public class MailStoreTests : IAsyncLifetime
         Assert.Single(copies);
         Assert.True(copies[0].IsRead);
 
-        // Delete goes to the trash first, and removes for good from there.
+        // Delete goes to the trash. Asked twice it still lies there; only who says so removes it for good.
         Assert.Equal(1, await store.DeleteAsync(new[] { message.Id }));
         db.ChangeTracker.Clear();
         Assert.Equal(trash.Id, (await db.MailMessages.FirstAsync(m => m.Id == message.Id)).FolderId);
-        Assert.Equal(1, await store.DeleteAsync(new[] { message.Id }));
+        Assert.Equal(0, await store.DeleteAsync(new[] { message.Id }));
+        Assert.True(await db.MailMessages.AnyAsync(m => m.Id == message.Id && m.FolderId == trash.Id));
+        Assert.Equal(1, await store.DeleteAsync(new[] { message.Id }, permanent: true));
         Assert.False(await db.MailMessages.AnyAsync(m => m.Id == message.Id));
     }
 

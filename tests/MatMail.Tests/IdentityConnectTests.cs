@@ -429,6 +429,25 @@ public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassF
         Assert.False(browser.HasPendingLink);
     }
 
+    /// <summary>Whoever stands before their invitation while the domain of their address is confirmed for another company must not read that they need one.</summary>
+    [DbFact]
+    public async Task An_invitation_that_the_company_of_the_address_overtook_says_whom_to_ask()
+    {
+        (Tenant company, Tenant other) = (await site.CompanyAsync("Invites"), await site.CompanyAsync("Overtakes"));
+        string domain = $"d{Guid.NewGuid().ToString("N")[..8]}.example", email = $"early@{domain}";
+        await site.InviteAsync(company, email);
+        var browser = new IdentityBrowser(site);
+        Assert.Equal(Join, await browser.SignInThroughIdentityAsync(Person("sub-early", email)));
+        await site.WorkAsync((_, db) =>
+        {
+            db.Domains.Add(new Domain { TenantId = other.Id, Name = domain, VerifiedDate = DateTime.UtcNow });
+            return db.SaveChangesAsync();
+        });
+
+        Assert.Equal("/Account/Login?refused=elsewherefirst", (await browser.Client.GetAsync(Join)).Headers.Location!.OriginalString);
+        Assert.False(browser.HasPendingLink);
+    }
+
     // ---- turned away -----------------------------------------------------------------------------------------------------------------------
 
     [DbTheory]

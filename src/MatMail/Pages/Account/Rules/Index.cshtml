@@ -59,7 +59,7 @@ else
                     </td>
                     <td class="mat-hide-sm mat-nowrap">
                         @if (rule.MatchCount == 0) { <span class="mat-muted">@L["Never"]</span> }
-                        else { <span>@L["{0} time(s)", rule.MatchCount]</span> <span class="mat-muted mat-d-block" title="@Fmt.DateTimeText(rule.LastMatchDate)">@Fmt.Ago(rule.LastMatchDate)</span> }
+                        else { <span>@rule.MatchCount ×</span> <span class="mat-muted mat-d-block" title="@Fmt.DateTimeText(rule.LastMatchDate)">@Fmt.Ago(rule.LastMatchDate)</span> }
                     </td>
                     <td>@if (rule.IsActive) { <mm-badge kind="ok">@L["On"]</mm-badge> } else { <mm-badge kind="muted">@L["Off"]</mm-badge> }</td>
                     <td class="mat-table__cell-actions">

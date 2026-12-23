@@ -301,11 +301,12 @@ public sealed class PlatformPagesTests(PlatformFactory site) : IClassFixture<Pla
         string name = $"d{Guid.NewGuid().ToString("N")[..8]}.example";
         await _pages.WriteAsync(db => db.Domains.Add(new Domain { TenantId = company.Id, Name = name }));
         long id = await _pages.ReadAsync(db => db.Domains.IgnoreQueryFilters().Where(d => d.Name == name).Select(d => d.Id).SingleAsync());
-        User elsewhere = await _pages.PersonAsync(other.Id, "elsewhere"), own = await _pages.PersonAsync(company.Id, "own"), boss = await _pages.PersonAsync(company.Id, "boss", [.. Permissions.All]);
-        foreach (User person in new[] { elsewhere, own })
+        User elsewhere = await _pages.PersonAsync(other.Id, "elsewhere"), proven = await _pages.PersonAsync(other.Id, "proven"), own = await _pages.PersonAsync(company.Id, "own"), boss = await _pages.PersonAsync(company.Id, "boss", [.. Permissions.All]);
+        foreach (User person in new[] { elsewhere, own, proven })
         {
+            DateTime? confirmed = person == proven ? DateTime.UtcNow : null;   // a link reached them there: the address is theirs
             await _pages.WorkAsync((_, db) => db.Users.IgnoreQueryFilters().Where(u => u.Id == person.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(u => u.Email, $"{person.Username}@{name}").SetProperty(u => u.EmailConfirmedDate, (DateTime?)null)));
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.Email, $"{person.Username}@{name}").SetProperty(u => u.EmailConfirmedDate, confirmed)));
         }
 
         const string sentence = "People of other companies have an unconfirmed e-mail of this domain:";

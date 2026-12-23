@@ -154,7 +154,7 @@ else
 @if (Model.CanCreateAppPasswords && !setUpRunning)
 {
     <mm-card title='@L["App passwords"]' icon="key">
-        <p class="mat-muted">@L["Create a separate password for each mail program."]</p>
+        @if (Model.NeedsAppPassword) { <p class="mat-muted">@L["Create a separate password for each mail program."]</p> }
 
         <mm-list>
             <mm-table item-count="Model.AppPasswords.Count" empty-text='@L["No app passwords yet."]' empty-icon="key">

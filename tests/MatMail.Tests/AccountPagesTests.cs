@@ -81,6 +81,8 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
 
         page = await browser.ReadAsync("/Account/Email");
         Assert.Contains($"value=\"{own}\"", page);   // the suggestion
+        Assert.Contains("Your MatMail password", page);   // which of the many
+        Assert.Contains("Continue", page);   // another address gets a link first: nothing is saved then
         Assert.DoesNotContain("Mail programs that use the old address", page);
 
         HttpResponseMessage wrong = await SignIn.PostAsync(browser, "/Account/Email", "/Account/Email", Address(own, "Wrong-Passw0rd!"));
@@ -408,6 +410,7 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
             string page = await browser.ReadAsync(Programs);
             Assert.Equal(person.Email, Fact(page, "E-mail address and username"));
             Assert.Equal("Your MatMail password", Fact(page, "Password"));
+            Assert.DoesNotContain("Create a separate password for each mail program.", await browser.ReadAsync("/Account/Security"));   // the one they have will do
             Assert.Contains($"data-copy=\"{person.Email}\"", page);
             Assert.Contains("Your mail program asks once whether to trust this server.", page);
             Assert.DoesNotContain("Shared mailboxes are in the folder", page);
@@ -425,6 +428,10 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
             Assert.Contains($"Mail programs open your mailboxes in {company.Name} only.", page);
             Assert.Equal("An app password", Fact(page, "Password"));
             Assert.Contains("Create app password", page);
+            Assert.Contains("href=\"/Account/Security#new-app-password\"", page);
+            page = await browser.ReadAsync("/Account/Security");
+            Assert.Contains("id=\"new-app-password\"", page);
+            Assert.Contains("Create a separate password for each mail program.", page);
 
             // no mailbox: nothing to type over
             page = await (await site.SignedInAsync(without)).ReadAsync(Programs);

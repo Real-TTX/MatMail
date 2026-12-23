@@ -83,6 +83,9 @@ public class SecurityModel(
     /// <summary>App passwords make no sense before the second factor exists if the rules demand it: they would be a way around it.</summary>
     public bool CanCreateAppPasswords => !SetupRequired;
 
+    /// <summary>The password of the account does not work in mail programs, or there is none.</summary>
+    public bool NeedsAppPassword => Status.ProtocolsNeedAppPassword || !Start.Question.Password;
+
     /// <summary>There is no password to ask for, and the sign-in is too long ago: first that, then everything that needs a proof.</summary>
     public bool MustSignInAgain => Start.Question.SignInAgain;
 

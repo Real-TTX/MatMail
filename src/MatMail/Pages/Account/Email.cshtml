@@ -23,7 +23,7 @@
     <mm-button-row>
         @if (!Model.Proof.Question.SignInAgain)
         {
-            <mm-button variant="primary" type="submit" icon="@(Model.Waiting is null ? "save" : "send")">@(Model.Waiting is null ? L["Save"] : L["Send again"])</mm-button>
+            <mm-button variant="primary" type="submit" icon="@(Model.Waiting is null ? null : "send")">@(Model.Waiting is null ? L["Continue"] : L["Send again"])</mm-button>
         }
         @if (Model.Waiting is null)
         {

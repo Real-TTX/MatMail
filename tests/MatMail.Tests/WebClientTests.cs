@@ -419,6 +419,24 @@ public class ComposeTests : IAsyncLifetime
         }
     }
 
+    /// <summary>The window finds its signature and the quote by their marks: without them another sender adds a second signature below the quote.</summary>
+    [DbFact]
+    public async Task A_draft_that_is_opened_again_keeps_the_marks_of_its_signature_and_its_quote_and_no_others()
+    {
+        const string signature = "<div class=\"mm-signature\" data-signature-id=\"7\">-- <br>Alice</div>", header = "<div class=\"mm-quote-header\">Bob:</div>";
+        (MailUser alice, IServiceScope scope) = await ScopeAsync(_seed.Alice);
+        using (scope)
+        {
+            var compose = scope.ServiceProvider.GetRequiredService<ComposeService>();
+            string foreign = "<blockquote class=\"mm-quote mat-dialog\" data-signature=\"x\"><p onclick=\"x()\">Hello</p></blockquote>";
+            ComposeResult saved = await compose.SaveDraftAsync(alice, new ComposeModel { From = "alice@example.test", Subject = "Marks", Html = "<p>Text</p>" + signature + header + foreign });
+
+            string html = (await compose.OpenDraftAsync(alice, saved.DraftId!.Value))!.Html;
+            Assert.Contains(signature, html);
+            Assert.Contains(header + "<blockquote class=\"mm-quote\"><p>Hello</p></blockquote>", html);
+        }
+    }
+
     private static string NewKey() => Guid.NewGuid().ToString("N");
 
     [DbFact]

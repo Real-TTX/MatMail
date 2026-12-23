@@ -72,7 +72,8 @@
     // A new mail starts with the address of the mailbox that is open, when one may send from it.
     var first = function (test) { return identities.filter(test)[0]; };
     var ofMailbox = function (i) { return i.mailboxId === App.state.mailboxId; };
-    var defaultIdentity = first(function (i) { return i.address === model.from; }) || first(function (i) { return ofMailbox(i) && i.isPrimary; }) || first(ofMailbox)
+    var wanted = first(function (i) { return i.address.toLowerCase() === String(model.from || "").toLowerCase(); });
+    var defaultIdentity = wanted || first(function (i) { return ofMailbox(i) && i.isPrimary; }) || first(ofMailbox)
       || first(function (i) { return i.isOwn && i.isPrimary; }) || identities[0];
 
     var title = App.el("span", { class: "compose__title", text: model.subject ? model.subject : T("newMessage") });
@@ -158,7 +159,7 @@
       if (e.key === "Escape" && !e.defaultPrevented && root.classList.contains("is-maximized")) { shape("is-maximized"); }
     });
     send.addEventListener("click", function () { sendWindow(win); });
-    from.addEventListener("change", function () { fillSignatures(win); applySignature(win); markDirty(win); });
+    from.addEventListener("change", function () { win.warning = ""; fillSignatures(win); applySignature(win); markDirty(win); });
 
     win.root = root; win.title = title; win.from = from; win.to = to; win.cc = cc; win.bcc = bcc; win.subject = subject; win.editor = editor;
     win.attachmentsBox = attachmentsBox; win.signature = signatureSelect; win.status = status; win.send = send; win.body = body; win.controls = [send, attach, signatureSelect, discard];
@@ -169,7 +170,7 @@
     makeRoom(win);
 
     fillSignatures(win, model.signatureId);
-    if (!options.isDraft) { applySignature(win, true); }
+    if (options.isDraft) { showSignatureOf(win); } else { applySignature(win, true); }
 
     // Attachments that come with a draft or a forward.
     (model.attachments || []).forEach(function (a) { win.attachments.push({ id: a.id, name: a.fileName, size: a.size, done: true }); });
@@ -178,6 +179,8 @@
     win.timer = setInterval(function () { autosave(win); }, 20000);
     setTimeout(function () { (model.to && model.to.length ? win.editor : win.to.input).focus(); if (model.to && model.to.length) { placeCaretAtStart(win.editor); } }, 50);
     if (options.isReply) { win.dirty = false; }
+    // A draft of a shared mailbox, or a right that is gone: another address is never put in its place without a word.
+    if (model.from && !wanted) { win.warning = App.text("notYourAddress", model.from); say(win, win.warning, true); }
     return win;
   }
 
@@ -363,6 +366,13 @@
     win.signature.hidden = list.length === 0;
   }
 
+  /** A draft says itself which signature it has: the choice shows that one, not the usual one. */
+  function showSignatureOf(win) {
+    var kept = win.editor.querySelector(".mm-signature");
+    win.signature.value = kept ? kept.getAttribute("data-signature-id") : "";
+    if (win.signature.selectedIndex < 0) { win.signature.value = ""; }
+  }
+
   // ---------------------------------------------------------------------------------------------
   // The dark theme
   // ---------------------------------------------------------------------------------------------
@@ -398,6 +408,7 @@
 
   function applySignature(win, initial) {
     var existing = win.editor.querySelector(".mm-signature");
+    if (existing && existing.getAttribute("data-signature-id") === win.signature.value) { return; }   // the same for this sender: it stays, with what was written into it
     if (existing && isUntouched(existing)) { existing.remove(); } else if (existing) { existing.removeAttribute("class"); }   // written into: it belongs to the message now
     var chosen = App.boot.signatures.filter(function (s) { return String(s.id) === win.signature.value; })[0];
     if (!chosen) { return; }
@@ -528,7 +539,7 @@
   // ---------------------------------------------------------------------------------------------
   // Model, drafts, sending
   // ---------------------------------------------------------------------------------------------
-  function markDirty(win) { win.dirty = true; say(win, ""); }
+  function markDirty(win) { win.dirty = true; say(win, win.warning || "", !!win.warning); }
 
   /** The line at the foot of a window; why something did not go stands on a line of its own above the buttons, on every screen. */
   function say(win, text, isError) {

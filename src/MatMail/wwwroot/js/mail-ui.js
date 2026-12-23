@@ -1032,7 +1032,7 @@
   }
 
   function openItem(item) {
-    if (item.isDraft) { App.compose.openDraft(item.id); return; }
+    if (item.isDraft && currentBox().canEdit) { App.compose.openDraft(item.id); return; }   // else it is only read
     navigate({ m: item.id });
   }
 
@@ -1480,7 +1480,7 @@
       showLoading(false);
       var message = results[0], items = results[1];
       S.current = message;
-      if (message.isDraft) { App.compose.openDraft(id); navigate({ m: 0 }); return; }
+      if (message.isDraft && message.canEdit) { App.compose.openDraft(id); navigate({ m: 0 }); return; }
       if (items.length > 1) { renderConversation(message, items); return; }
       renderReader(message);
       markRead(message);

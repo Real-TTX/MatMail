@@ -264,6 +264,7 @@ public class IndexModel(CurrentUser current, IStringLocalizer<SharedResource> l)
             ["addRecipient"] = l["Add at least one recipient."],
             ["invalidRecipient"] = l["“{0}” is not a valid e-mail address."],
             ["tooManyWindows"] = l["Close a message window first."],
+            ["notYourAddress"] = l["You are not allowed to send as {0}. Please check the sender."],
             ["noIdentity"] = l["You are not allowed to send mail: no sender address is assigned to you."],
             ["signature"] = l["Signature"],
             ["signatureIs"] = l["Signature: {0}"],

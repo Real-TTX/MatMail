@@ -257,7 +257,7 @@ public sealed partial class ComposeService
             Bcc = message.Bcc.Mailboxes.Select(Format).ToList(),
             Subject = message.Subject ?? string.Empty,
             // A draft can come from elsewhere (a mail program, another person with access to the mailbox): into the page only as clean as a reply.
-            Html = EditorHtml.Clean(message.HtmlBody ?? TextToHtmlBody(message.TextBody), "data", "cid", "mailto", "tel"),
+            Html = Sanitize(message.HtmlBody ?? TextToHtmlBody(message.TextBody), forDraft: true),
             InReplyTo = message.InReplyTo is null ? null : "<" + message.InReplyTo.Trim('<', '>') + ">",
             References = message.References.Count == 0 ? null : string.Join(' ', message.References.Select(r => "<" + r.Trim('<', '>') + ">")),
         };
@@ -416,7 +416,7 @@ public sealed partial class ComposeService
         }
 
         var builder = new BodyBuilder();
-        string html = SanitizeOutgoing(model.Html ?? string.Empty);
+        string html = Sanitize(model.Html ?? string.Empty, forDraft);
         html = ExtractInlineImages(html, builder);
         builder.HtmlBody = WrapHtml(html);
         builder.TextBody = string.IsNullOrWhiteSpace(model.Text) ? HtmlText.ToPlainText(html).Trim() : model.Text;
@@ -584,9 +584,10 @@ public sealed partial class ComposeService
         return "<div style=\"white-space:pre-wrap\">" + converter.Convert(text ?? string.Empty) + "</div>";
     }
 
-    private static string SanitizeOutgoing(string html)
+    private static string Sanitize(string html, bool forDraft)
     {
-        return EditorHtml.Clean(html, "data", "cid", "mailto", "tel");
+        string[] schemes = ["data", "cid", "mailto", "tel"];
+        return forDraft ? EditorHtml.CleanDraft(html, schemes) : EditorHtml.Clean(html, schemes);
     }
 
     private static string WrapHtml(string body)

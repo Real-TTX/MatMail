@@ -32,6 +32,9 @@ public static class EditorHtml
         "checked", "disabled", "multiple", "selected", "min", "max", "step", "maxlength", "open", "draggable",
     };
 
+    /// <summary>What the compose window (mail-compose.js) and the quote of a reply mark their blocks with.</summary>
+    private static readonly string[] ComposeClasses = { "mm-signature", "mm-quote-header", "mm-quote", "mm-forward-header" };
+
     /// <summary>
     /// A sanitiser for HTML that goes into the page. <paramref name="extraSchemes"/> are the address schemes the content may use besides
     /// the usual (http, https and a few): "mailto", "tel", "cid", "data".
@@ -60,6 +63,19 @@ public static class EditorHtml
         }
 
         return sanitizer;
+    }
+
+    /// <summary>
+    /// A draft that is kept and opened again: as clean as everything else, and the marks of the compose window stay. Without them another sender puts a second
+    /// signature below the quoted message instead of exchanging the one that is there.
+    /// </summary>
+    public static string CleanDraft(string html, params string[] extraSchemes)
+    {
+        HtmlSanitizer sanitizer = CreateSanitizer(extraSchemes);
+        sanitizer.AllowedAttributes.Add("class");
+        sanitizer.AllowedAttributes.Add("data-signature-id");
+        sanitizer.AllowedClasses.UnionWith(ComposeClasses);
+        return sanitizer.Sanitize(html);
     }
 
     /// <summary>The HTML as it may enter the page.</summary>

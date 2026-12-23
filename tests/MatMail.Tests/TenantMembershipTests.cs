@@ -316,6 +316,37 @@ public class TenantMembershipTests : IAsyncLifetime
         Assert.Equal([_userRoleB.Id], (await InviteAsync(Dave)).RoleIds);
     }
 
+    [DbFact]
+    public async Task An_invitation_with_more_rights_is_changed_and_withdrawn_only_with_the_same_rights()
+    {
+        Role helpers = await _host.CreateRoleAsync(_b.Id, "Helpers", requiresTwoFactor: false, Permissions.UsersManage);
+        User helper = await _host.CreateUserAsync(_b.Id, "helper", isSystemAdmin: false, helpers.Id);
+        TenantInvitation boss = await InviteAsync(Carol, _adminRoleB.Id), plain = await InviteAsync(Dave, _userRoleB.Id);
+        Task<TenantInvitation> StoredAsync() => DbAsync(db => db.TenantInvitations.IgnoreQueryFilters().AsNoTracking().SingleAsync(i => i.Id == boss.Id));
+
+        using (IServiceScope scope = As(helper, _b.Id, Permissions.UsersManage))
+        {
+            var memberships = scope.ServiceProvider.GetRequiredService<MembershipService>();
+            Assert.Equal((null, UserService.MoreRights), await memberships.InviteAsync(Carol, []));
+            Assert.Equal(UserService.MoreRights, await memberships.RevokeAsync(boss.Id));
+            Assert.Null(await memberships.RevokeAsync(plain.Id));   // one that gives mail alone is the helper's work
+        }
+
+        TenantInvitation stored = await StoredAsync();
+        Assert.Equal((InvitationState.Open, _adminRoleB.Id), (stored.State, Assert.Single(stored.RoleIds)));
+
+        // and so is one that has run out
+        await ChangeAsync(db => db.TenantInvitations.IgnoreQueryFilters().Where(i => i.Id == boss.Id).ExecuteUpdateAsync(s => s.SetProperty(i => i.ExpiresDate, DateTime.UtcNow.AddDays(-1))));
+        using (IServiceScope scope = As(helper, _b.Id, Permissions.UsersManage))
+        {
+            var memberships = scope.ServiceProvider.GetRequiredService<MembershipService>();
+            Assert.Null((await memberships.InviteAsync(Carol, [])).Error);
+            await memberships.Notice;
+            Assert.Equal([_userRoleB.Id], (await StoredAsync()).RoleIds);
+            Assert.Null(await memberships.RevokeAsync(boss.Id));
+        }
+    }
+
     // -------------------------------------------------------------------------------------------------------------------
     // Invitations
     // -------------------------------------------------------------------------------------------------------------------

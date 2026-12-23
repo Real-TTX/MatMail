@@ -93,6 +93,11 @@ public sealed class MembershipService(
 
         DateTime now = DateTime.UtcNow;
         TenantInvitation? invitation = await db.TenantInvitations.FirstOrDefaultAsync(i => i.Identifier == normalized && i.State == InvitationState.Open);
+        if (invitation is not null && await GivesMoreAsync(invitation))
+        {
+            return (null, UserService.MoreRights);
+        }
+
         if (invitation is null)
         {
             if (await db.TenantInvitations.CountAsync(i => i.State == InvitationState.Open && i.ExpiresDate > now) >= MaxOpenInvitations)
@@ -139,16 +144,30 @@ public sealed class MembershipService(
             return NotAllowed;
         }
 
-        string? identifier = await db.TenantInvitations.Where(i => i.Id == invitationId).Select(i => i.Identifier).FirstOrDefaultAsync();
-        if (identifier is null || !await CloseAsync(db, invitationId, tenantId, InvitationState.Revoked, null))
+        TenantInvitation? invitation = await db.TenantInvitations.AsNoTracking().FirstOrDefaultAsync(i => i.Id == invitationId);
+        if (invitation is not null && await GivesMoreAsync(invitation))
+        {
+            return UserService.MoreRights;
+        }
+
+        if (invitation is null || !await CloseAsync(db, invitationId, tenantId, InvitationState.Revoked, null))
         {
             return NoSuchInvitation;
         }
 
-        await InvalidateMatchAsync(identifier);
-        await log.InfoAsync(ActivityCategory.Admin, $"The invitation of '{identifier}' was revoked.", tenantId: tenantId, userId: current.UserId);
+        await InvalidateMatchAsync(invitation.Identifier);
+        await log.InfoAsync(ActivityCategory.Admin, $"The invitation of '{invitation.Identifier}' was revoked.", tenantId: tenantId, userId: current.UserId);
         return null;
     }
+
+    /// <summary>
+    /// Whether an invitation still gives more rights than the acting person holds: it is not theirs to change or to withdraw then, like the person it
+    /// is for (<see cref="UserService.HasMoreRightsAsync(MatMailDbContext, CurrentUser, long, long, CancellationToken)"/>).
+    /// </summary>
+    private async Task<bool> GivesMoreAsync(TenantInvitation invitation)
+        => !current.IsSystemAdmin && invitation.State == InvitationState.Open && invitation.ExpiresDate > DateTime.UtcNow
+            && (await db.Roles.Where(r => invitation.RoleIds.Contains(r.Id)).Select(r => r.Permissions).ToListAsync())
+                .Exists(given => !given.All(p => p == Permissions.MailUse || current.Can(p)));
 
     /// <summary>The invitations of the tenant the administrator works in, newest first.</summary>
     public async Task<List<InvitationRow>> ListInvitationsAsync()

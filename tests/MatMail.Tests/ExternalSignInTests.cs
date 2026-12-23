@@ -4,14 +4,11 @@ using MatMail.Messaging;
 using MatMail.Platform;
 using MatMail.Services;
 using MatMail.Tests.Support;
-using MatPlatform;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-
 using MatMail.Versioning;
 using MatPlatform;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+
 namespace MatMail.Tests;
 
 /// <summary>
@@ -232,6 +229,37 @@ public sealed class ExternalSignInTests : IAsyncLifetime
         Assert.Equal(ExternalRefusal.NoCompany, (await SignInAsync("sub-new", "new@mail.example")).Refusal);
     }
 
+    /// <summary>People of the time before: connected, with an address nobody had asked about.</summary>
+    [DbFact]
+    public async Task Every_sign_in_through_MatIdentity_confirms_the_same_address_and_no_other_one()
+    {
+        const string address = "alice@elsewhere.example";
+        Tenant other = await CreateCompanyAsync("Other");
+        await _host.WriteAsync(async db =>
+        {
+            User alice = await db.Users.SingleAsync(u => u.Id == _seed.Alice.Id);
+            alice.ExternalSubject = "sub-alice";
+            alice.SetEmail(address, null);
+            db.TenantInvitations.Add(new TenantInvitation { TenantId = other.Id, Identifier = address, ExpiresDate = DateTime.UtcNow.AddDays(7) });
+        });
+        Task<int> OffersAsync() => _host.ReadAsync(async db => await MembershipService.CountOffersAsync(db, await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == _seed.Alice.Id)));
+
+        await SignInAsync("sub-alice", address, confirmed: false);
+        await SignInAsync("sub-alice", "somebody@elsewhere.example");
+        await SignInAsync("sub-alice", null);
+        Assert.Null((await LoadAsync(_seed.Alice.Id)).EmailConfirmedDate);
+        Assert.Equal(0, await OffersAsync());
+
+        ExternalSignInResult result = await SignInAsync("sub-alice", " Alice@Elsewhere.example");
+        Assert.NotNull(result.User!.EmailConfirmedDate);
+        DateTime? confirmed = (await LoadAsync(_seed.Alice.Id)).EmailConfirmedDate;
+        Assert.NotNull(confirmed);
+        Assert.Equal(1, await OffersAsync());
+
+        await SignInAsync("sub-alice", address);
+        Assert.Equal(confirmed, (await LoadAsync(_seed.Alice.Id)).EmailConfirmedDate);
+    }
+
     [DbFact]
     public async Task An_account_without_a_password_of_its_own_cannot_be_linked_by_anybody()
     {
@@ -294,6 +322,24 @@ public sealed class ExternalSignInTests : IAsyncLifetime
         await SignInAsync("sub-r", null, "R", null, "user");
         Assert.False((await LoadAsync(id)).IsSystemAdmin);
         Assert.Equal([TenantService.UserRoleName], await RoleNamesAsync(id));
+    }
+
+    /// <summary>MatIdentity may have changed the role of both, and they come in at the same moment: each would still find the other one.</summary>
+    [DbFact]
+    public async Task Of_two_administrators_who_lose_the_platform_at_once_one_keeps_it()
+    {
+        long[] both = [(await SignInAsync("sub-1", "one@elsewhere.example", "One", null, "admin")).User!.Id, (await SignInAsync("sub-2", "two@elsewhere.example", "Two", null, "admin")).User!.Id];
+        for (int round = 0; round < 5; round++)
+        {
+            await Task.WhenAll(SignInAsync("sub-1", null, "One", null, "user"), SignInAsync("sub-2", null, "Two", null, "user"));
+            Assert.Equal(1, await _host.ReadAsync(db => db.Users.IgnoreQueryFilters().CountAsync(u => both.Contains(u.Id) && u.IsSystemAdmin)));
+            await _host.WriteAsync(db => db.Users.IgnoreQueryFilters().Where(u => both.Contains(u.Id)).ExecuteUpdateAsync(set => set.SetProperty(u => u.IsSystemAdmin, true)));
+        }
+
+        // one whom a directory has locked out cannot come in: they are not the other one
+        await _host.WriteAsync(db => db.Users.IgnoreQueryFilters().Where(u => u.Id == both[1]).ExecuteUpdateAsync(set => set.SetProperty(u => u.DirectoryDisabledDate, DateTime.UtcNow)));
+        await SignInAsync("sub-1", null, "One", null, "user");
+        Assert.True((await LoadAsync(both[0])).IsSystemAdmin);
     }
 
     [DbFact]

@@ -386,7 +386,7 @@ public sealed class UserService
     public Task<bool> HasMoreRightsAsync(User user, CancellationToken cancel) => HasMoreRightsAsync(_db, _current, user.Id, user.TenantId, cancel);
 
     private Task<bool> OtherPlatformAdministratorAsync(long userId)
-        => _db.Users.IgnoreQueryFilters().AnyAsync(u => u.IsSystemAdmin && u.IsActive && u.Id != userId);
+        => _db.Users.IgnoreQueryFilters().AnyAsync(u => u.IsSystemAdmin && u.IsActive && u.DirectoryDisabledDate == null && u.Id != userId);
 
     /// <summary>Only names that changed: a domain another tenant registers later must not keep anybody from changing a phone number.</summary>
     private async Task<string?> CheckChangedNamesAsync(User user, string? email, string? username)

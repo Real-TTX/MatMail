@@ -63,6 +63,15 @@ public class UserAdministrationSecurityTests : IAsyncLifetime
         Assert.Equal("There must be at least one active platform administrator.", await otherUsers.UpdateAsync(_systemAdmin.Id, InputOf(_systemAdmin, isActive: false)));
         Assert.Equal("There must be at least one active platform administrator.", await otherUsers.DeleteAsync(_systemAdmin.Id, deleteMailbox: false));
         Assert.Equal("You cannot deactivate your own account.", await users.UpdateAsync(_systemAdmin.Id, InputOf(_systemAdmin, isActive: false)));
+
+        // One whom a directory has locked out cannot sign in: they are not the other one.
+        await _host.WriteAsync(async db =>
+        {
+            User bob = await db.Users.SingleAsync(u => u.Id == _seed.Bob.Id);
+            (bob.IsSystemAdmin, bob.DirectoryDisabledDate) = (true, DateTime.UtcNow);
+        });
+        Assert.Equal("There must be at least one active platform administrator.", await otherUsers.UpdateAsync(_systemAdmin.Id, InputOf(_systemAdmin, isActive: false)));
+        Assert.Equal("There must be at least one active platform administrator.", await otherUsers.DeleteAsync(_systemAdmin.Id, deleteMailbox: false));
     }
 
     [DbFact]

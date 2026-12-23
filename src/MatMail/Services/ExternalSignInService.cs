@@ -125,7 +125,7 @@ public sealed class ExternalSignInService(
             return await RefuseAsync(ExternalRefusal.Disabled, $"'{user?.AccountName}' is disabled", person, remoteIp, user);
         }
 
-        if (await FollowRoleAsync(user.Id, person.Role, cancel))
+        if (await FollowAsync(user.Id, person, cancel))
         {
             await db.Entry(user).ReloadAsync(cancel);
         }
@@ -198,16 +198,15 @@ public sealed class ExternalSignInService(
             }
 
             user.ExternalSubject = subject;
-            if (person.EmailVerified && user.EmailConfirmedDate is null && user.Email is not null && user.Email == AddressOf(person))
-            {
-                user.SetEmail(user.Email, DateTime.UtcNow);   // the password says it is their account, MatIdentity that it is their address
-            }
-
             await inner.SaveChangesAsync(cancel);
             await transaction.CommitAsync(cancel);
         }
 
-        await FollowRoleAsync(userId, person.Role, cancel);
+        if (await FollowAsync(userId, person, cancel))
+        {
+            await inner.Entry(user).ReloadAsync(cancel);
+        }
+
         cache.InvalidateUser(userId);
         await log.InfoAsync(ActivityCategory.Auth, $"'{user.AccountName}' was linked with MatIdentity after its own sign-in.", tenantId: user.TenantId, userId: userId, remoteIp: remoteIp);
         return new ExternalSignInResult(user, null);
@@ -415,43 +414,34 @@ public sealed class ExternalSignInService(
         await log.InfoAsync(ActivityCategory.Auth, $"'{user.Email}' was created at the first sign-in through MatIdentity.", tenantId: user.TenantId, userId: user.Id, remoteIp: remoteIp);
     }
 
-    // ---- the role --------------------------------------------------------------------------------------------------------------------------
+    // ---- what MatIdentity says of a person that is connected -------------------------------------------------------------------------------
 
     /// <summary>
-    /// Follows the claim <c>role</c>: <see cref="PlatformRoles.Admin"/> makes a system administrator, the two others take that away and set the
-    /// built-in role of the user's own tenant (the other roles of the user stay). No claim, or one MatMail does not know: nothing changes. The
-    /// last active system administrator is never demoted by a claim. Returns whether something changed.
+    /// Follows the claim <c>role</c> (<see cref="SetRoleAsync"/>), and confirms the address of the account when it is the one MatIdentity has confirmed
+    /// itself: people who were connected before that was asked have none, and their invitations would stay hidden. Returns whether something changed.
     /// </summary>
-    private async Task<bool> FollowRoleAsync(long userId, string? role, CancellationToken cancel)
+    private async Task<bool> FollowAsync(long userId, ExternalPerson person, CancellationToken cancel)
     {
-        if (role is null || !PlatformRoles.All.Contains(role))
+        string? role = person.Role is { } claimed && PlatformRoles.All.Contains(claimed) ? claimed : null;
+        string? confirmed = person.EmailVerified ? AddressOf(person) : null;
+        if (role is null && confirmed is null)
         {
             return false;
         }
 
         using IServiceScope scope = SystemScope();
         var inner = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+        await using IDbContextTransaction transaction = (await scope.ServiceProvider.GetRequiredService<AccountNames>().BeginAsync(cancel))!;   // administrators are counted, one at a time
         User user = await inner.Users.IgnoreQueryFilters().FirstAsync(u => u.Id == userId, cancel);
-        if (role == PlatformRoles.Admin)
+        if (role is not null)
         {
-            user.IsSystemAdmin = true;
+            await SetRoleAsync(inner, user, role, cancel);
         }
-        else
-        {
-            if (user.IsSystemAdmin && await inner.Users.IgnoreQueryFilters().AnyAsync(u => u.IsSystemAdmin && u.IsActive && u.Id != userId, cancel))
-            {
-                user.IsSystemAdmin = false;
-            }
 
-            Role? administrator = await MembershipService.BuiltInRoleAsync(inner, user.TenantId, administrator: true, cancel);
-            Role? plain = await MembershipService.BuiltInRoleAsync(inner, user.TenantId, administrator: false, cancel);
-            List<UserRole> held = await inner.UserRoles.Where(r => r.UserId == userId).ToListAsync(cancel);
-            Role?[] wanted = role == PlatformRoles.TenantAdmin ? [plain, administrator] : [plain];
-            inner.UserRoles.AddRange(wanted.OfType<Role>().Where(r => held.TrueForAll(h => h.RoleId != r.Id)).Select(r => new UserRole { UserId = userId, RoleId = r.Id }));
-            if (role == PlatformRoles.User)
-            {
-                inner.UserRoles.RemoveRange(held.Where(r => r.RoleId == administrator?.Id));
-            }
+        bool roleChanged = inner.ChangeTracker.HasChanges();
+        if (confirmed is not null && user.EmailConfirmedDate is null && user.Email == confirmed)
+        {
+            user.SetEmail(confirmed, DateTime.UtcNow);
         }
 
         if (!inner.ChangeTracker.HasChanges())
@@ -460,9 +450,43 @@ public sealed class ExternalSignInService(
         }
 
         await inner.SaveChangesAsync(cancel);
-        string name = role switch { PlatformRoles.Admin => "Platform administrator", PlatformRoles.TenantAdmin => "Administrator", _ => "Mail only" };
-        await log.InfoAsync(ActivityCategory.Auth, $"MatIdentity set the role of '{user.AccountName}': {name}.", tenantId: user.TenantId, userId: userId);
+        await transaction.CommitAsync(cancel);
+        if (roleChanged)
+        {
+            string name = role switch { PlatformRoles.Admin => "Platform administrator", PlatformRoles.TenantAdmin => "Administrator", _ => "Mail only" };
+            await log.InfoAsync(ActivityCategory.Auth, $"MatIdentity set the role of '{user.AccountName}': {name}.", tenantId: user.TenantId, userId: userId);
+        }
+
         return true;
+    }
+
+    /// <summary>
+    /// The claim <c>role</c>: <see cref="PlatformRoles.Admin"/> makes a system administrator, the two others take that away and set the built-in role of
+    /// the user's own tenant (the other roles of the user stay). No claim, or one MatMail does not know: nothing changes. The last system administrator
+    /// who can sign in is never demoted by a claim. Nothing is saved here.
+    /// </summary>
+    private static async Task SetRoleAsync(MatMailDbContext db, User user, string role, CancellationToken cancel)
+    {
+        if (role == PlatformRoles.Admin)
+        {
+            user.IsSystemAdmin = true;
+            return;
+        }
+
+        if (user.IsSystemAdmin && await db.Users.IgnoreQueryFilters().AnyAsync(u => u.IsSystemAdmin && u.IsActive && u.DirectoryDisabledDate == null && u.Id != user.Id, cancel))
+        {
+            user.IsSystemAdmin = false;
+        }
+
+        Role? administrator = await MembershipService.BuiltInRoleAsync(db, user.TenantId, administrator: true, cancel);
+        Role? plain = await MembershipService.BuiltInRoleAsync(db, user.TenantId, administrator: false, cancel);
+        List<UserRole> held = await db.UserRoles.Where(r => r.UserId == user.Id).ToListAsync(cancel);
+        Role?[] wanted = role == PlatformRoles.TenantAdmin ? [plain, administrator] : [plain];
+        db.UserRoles.AddRange(wanted.OfType<Role>().Where(r => held.TrueForAll(h => h.RoleId != r.Id)).Select(r => new UserRole { UserId = user.Id, RoleId = r.Id }));
+        if (role == PlatformRoles.User)
+        {
+            db.UserRoles.RemoveRange(held.Where(r => r.RoleId == administrator?.Id));
+        }
     }
 
     // ---- inside ----------------------------------------------------------------------------------------------------------------------------

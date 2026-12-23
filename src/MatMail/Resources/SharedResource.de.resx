@@ -130,6 +130,7 @@
   <data name="{0} has invited you" xml:space="preserve"><value>{0} lädt Sie ein</value></data>
   <data name="{0} has invited you to work in {1}. In MatMail, open “Companies and mailboxes” to accept or decline. The invitation is valid until {2}." xml:space="preserve"><value>{0} lädt Sie zur Mitarbeit in {1} ein. Öffnen Sie in MatMail „Firmen und Postfächer“, um anzunehmen oder abzulehnen. Die Einladung gilt bis {2}.</value></data>
   <data name="{0} has invited you." xml:space="preserve"><value>{0} lädt Sie ein.</value></data>
+  <data name="{0} has no mailbox yet: {1}" xml:space="preserve"><value>{0} hat noch kein Postfach: {1}</value></data>
   <data name="{0} has no mailbox." xml:space="preserve"><value>{0} hat kein Postfach.</value></data>
   <data name="{0} has no password here" xml:space="preserve"><value>{0} hat hier kein Passwort</value></data>
   <data name="{0} is a platform administrator now." xml:space="preserve"><value>{0} ist jetzt Plattform-Administrator.</value></data>

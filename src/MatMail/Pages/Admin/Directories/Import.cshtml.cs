@@ -133,7 +133,7 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
             KnownPerson? known = here.GetValueOrDefault(person.Dn);
             if (known is null)
             {
-                (User? user, string? error) = await provisioner.CreateUserAsync(dir, person, roles, Input.CreateMailbox, HttpContext.RequestAborted);
+                (User? user, string? error, string? mailbox) = await provisioner.CreateUserAsync(dir, person, roles, Input.CreateMailbox, HttpContext.RequestAborted);
                 if (user is null)
                 {
                     skipped++;
@@ -142,6 +142,10 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
                 }
 
                 created++;
+                if (mailbox is not null)
+                {
+                    problems.Add($"{person.Login}: {l[mailbox]}");
+                }
             }
             else if (known.SomebodyElse)
             {
@@ -193,7 +197,7 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
             summary += " " + string.Join(" ", problems.Take(5)) + (problems.Count > 5 ? " …" : string.Empty);
         }
 
-        this.Notify(summary, created + switched > 0 ? (skipped > 0 ? NoticeKind.Warn : NoticeKind.Ok) : NoticeKind.Warn);
+        this.Notify(summary, created + switched > 0 && skipped == 0 && problems.Count == 0 ? NoticeKind.Ok : NoticeKind.Warn);
         return RedirectToPage(new { Id, Search });
     }
 

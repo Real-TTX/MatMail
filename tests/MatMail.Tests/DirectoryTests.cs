@@ -358,7 +358,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         {
             var provisioner = scope.ServiceProvider.GetRequiredService<DirectoryProvisioner>();
             DirectoryConnection dir = await scope.ServiceProvider.GetRequiredService<MatMailDbContext>().DirectoryConnections.IgnoreQueryFilters().SingleAsync();
-            (User? user, string? error) = await provisioner.CreateUserAsync(dir, DirectoryService.MapUser(dir, fry)!);
+            (User? user, string? error, _) = await provisioner.CreateUserAsync(dir, DirectoryService.MapUser(dir, fry)!);
             Assert.Null(error);
             Assert.NotNull(user);
         }
@@ -1141,6 +1141,47 @@ public class DirectoryProvisioningTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task Whose_address_waits_in_a_mailbox_without_an_owner_gets_no_second_one_and_the_import_says_so()
+    {
+        long waiting = 0;
+        await _host.WriteAsync(async db =>
+        {
+            var box = new Mailbox { TenantId = _seed.Tenant.Id, Name = "Fry before", Type = MailboxType.Personal };
+            box.Aliases.Add(new MailboxAlias { TenantId = _seed.Tenant.Id, Address = "fry@example.test", IsPrimary = true });
+            db.Mailboxes.Add(box);
+            await db.SaveChangesAsync();
+            waiting = box.Id;
+        });
+        _directory.AddPerson("fry", "Philip Fry", "fry@example.test");
+        _directory.AddPerson("leela", "Turanga Leela", "leela@example.test");
+        _directory.AddPerson("bender", "Bender", "bender@elsewhere.test");
+        Task<int> OwnAsync(string login) => _host.ReadAsync(db => db.Mailboxes.IgnoreQueryFilters().CountAsync(m => m.OwnerUser!.Username == login));
+
+        using (IServiceScope scope = _host.ScopeAs(_seed.Bob, Permissions.DirectoriesManage))
+        {
+            ImportModel page = ImportOf(scope, _connectionId);
+            page.Input = new ImportModel.ImportInput { Selected = ["fry", "leela", "bender"], CreateMailbox = true };
+            Assert.IsType<RedirectToPageResult>(await page.OnPostAsync());
+            string said = (string)page.TempData[NoticeExtensions.TextKey]!;
+            Assert.StartsWith("Added: 3. Switched to the directory: 0. Left out: 0.", said);
+            Assert.Contains($"fry: {UserService.MailboxWaitsForSomebody}", said);   // who manages mailboxes as well reads that it is there
+            Assert.Contains($"bender: {MailboxService.NotOurDomain}", said);
+            Assert.DoesNotContain("leela", said);
+            Assert.Equal(nameof(NoticeKind.Warn), page.TempData[NoticeExtensions.KindKey]);
+        }
+
+        // Fry can get the waiting one now: a mailbox of their own, even an empty one, would stand in the way
+        Assert.Equal((0, 1, 1), (await OwnAsync("fry"), await OwnAsync("leela"), await OwnAsync("bender")));
+        User fry = (await UserAsync("fry"))!;
+        using (IServiceScope scope = _host.ScopeAs(_seed.Bob, Permissions.MailboxesManage))
+        {
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<MailboxService>().SetOwnerAsync(waiting, fry.Id));
+        }
+
+        Assert.Equal(1, await OwnAsync("fry"));
+    }
+
+    [DbFact]
     public async Task What_cannot_be_stored_of_one_person_keeps_nobody_else_out()
     {
         _directory.AddPerson("bender", new string('B', 300));
@@ -1220,7 +1261,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
 
         foreach (string login in new[] { " ", new string('a', 321) })
         {
-            Assert.Equal((null, DirectoryProvisioner.NoUsableName), await provisioner.CreateUserAsync(dir, entry with { Login = login }));
+            Assert.Equal((null, DirectoryProvisioner.NoUsableName, null), await provisioner.CreateUserAsync(dir, entry with { Login = login }));
         }
 
         Assert.Null((await provisioner.CreateUserAsync(dir, entry)).Error);

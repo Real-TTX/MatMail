@@ -493,7 +493,8 @@ public sealed class DirectoryProvisioner
     /// <summary>Makes the user of an entry: the fields the mapper gives, the roles of the connection, a mailbox when it says so. A user of the directory has no password of their own.</summary>
     /// <param name="roleIds">Instead of the roles of the connection (the import page lets the administrator choose).</param>
     /// <param name="createMailbox">Instead of what the connection says.</param>
-    public async Task<(User? User, string? Error)> CreateUserAsync(
+    /// <returns><c>Error</c>: why there is no user (a key). <c>Mailbox</c>: why the user who was made has no mailbox yet, or one without an address (a key).</returns>
+    public async Task<(User? User, string? Error, string? Mailbox)> CreateUserAsync(
         DirectoryConnection dir, DirectoryUser entry, long[]? roleIds = null, bool? createMailbox = null, CancellationToken cancel = default)
     {
         await using IDbContextTransaction? own = await _names.BeginAsync(cancel);
@@ -501,7 +502,7 @@ public sealed class DirectoryProvisioner
         bool hereAlready = (await FindHereAsync(dir, [entry], cancel)).TryGetValue(entry.Dn, out KnownPerson? known) && known.ByAddress;
         if ((hereAlready ? HereAlready : await CheckLoginAsync(dir, login, null, cancel)) is { } refusal)
         {
-            return (null, refusal);   // also when the same new person signed in twice at once and the other request was faster
+            return (null, refusal, null);   // also when the same new person signed in twice at once and the other request was faster
         }
 
         var user = new User
@@ -516,11 +517,11 @@ public sealed class DirectoryProvisioner
         _db.Users.Add(user);
         if (await SaveAsync(dir, login, null, cancel) is { } notSaved)
         {
-            return (null, notSaved);
+            return (null, notSaved, null);
         }
 
         await SetRolesAsync(user, roleIds ?? dir.DefaultRoleIds, cancel);
-        string? withoutAddress = createMailbox ?? dir.CreateMailbox ? await CreateMailboxAsync(dir, entry, user, cancel) : null;
+        (bool hasMailbox, string? missing) = createMailbox ?? dir.CreateMailbox ? await CreateMailboxAsync(dir, entry, user, cancel) : (false, null);
         if (user.Email is { } email && await _names.IsProvenByMailboxAsync(user.Id, email, cancel))
         {
             user.SetEmail(email, DateTime.UtcNow);
@@ -533,12 +534,14 @@ public sealed class DirectoryProvisioner
         }
 
         await _log.InfoAsync(ActivityCategory.Admin, $"User '{login}' was made from the directory '{dir.Name}'.", tenantId: dir.TenantId, userId: user.Id);
-        if (withoutAddress is not null)
+        if (missing is not null)
         {
-            await _log.WarnAsync(ActivityCategory.Admin, $"The mailbox of '{user.AccountName}' has no address: {withoutAddress}", tenantId: dir.TenantId, userId: user.Id);
+            await _log.WarnAsync(
+                ActivityCategory.Admin, hasMailbox ? $"The mailbox of '{user.AccountName}' has no address: {missing}" : $"'{user.AccountName}' has no mailbox yet: {missing}",
+                tenantId: dir.TenantId, userId: user.Id);
         }
 
-        return (user, null);
+        return (user, null, missing);
     }
 
     /// <summary>
@@ -631,20 +634,20 @@ public sealed class DirectoryProvisioner
 
     /// <summary>
     /// A personal mailbox, with the address of the directory when it is one of the tenant's domains (else the mailbox has none and an administrator
-    /// gives it one). Returns why the mailbox did not get the address, or null.
+    /// gives it one). None when a mailbox that has no owner any more has the address: their mail arrives there, and with an empty one of their own they
+    /// could not get it. Returns whether there is one, and what is missing (a key) or null.
     /// </summary>
-    private async Task<string?> CreateMailboxAsync(DirectoryConnection dir, DirectoryUser entry, User user, CancellationToken cancel)
+    private async Task<(bool Created, string? Missing)> CreateMailboxAsync(DirectoryConnection dir, DirectoryUser entry, User user, CancellationToken cancel)
     {
-        Mailbox mailbox = await _mailboxes.CreateMailboxAsync(user.DisplayName, MailboxType.Personal, user.Id, dir.TenantId);
-        string? address = AddressOf(dir, entry);
-        if (address is null || !MailAddresses.IsValid(address))
+        string? address = AddressOf(dir, entry) is { } given && MailAddresses.IsValid(given) ? given : null;
+        if (address is not null && await _db.MailboxAliases.IgnoreQueryFilters().AnyAsync(
+                a => a.Address == address && a.TenantId == dir.TenantId && a.Mailbox!.Type == MailboxType.Personal && a.Mailbox.OwnerUserId == null, cancel))
         {
-            return null;
+            return (false, _current.Can(Permissions.MailboxesManage) ? UserService.MailboxWaits : UserService.MailboxWaitsForSomebody);
         }
 
-        return await IsOurDomainAsync(dir, address, cancel)
-            ? await _mailboxes.AddAddressAsync(mailbox, address, isPrimary: true)
-            : $"{MailAddresses.DomainOf(address)} is not a domain of the tenant.";
+        Mailbox mailbox = await _mailboxes.CreateMailboxAsync(user.DisplayName, MailboxType.Personal, user.Id, dir.TenantId);
+        return (true, address is null ? null : await _mailboxes.AddAddressAsync(mailbox, address, isPrimary: true));
     }
 
     private Task<bool> IsOurDomainAsync(DirectoryConnection dir, string address, CancellationToken cancel)

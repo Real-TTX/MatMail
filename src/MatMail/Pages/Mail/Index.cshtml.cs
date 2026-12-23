@@ -90,7 +90,6 @@ public class IndexModel(CurrentUser current, IStringLocalizer<SharedResource> l)
             ["storageTrash"] = l["The trash still holds {0}: deleted messages keep taking up room there until the trash is emptied."],
             ["byFolder"] = l["By folder"],
             ["moreFolders"] = l["… and {0} more folders."],
-            ["moreFoldersOne"] = l["… and 1 more folder."],
             ["markAllRead"] = l["Mark all as read"],
             ["emptyTrash"] = l["Empty trash now"],
             ["emptySpam"] = l["Delete all spam now"],

@@ -121,7 +121,10 @@
   function resize(viewer) {
     var doc = contentOf(viewer.frame);
     if (!doc || !doc.documentElement) { return; }
-    viewer.frame.style.height = Math.max(120, doc.documentElement.scrollHeight) + "px";
+    // What is scrolled is as high as the frame at least: a short mail, or one whose quote is folded again, has to be measured itself.
+    var root = doc.documentElement;
+    var height = root.scrollHeight > root.clientHeight ? root.scrollHeight : Math.ceil(root.getBoundingClientRect().height);
+    viewer.frame.style.height = Math.max(64, height) + "px";
   }
 
   // ---------------------------------------------------------------------------------------------

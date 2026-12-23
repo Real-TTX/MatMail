@@ -731,7 +731,8 @@
         body.appendChild(App.el("h3", { class: "mailbox-info__heading", text: T("byFolder") }));
         var largest = info.folders[0].bytes || 1;
         var list = App.el("ul", { class: "folder-bars" });
-        info.folders.slice(0, 8).forEach(function (f) {
+        var shown = info.folders.length > 9 ? 8 : 9;   // the line "… and one more" would be as long as that folder
+        info.folders.slice(0, shown).forEach(function (f) {
           var label = f.kind === "Custom" ? f.path.split("/").join(" › ") : App.folderLabel({ kind: f.kind, name: f.name });
           list.appendChild(App.el("li", { class: "folder-bars__row" }, [
             App.el("span", { class: "folder-bars__name", text: label, title: label }),
@@ -740,7 +741,7 @@
           ]));
         });
         body.appendChild(list);
-        if (info.folders.length > 8) { body.appendChild(App.el("p", { class: "mat-muted", text: App.count("moreFolders", info.folders.length - 8) })); }
+        if (info.folders.length > shown) { body.appendChild(App.el("p", { class: "folder-bars__more", text: App.text("moreFolders", App.number(info.folders.length - shown)) })); }
       }
 
       var access = App.boot.user.managesMailboxes ? { href: "/Admin/Mailboxes/Access?id=" + box.id, text: T("manageAccess") } : null;
@@ -968,7 +969,7 @@
 
       var found = folder ? null : App.folder(item.folderId);
       var main = App.el("div", { class: "mail-row__main" }, [
-        found ? App.el("span", { class: "mat-tag mail-row__folder", text: App.folderLabel(found.folder) }) : null,
+        found ? App.el("span", { class: "mat-tag mail-row__folder", title: App.folderLabel(found.folder), text: App.folderLabel(found.folder) }) : null,
         App.el("span", { class: "mail-row__subject", text: item.subject || T("noSubject") }),
         item.snippet ? App.el("span", { class: "mail-row__snippet", text: " – " + item.snippet }) : null
       ]);
@@ -1057,6 +1058,7 @@
     var folder = currentFolder();
     var box = currentBox();
     var count = S.selected.size;
+    bar.classList.toggle("has-selection", count > 0);
 
     var selectAll = App.el("input", { type: "checkbox", "aria-label": T("selectAll") });
     selectAll.checked = S.allMatching || (count > 0 && count === S.items.length);
@@ -1249,8 +1251,11 @@
 
   function movedTo(folderId) {
     var target = App.folder(folderId);
-    return App.text("movedTo", target ? placeOf(target.mailbox, target.folder) : "");
+    return App.text("movedTo", target ? brief(placeOf(target.mailbox, target.folder)) : "");
   }
+
+  /** A name in a notice that goes by itself: enough to know which one it is. */
+  function brief(name) { return name.length > 60 ? name.slice(0, 59).trim() + "…" : name; }
 
   /** A row of a list of conversations stands for all the messages of its conversation in that list: they are what an action changes. */
   function expandRows(ids, byId) {
@@ -1408,12 +1413,12 @@
   /** The folders (of every mailbox one may change) to keep a message file in. */
   function saveMenu(anchor, preview) {
     var items = [];
-    var several = App.boot.mailboxes.filter(function (box) { return box.canEdit; }).length > 1;
     App.boot.mailboxes.forEach(function (box) {
       if (!box.canEdit) { return; }
+      if (items.length) { items.push({ divider: true }); }
       box.folders.forEach(function (folder) {
         if (folder.kind === "Drafts") { return; }
-        items.push({ label: (several ? boxName(box) + " – " : "") + App.folderLabel(folder), icon: KIND_ICONS[folder.kind] || "folder", indent: folder.depth, onClick: function () { keepFile(preview, box, folder); } });
+        items.push({ label: placeOf(box, folder), icon: KIND_ICONS[folder.kind] || "folder", indent: folder.depth, onClick: function () { keepFile(preview, box, folder); } });
       });
     });
     App.showMenu(anchor, items, { title: T("saveToFolder") });
@@ -1425,7 +1430,7 @@
       showLoading(false);
       App.applyCounts(result.counts);
       if (S.folderId === folder.id) { loadList(true); }
-      App.toast(App.text("savedTo", placeOf(box, folder)), {
+      App.toast(App.text("savedTo", brief(placeOf(box, folder))), {
         action: { label: T("open"), run: function () { navigate({ mailbox: box.id, folder: folder.id, page: 1, q: "", m: result.id }); } }
       });
     }).catch(function (error) {
@@ -1531,6 +1536,7 @@
     var row = App.el("div", { class: "reader__head" }, [App.el("h1", { class: "reader__subject", text: subject || T("noSubject") })]);
     var hit = App.folder(folderId);
     if (hit) { row.appendChild(App.el("span", { class: "mat-tag", text: placeOf(hit.mailbox, hit.folder) })); }
+    if (hit && hit.mailbox.access === "Read") { row.appendChild(readOnlyBadge()); }   // why there is nothing to answer with
     if (count > 1) { row.appendChild(App.el("span", { class: "mat-tag", text: App.count("messagesCount", count) })); }
     return row;
   }
@@ -1637,7 +1643,7 @@
     var sender = App.el("div", { class: "reader__sender" }, [
       App.avatar(from.name, from.address),
       App.el("div", { class: "reader__who" }, [
-        App.el("div", { class: "reader__from" }, [App.el("b", { text: App.displayName(from.name, from.address) }), App.el("span", { class: "mat-muted", text: " <" + from.address + ">" })]),
+        App.el("div", { class: "reader__from" }, [App.el("b", { text: App.displayName(from.name, from.address) }), from.name && from.name !== from.address ? App.el("span", { class: "mat-muted", text: " <" + from.address + ">" }) : null]),
         toggle
       ]),
       App.el("div", { class: "reader__meta" }, [App.el("span", { class: "reader__date", text: App.formatFullDate(m.date) }), options && options.preview ? null : star])
@@ -1745,7 +1751,7 @@
     return (delivered || "").toLowerCase().split(/[\s,;]+/).every(function (address) { return !address || written.indexOf(address) >= 0; });
   }
 
-  function detailRow(label, value) { return App.el("div", { class: "reader__detail" }, [App.el("span", { class: "reader__detail-label", text: label }), App.el("span", { text: value })]); }
+  function detailRow(label, value) { return App.el("div", { class: "reader__detail" }, [App.el("span", { class: "reader__detail-label", text: label }), App.el("span", { class: "reader__detail-text", text: value })]); }
 
   function replyButton(icon, label, onClick) {
     var button = App.el("button", { type: "button", class: "mat-btn mat-btn--secondary" }, [App.icon(icon), App.el("span", { text: label })]);
@@ -1761,6 +1767,7 @@
     // A box that is ticked is no text: the keys go on working after a click on it.
     var typing = target && ((target.tagName === "INPUT" && target.type !== "checkbox") || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
     if (typing || e.ctrlKey || e.metaKey || e.altKey || doc.querySelector("dialog[open]")) { return; }
+    if (target.closest && target.closest(".compose, .mail-menu")) { return; }   // a button there has the focus: "e" must not archive what is behind it
     var key = e.key;
     var open = !!S.messageId;
     var inReader = open && !isSplit();   // next to a reading pane the list keys keep working

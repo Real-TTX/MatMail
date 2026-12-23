@@ -1,9 +1,12 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using MatMail.Data;
 using MatMail.Messaging;
 using MatMail.Services;
 using MatMail.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
 using MimeKit;
 
 namespace MatMail.Tests;
@@ -99,6 +102,118 @@ public class MailBodyRendererTests
         Assert.Contains("<script nonce=\"abc123=\">", page);
         Assert.Contains("window.print()", page);
         Assert.Contains("lang=\"en\"", page);
+    }
+
+    [Fact]
+    public void The_text_stands_at_the_edge_of_the_reader_and_under_the_header_of_the_print_page()
+    {
+        RenderedBody body = new MailBodyRenderer().Render(Html("<p>Dear all</p>"), 1, allowRemoteImages: false);
+
+        // In the reader the frame itself stands at the edge of the subject; only a mail on its own paper needs room around the text.
+        string reader = MailBodyRenderer.BuildDocument(body);
+        Assert.Contains("#mm-body{padding:14px 0}", reader);
+        Assert.Contains("html.mm-paper #mm-body{padding:14px 18px}", reader);
+        Assert.DoesNotContain("}#mm-body{padding:14px 18px}", reader);
+
+        // The print page fills its window: header and text have the same margin, and the later rule is the one that counts.
+        string print = MailBodyRenderer.BuildPrintDocument(body, "Offer", [], "Print", "Close", "en", "n");
+        Assert.Contains(".mm-print-head{padding:16px 18px 6px", print);
+        Assert.True(print.IndexOf("}#mm-body{padding:14px 18px}", StringComparison.Ordinal) > print.IndexOf("#mm-body{padding:14px 0}", StringComparison.Ordinal));
+    }
+}
+
+/// <summary>The texts the page hands over to the scripts of the client.</summary>
+public partial class ClientTextTests
+{
+    private static readonly string[] Languages = ["en-US", "de-DE"];
+
+    private static IReadOnlyDictionary<string, string> Texts(string language)
+    {
+        CultureInfo before = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = new CultureInfo(language);
+        try
+        {
+            using ServiceProvider services = new ServiceCollection().AddLogging().AddLocalization(o => o.ResourcesPath = "Resources").BuildServiceProvider();
+            var page = new Pages.Mail.IndexModel(new CurrentUser(), services.GetRequiredService<IStringLocalizer<SharedResource>>());
+            page.OnGet(null);
+            return page.Texts;
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = before;
+        }
+    }
+
+    private static string Scripts()
+    {
+        string root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "MatMail.slnx")))
+        {
+            root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("The repository root was not found.");
+        }
+
+        return string.Join('\n', Directory.EnumerateFiles(Path.Combine(root, "src", "MatMail", "wwwroot", "js"), "mail-*.js").Select(File.ReadAllText));
+    }
+
+    [GeneratedRegex("""(?<![\w.])(?:App\.)?(?:T|text)\("(\w+)"[,)]""")]
+    private static partial Regex Named();
+
+    [GeneratedRegex("""App\.count\("(\w+)",""")]
+    private static partial Regex Counted();
+
+    /// <summary>A key that is missing would be shown as it is: "markAllRead".</summary>
+    [Fact]
+    public void Every_text_a_script_asks_for_is_handed_over()
+    {
+        IReadOnlyDictionary<string, string> texts = Texts("en-US");
+        string[] asked = Named().Matches(Scripts()).Select(m => m.Groups[1].Value).Distinct().ToArray();
+
+        Assert.True(asked.Length > 100, $"only {asked.Length} texts found in the scripts");
+        Assert.DoesNotContain(asked, key => !texts.ContainsKey(key));
+    }
+
+    [Fact]
+    public void What_is_counted_has_a_text_for_one_and_one_for_several()
+    {
+        string[] counted = Counted().Matches(Scripts()).Select(m => m.Groups[1].Value).Distinct().ToArray();
+        Assert.Contains("attachmentsCount", counted);
+        Assert.Contains("messagesCount", counted);
+
+        foreach (string language in Languages)
+        {
+            IReadOnlyDictionary<string, string> texts = Texts(language);
+            foreach (string key in counted)
+            {
+                Assert.Contains("{0}", texts[key]);
+                Assert.DoesNotContain("{0}", texts[key + "One"]);
+                Assert.NotEqual(texts[key], texts[key + "One"]);
+            }
+
+            // No half-way houses: "message(s)", "Nachricht/en", "Datei(en)".
+            Assert.Empty(texts.Where(t => HalfPlural().IsMatch(t.Value)).Select(t => t.Value));
+        }
+    }
+
+    [GeneratedRegex(@"\w\((s|es|en|e|n)\)|\w/(s|en|n)\b")]
+    private static partial Regex HalfPlural();
+
+    [Fact]
+    public void The_buttons_say_what_they_do_and_the_words_are_german()
+    {
+        IReadOnlyDictionary<string, string> german = Texts("de-DE"), english = Texts("en-US");
+
+        Assert.Equal("Suchen", german["searchButton"]);
+        Assert.Equal("Archivieren", german["archiveAction"]);
+        Assert.Equal("Verwerfen", german["discard"]);
+        Assert.Equal("Signatur: {0}", german["signatureIs"]);
+        Assert.Equal("1 Anhang", german["attachmentsCountOne"]);
+        Assert.Equal("{0} Anhänge", german["attachmentsCount"]);
+        Assert.Equal("Nachricht gesendet.", german["outboxSentOne"]);
+        Assert.Equal("Entwurf gespeichert.", german["outboxSavedOne"]);
+
+        // A placeholder that is lost in the translation would be a hole in the sentence.
+        Assert.Empty(english.Where(t => Placeholders(t.Value) != Placeholders(german[t.Key])).Select(t => t.Key));
+        static string Placeholders(string text) => string.Concat(Regex.Matches(text, @"\{\d\}").Select(m => m.Value).Order());
     }
 }
 

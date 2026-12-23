@@ -126,6 +126,7 @@ public sealed partial class MailBodyRenderer
         + ".mm-print-head table{border-collapse:collapse;font-size:13px;margin-bottom:8px}"
         + ".mm-print-head th{padding:1px 14px 1px 0;color:#5f6368;font-weight:600;text-align:left;vertical-align:top;white-space:nowrap}"
         + ".mm-print-head td{padding:1px 0;overflow-wrap:anywhere}"
+        + "#mm-body{padding:14px 18px}"   // on the screen the text starts under the header; on paper the page has its own margin
         + "@page{margin:14mm}"
         + "@media print{.mm-print-bar{display:none}.mm-print-head{padding:0 0 6px}#mm-body{padding:10px 0}a{color:inherit}}";
 

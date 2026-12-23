@@ -177,15 +177,16 @@
   // The time zone the user chose in their appearance settings; without one the browser's own is used.
   var zone = doc.documentElement.getAttribute("data-time-zone") || undefined;
   try { new Intl.DateTimeFormat(locale, { timeZone: zone }); } catch (e) { zone = undefined; }   // a zone this browser does not know: use its own
+  var hour = /^en/.test(locale) ? "numeric" : "2-digit";   // 3:31 PM, but 08:31: like the pages write it
   function dayOf(date) { return date.toLocaleDateString("en-CA", { timeZone: zone }); }   // yyyy-mm-dd in that zone
   App.formatListDate = function (iso) {
     var d = new Date(iso), now = new Date();
-    if (dayOf(d) === dayOf(now)) { return d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", timeZone: zone }); }
+    if (dayOf(d) === dayOf(now)) { return d.toLocaleTimeString(locale, { hour: hour, minute: "2-digit", timeZone: zone }); }
     if (dayOf(d).slice(0, 4) === dayOf(now).slice(0, 4)) { return d.toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: zone }); }
     return d.toLocaleDateString(locale, { year: "numeric", month: "numeric", day: "numeric", timeZone: zone });
   };
   App.formatFullDate = function (iso) {
-    return new Date(iso).toLocaleString(locale, { weekday: "short", year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: zone });
+    return new Date(iso).toLocaleString(locale, { weekday: "short", year: "numeric", month: "short", day: "numeric", hour: hour, minute: "2-digit", timeZone: zone });
   };
 
   App.displayName = function (name, address) { return name && name.trim() ? name : (address || ""); };

@@ -7,7 +7,7 @@
 **A mail gateway with its own web client – for the mailboxes you already have.**
 
 Connected provider accounts, web client, IMAP and SMTP for Outlook and Thunderbird, smart host,
-signatures, templates, tenants, two-factor sign-in and complete backups to a NAS.
+signatures, templates, several companies, two-factor sign-in and complete backups to a NAS.
 Docker and PostgreSQL, no cloud, no third-party services.
 
 </div>
@@ -26,13 +26,13 @@ the web client, in Outlook or Thunderbird through the IMAP and SMTP servers of t
 SMTP smart host (printers, scanners, scripts). The real provider credentials never leave the
 server, and a move to another provider changes one record.
 
-A hoster can give every customer an own **tenant** with their own domains, users, signatures and
-branding.
+A hoster can give every customer an own **company** (a tenant) with their own domains, people,
+signatures and branding.
 
 ## At a glance
 
 **Mail in, mail out**
-- **Connected accounts** (IMAP, POP3, SMTP) with a role: everyday *mail*, a *backup* that only
+- **External accounts** (IMAP, POP3, SMTP) with a role: everyday *mail*, a *backup* that only
   copies, a *migration* that moves a whole account from an old provider, or *send only*
 - Per account: keep the original, delete it after the download, or **live access** – nothing is
   stored, lists and bodies come from the provider when needed. Flags and deletions are
@@ -40,17 +40,17 @@ branding.
 - **Routing by address**: a recipient address belongs to a mailbox, **catch-all** accounts hand
   everything of a domain to one mailbox, and what fits nowhere waits in **Unassigned**
 - **Own IMAP and SMTP servers** for Outlook, Thunderbird and phones: STARTTLS and implicit TLS,
-  push (IDLE), sign-in per address or login name, throttled per client and login
+  push (IDLE), sign-in with the e-mail address or the username, throttled per client and login
 - **Smart host** for printers, scanners and scripts: networks you trust relay without signing in,
   optionally limited to sender domains
 - **Outgoing queue** with retries and bounce messages; sending goes through the provider account of
   the sender address, or directly (MX lookup) when none is configured
 - **Mail transfer log** (*Administration → Mail transfers*): what came in – from other servers or from
-  connected accounts – what went out and what moved between mailboxes, with the way it took (SMTP,
+  external accounts – what went out and what moved between mailboxes, with the way it took (SMTP,
   mail program, smart host, web client, account, rule) and how it ended; an outgoing message has one
   line that follows it through the queue (queued, deferred, delivered, failed). Kept for 30 days by
   default; subjects can be left out
-- **Synchronise now** for everybody, in the account menu: fetches every connected account that feeds
+- **Fetch mail now** for everybody with a mailbox, in the account menu: fetches every external account that feeds
   your mailboxes and tells you what came in
 
 **The web client**
@@ -65,8 +65,8 @@ branding.
   message is stored, so it arrives where it belongs. Rules of shared mailboxes are for those who
   have full control of the mailbox
 - **Mailbox info and storage limit**: every mailbox has a menu (the gear at its name, or the
-  right mouse button) with *New folder* and *Info* – whose it is, its addresses, your access and what it takes up, as
-  a bar against its limit and by folder. An administrator can give a mailbox a **storage limit**; a
+  right mouse button) with *New folder* and *About this mailbox* – whose it is, its addresses, your access and what it
+  takes up, as a bar against its limit and by folder. An administrator can give a mailbox a **storage limit**; a
   full mailbox takes no new mail until something is deleted. The use is also shown
   in the mailbox list of the administration (sortable) and per folder on the page of the mailbox
 - **Search like in Gmail**: `from:anna has:attachment newer_than:7d`, several operators at once,
@@ -78,7 +78,7 @@ branding.
 - **A reader that copes with what the world sends**: foreign HTML is sanitised, shown in a sandboxed
   frame and scaled to the width, quoted history is folded, remote pictures stay blocked until you
   allow them
-- **A reading pane and conversations**, if you like them (*My account → Appearance*): the message opens
+- **A reading pane and conversations**, if you like them (*My account → Appearance and language*): the message opens
   to the right of the list or below it, with a bar between them that you can drag – on wide screens;
   and the messages of a thread become one row, with the people who wrote and how many there are.
   Opened, the conversation is a stack: the newest and the unread messages open, the older ones a
@@ -103,7 +103,7 @@ branding.
 **Signatures, footers and templates**
 - **Signatures** with a rich text editor (formatting, links, lists, colours, pictures, HTML source)
   and placeholders such as `{{FullName}}`, `{{JobTitle}}`, `{{Phone}}` – a line whose placeholders
-  are all empty is left out; scope: the whole tenant, one mailbox or one user
+  are all empty is left out; scope: the whole company, one mailbox or one person
 - Offered in the web client and – if you want – **appended by the server** to messages of mail
   programs and smart hosts that carry none: the server recognises the signature of Thunderbird,
   Gmail, Outlook and others (and the usual `-- ` separator) and does not add a second one; a quoted
@@ -113,19 +113,26 @@ branding.
   company; chosen by sender, by where the message comes from and by smart-host rule. Signed and
   encrypted messages are never touched
 
-**Tenants, people and rights**
-- **Tenants** with their own domains, mailboxes, users, roles, signatures and **branding** (name,
+**Companies, people and rights**
+- **Sign in with your e-mail address.** A username is only needed for a directory, for devices and for
+  old mail programs
+- **Companies** with their own domains, mailboxes, people, roles, signatures and **branding** (name,
   logo, accent colour, an own sign-in page at `/t/<name>`)
-- **Roles** with fine-grained permissions; access to somebody else's mailbox is **delegated**
-  separately, so administrators do not read mail by default
+- **One person, several companies**: an administrator invites an address, the person accepts, and from
+  then on the switcher at the foot of the menu offers both. One company is open at a time, with the
+  roles the person has there; password, profile and second factor stay the same. *My account →
+  Companies and mailboxes* says where you belong and which mailboxes you may open, and why
+- **Roles** with fine-grained permissions; access to somebody else's mailbox is given separately, so
+  administrators do not read mail by default
 - **Active Directory and other LDAP servers**: people sign in with the password they already have –
   in the web client, in mail programs and for SMTP. The password is checked at the directory and
   never stored. A mapper fills name, address, title and phone from the directory, a filter and a
   group say who may sign in, and whoever leaves the company or drops out of the group is blocked at
   the next comparison and loses their open sessions
 - **Two-factor authentication** with an authenticator app (TOTP) and recovery codes: optional, or
-  mandatory for administrators, for a tenant or for the members of a role. Mail programs sign in
+  mandatory for administrators, for a company or for the members of a role. Mail programs sign in
   with **app passwords**
+- **MatIdentity**, if you use it: one sign-in for all your Mat apps (see *The Mat platform* below)
 - Sessions live in the database and survive restarts, failed sign-ins are throttled, an **activity
   log** covers sign-ins, SMTP, IMAP, synchronisation and the queue
 - English and German, English by default
@@ -200,18 +207,18 @@ search still lists single messages.
 
 ### Mailbox info and storage limits
 
-| The info of a mailbox | The limit in the administration |
+| About a mailbox | The limit in the administration |
 |---|---|
-| ![The info of a mailbox: addresses, access, the storage as a bar and by folder](docs/images/mail-mailbox-info.png) | ![The page of a mailbox: the use against the limit, the limit, the folders](docs/images/admin-mailbox-limit.png) |
+| ![About a mailbox: addresses, access, the storage as a bar and by folder](docs/images/mail-mailbox-info.png) | ![The page of a mailbox: the use against the limit, the limit, the folders](docs/images/admin-mailbox-limit.png) |
 
-The menu of a mailbox (the three dots or the right mouse button) opens its *Info*: whose it is, its
+The menu of a mailbox (the gear at its name or the right mouse button) opens *About this mailbox*: whose it is, its
 addresses, what you may do with it and what it takes up – as a bar against the limit (amber from 75 %,
 orange from 90 %, red when it is reached) and by folder, the largest first. An administrator sets the
 **limit** on the page of the mailbox, in gigabytes; empty means none.
 
 A mailbox that has reached its limit takes no new mail until something is deleted (messages in the
 trash count until it is emptied). The SMTP server answers *452*, a temporary error, so the sending
-server tries again later; a connected account leaves the mail at the provider and goes on when there is
+server tries again later; an external account leaves the mail at the provider and goes on when there is
 room again, so nothing is lost. Sending to it – from the web client, a mail program or by a rule – is
 refused (the web client names the mailboxes that are full), and so is moving or copying messages into
 it, over IMAP with `OVERQUOTA`. What always works, so that the owner can make room: deleting, moving
@@ -259,23 +266,23 @@ is recognised, so no message gets two.
 
 ### Providers and printers
 
-| Connected accounts | SMTP relay |
+| External accounts | SMTP relay |
 |---|---|
-| ![Connected accounts with their role and state](docs/images/admin-accounts.png) | ![Networks that may relay without signing in](docs/images/admin-relay.png) |
+| ![External accounts with their role and state](docs/images/admin-accounts.png) | ![Networks that may relay without signing in](docs/images/admin-relay.png) |
 
-Connected accounts bring the mail of Strato, Netcup and the like in – with a role, what happens to
+External accounts bring the mail of Strato, Netcup and the like in – with a role, what happens to
 the mail on the provider and the state of the last synchronisation. Networks listed under *SMTP
 relay* may send without signing in: printers, scanners, internal servers.
 
-### Tenants with their own look
+### Companies with their own look
 
-| Branding | The sign-in page of a tenant |
+| Branding | The sign-in page of a company |
 |---|---|
-| ![Name, logo and accent colour of a tenant](docs/images/admin-branding.png) | ![The sign-in page at /t/lindqvist](docs/images/login-tenant.png) |
+| ![Name, logo and accent colour of a company](docs/images/admin-branding.png) | ![The sign-in page at /t/lindqvist](docs/images/login-tenant.png) |
 
-Name, logo and accent colour per tenant, shown in the app, on the tenant's own sign-in page
-(`/t/<name>`) and as `{{Website}}` in signatures. A user who chose an accent colour of their own
-keeps it.
+Name, logo and accent colour per company, shown in the app and on the company's own sign-in page
+(`/t/<name>`); its website is `{{Website}}` in signatures. Somebody who chose an accent colour of
+their own keeps it.
 
 ### Sign in with the company directory
 
@@ -283,14 +290,14 @@ keeps it.
 |---|---|---|
 | ![A directory: server, encryption, the account that searches](docs/images/admin-directory.png) | ![Base, filter, login attribute and the attributes that fill the user](docs/images/admin-directory-people.png) | ![A group decides who may sign in; what a first-time user gets](docs/images/admin-directory-access.png) |
 
-| Import people | In the list of users |
+| Import people | In the list of people |
 |---|---|
-| ![People of the directory, some of them users already](docs/images/admin-directory-import.png) | ![Users that a directory signs in carry a badge](docs/images/admin-users-directory.png) |
+| ![People of the directory, some of them here already](docs/images/admin-directory-import.png) | ![People that a directory signs in carry a badge](docs/images/admin-users-directory.png) |
 
 Active Directory, OpenLDAP, FreeIPA and the like – plain LDAP, STARTTLS or LDAPS. The connection
 page tests what is in the form (the server, the account, how many people the filter finds) before
 anything is saved. People can be imported with a mailbox and roles, or are made when they sign in
-for the first time; somebody who is a local user already can be switched over. The password is
+for the first time; somebody who has a local account already can be switched over. The password is
 always the directory's: it is checked by signing in as the person, so changing it there changes it
 here, and nothing about it is stored. Two-factor authentication stays MatMail's (the directory's
 password, then the code); once it is on, mail programs sign in with app passwords like everybody
@@ -303,7 +310,7 @@ else's.
 | ![Setting up the authenticator app with a QR code](docs/images/account-security-setup.png) | ![Ten recovery codes, shown once](docs/images/account-security-codes.png) | ![The second step of the sign-in](docs/images/account-two-factor.png) |
 
 An authenticator app with a QR code and ten one-time recovery codes. Everybody can switch it on, and
-it can be made mandatory for the administrators, for all users of a tenant or for the members of a
+it can be made mandatory for the administrators, for everybody in a company or for the members of a
 role. Someone who is bound to it but has not set it up yet is held on the security page.
 
 ### Mail programs and phones
@@ -312,7 +319,9 @@ role. Someone who is bound to it but has not set it up yet is held on the securi
 |---|---|
 | ![Server, ports and user name for mail programs](docs/images/account-mail-programs.png) | ![App passwords of a user](docs/images/account-security-apps.png) |
 
-Every user finds server, ports and user name one click away. Mail programs cannot ask for a code, so
+Everybody finds server, ports, e-mail address and username one click away. Mail programs open the
+mailboxes of the company the account belongs to, not those of other companies the person works in;
+these are read in the web client. Mail programs cannot ask for a code, so
 while two-factor authentication is on they sign in with an **app password** – one per device, shown
 once, revocable, valid for IMAP and SMTP only.
 
@@ -338,20 +347,21 @@ backup is damaged or does not fit it stops and leaves everything as it was.
 |---|---|---|
 | ![Dashboard](docs/images/admin-dashboard.png) | ![Personal and shared mailboxes](docs/images/admin-mailboxes.png) | ![Activity log](docs/images/admin-logs.png) |
 
-What runs, what is queued and what happened; personal and shared mailboxes with their delegates;
+What needs attention and what happened; personal and shared mailboxes and who may open them;
 sign-ins, mail traffic, synchronisation and delivery events. Only the sections you hold a
 permission for are shown.
 
 ### The whole installation: the platform
 
-| Overview of the tenants | Mailboxes of all tenants | Users of all tenants |
+| Overview of the companies | Mailboxes of all companies | People of all companies |
 |---|---|---|
-| ![The platform: every tenant with its users, mailboxes, domains and connected accounts](docs/images/platform.png) | ![All mailboxes of all tenants with their tenant and how full they are](docs/images/platform-mailboxes.png) | ![All users of all tenants, with the tenant they belong to](docs/images/platform-users.png) |
+| ![The platform: every company with its people, mailboxes, domains and external accounts](docs/images/platform.png) | ![All mailboxes of all companies with their company and how full they are](docs/images/platform-mailboxes.png) | ![Everybody in all companies, with the company they belong to](docs/images/platform-users.png) |
 
-A system administrator has a second menu, *Platform*: an overview of the tenants with their counts, the tenants, the server
-settings and the backups, and one list each of the connected accounts, mailboxes, domains and users of all tenants, with a
-tenant column and filter. A row opens in its tenant. The administration says which tenant it is about (the chip at the top
-right), the platform says "all tenants".
+A platform administrator has a menu of their own, *Platform*: an overview of the companies, one list each of the people,
+mailboxes, domains, external accounts, outgoing mail, mail transfers and the activity log of all companies, and what belongs
+to the server: its settings, the connections, the backups and who administers the platform. A row opens in its company; while
+a platform administrator works in a company that is not theirs, a bar on every page says so and leads back. What they
+change there is written into the activity log of that company.
 
 ### Light, dark and narrow screens
 
@@ -420,31 +430,33 @@ docker compose up -d
 
 Open **http://localhost:9933**. The web interface speaks plain HTTP on purpose: MatMail is made to
 run behind a reverse proxy (Caddy, nginx, Traefik …) that brings the HTTPS certificate – see
-*Behind a reverse proxy* below. The first visit asks for the name of the first tenant and the
-administrator account. The `matmail-data` volume keeps the configuration, the keys and the
-certificates, `matmail-db` the mail – an update is just `docker compose pull && docker compose up
--d`. The same file lives in the repository as `docker-compose.yml`.
+*Behind a reverse proxy* below. The first visit asks for the name of your company or family and
+creates your account: you sign in with your e-mail address, and with a domain of your own you can
+have a mailbox for it at once. The `matmail-data` volume keeps the configuration, the keys and the
+certificates, `matmail-db` the mail – an update is `docker compose pull && docker compose up -d`,
+after a backup (see *Updates* below). The same file lives in the repository as `docker-compose.yml`.
 
-Set the real host name under **Platform → Server settings** (*Public host name*); after a
-restart of the container the self-signed certificate of the mail servers carries it. Everything
-else is optional.
+As long as the server has no public name, it takes the one you open it under in the browser; another
+one is set under **Platform → Server settings** (*Public host name*). The self-signed certificate of
+the mail servers carries it at once. Everything else is optional.
 
 At this point MatMail has no mail yet – which brings us to the interesting part.
 
 ### 2. First steps in the app
 
 1. **Domains** – add the domains you receive mail for (*Mail → Domains*).
-2. **Users and mailboxes** – create the people; a personal mailbox is made for each (*People →
-   Users*). Shared mailboxes (info@, support@) are delegated to users with their own rights.
-3. **Connected accounts** – connect the provider accounts (*Mail → Connected accounts*): incoming
+2. **People and mailboxes** – add the people (*People and roles → People*), each with a mailbox if you
+   want. Shared mailboxes (info@, support@) are made under *Mail → Mailboxes*; their tab *Access* says
+   who may use them, and how far.
+3. **External accounts** – connect the provider accounts (*Mail → External accounts*): incoming
    server (IMAP or POP3), outgoing server, and what happens to the mail on the provider. Mail is
    routed by recipient address to the mailboxes.
-4. **Mail programs** – every user finds the data for Outlook, Thunderbird and phones under
-   *My account → Mail programs* (server, ports, user name).
+4. **Mail programs** – everybody finds the data for Outlook, Thunderbird and phones under
+   *My account → Mail programs* (server, ports, e-mail address).
 5. **Smart host** – let printers and scripts send without signing in (*Delivery → SMTP relay*).
 6. **Signatures, footers, templates** – the look of everything that leaves the building.
 7. **A directory** (optional) – if your people have accounts in Active Directory or another LDAP
-   server, connect it (*People → Directories*, see *Directories in detail* below) and they sign in
+   server, connect it (*People and roles → Directories*, see *Directories in detail* below) and they sign in
    with the password they have.
 8. **Backups** – a target and a schedule (*Platform → Backups*), so that the data is saved regularly
    (see *Backup and restore in detail* below).
@@ -484,9 +496,9 @@ dotnet test MatMail.slnx      # see "Development"
 
 ### Settings that matter
 
-None of these is needed to start. Settings live in `/data/config/app.json` (edited under *Server
-settings*) and can be overridden by environment variables `MATMAIL__Section__Key` on the `matmail`
-service:
+None of these is needed to start. The settings live in `/data/config/app.json`; *Platform → Server
+settings* edits the ones you need. Every value of the file can also be set as an environment variable
+`MATMAIL__Section__Key` on the `matmail` service, which then wins over the file:
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -496,12 +508,15 @@ service:
 | `MATMAIL__Imap__Port` / `ImplicitTlsPort` / `MaxConnections` | `143` / `993` / `500` | IMAP ports, overall connection limit |
 | `MATMAIL__Queue__AllowDirectDelivery` | `true` | deliver directly (MX) when no provider account fits |
 | `MATMAIL__Display__TimeZone` / `Culture` | `Europe/Berlin` / `en-US` | defaults for dates and language (the time zone of the backup schedules) |
-| `MATMAIL__Directories__SyncMinutes` | `60` | how often the users of a directory are compared with it (somebody who left or was disabled loses open sessions then); `0` = never, sign-ins still ask the directory |
+| `MATMAIL__Directories__SyncMinutes` | `60` | how often the people of a directory are compared with it (somebody who left or was disabled loses open sessions then); `0` = never, sign-ins still ask the directory |
 | `MATMAIL__Backup__Enabled` | `true` | scheduled backups on or off (the schedules stay) |
 | `MATMAIL__Backup__TempDirectory` | `/data/tmp` | where a backup is written before it goes to its target (needs room for the backup, twice when it is encrypted) |
 | `MATMAIL_RESTORE_FROM`, `MATMAIL_RESTORE_PASSPHRASE` | – | restore this backup file when the installation is still empty (see below) |
-| `MATMAIL_ADMIN_USER`, `MATMAIL_ADMIN_PASSWORD` | – | create the first tenant and administrator unattended |
+| `MATMAIL_ADMIN_USER`, `MATMAIL_ADMIN_PASSWORD` | – | create the first company and its administrator without the setup page, while there is nobody yet. `MATMAIL_ADMIN_USER` is an e-mail address **or** a username (`admin`): they sign in with it. No mailbox is made |
+| `MATMAIL_TENANT` | `Home` | the name of that company |
+| `MATMAIL_ADMIN_NAME` | `MATMAIL_ADMIN_USER` | the name of that administrator |
 | `MATMAIL_DATA` | `/data` | data directory |
+| `MAT_PUBLIC_URL` | – | the address of the web interface (`https://mail.example.com`): links in messages of MatMail lead there. Without it MatMail remembers the public address a platform administrator opens it under |
 | `MAT_API_KEY` | – | the key of the platform API (`X-Api-Key` on `/api/state`, `/api/configure`, `/api/actions`); without it only a token of MatIdentity is accepted. Mattiverse sets it |
 | `MATIDENTITY_AUTHORITY` | – | the address of MatIdentity (`https://id.example.com`): set = the web sign-in goes through MatIdentity, see *The Mat platform* below |
 | `MATIDENTITY_CLIENT_ID` | `matmail` | the client of MatMail in MatIdentity (also the audience of the tokens `/api` accepts) |
@@ -510,81 +525,124 @@ service:
 
 ### After the first sign-in
 
-The menu switcher at the top of the menu (it says *Mail* at first) offers *Administration* and *My
-account* next to the mail client. *Administration* opens the admin area – dashboard, mailboxes,
-domains, connected accounts, signatures, templates, unassigned mail, users, roles, directories, SMTP
-relay, outgoing queue, mail transfers, activity log, branding, security, backups, server settings and
-tenants; everybody sees what their role allows. For production, look at **Administration → Security** first: it
-decides whether two-factor authentication is optional, mandatory for the administrators or
-mandatory for everybody in the tenant. Whoever administers several tenants switches between them
-in the account menu.
+The switcher at the foot of the menu says where you are: the company, and below it the area (*Mail*
+at first). It offers *My account*, *Administration* and *Platform*, and to somebody who belongs to
+several companies those as well. *Administration* is about the open company – dashboard, mailboxes,
+domains, external accounts, signatures, templates, unassigned mail, people, roles, directories, SMTP
+relay, outgoing queue, mail transfers, activity log, branding, security –; everybody sees what their
+role allows. *Platform* is about the whole installation: all companies, server settings, connections
+and backups. For production, look at **Administration → Security** first: it decides whether
+two-factor authentication is optional, mandatory for the administrators or mandatory for everybody in
+the company.
 
 ### Updates, backups and a lost second factor
 
-- **Updates:** `docker compose pull && docker compose up -d`. The database is migrated on start.
+- **Updates:** make a backup first, then pull:
+
+  ```bash
+  docker compose exec matmail dotnet MatMail.dll --backup /data/backups/
+  docker compose pull && docker compose up -d
+  ```
+
+  The first start brings the database to the new version.
+- **The way back:** an older version does not start on the database of a newer one, so it needs the
+  backup. Every version has an image tag of its own (the version at the foot of the menu, for example
+  `ghcr.io/real-ttx/matmail:0.1.120-20261201`):
+
+  ```bash
+  docker compose stop matmail
+  # put the tag of the old version into docker-compose.yml, then:
+  docker compose run --rm matmail dotnet MatMail.dll --restore /data/backups/<file>
+  docker compose up -d
+  ```
+
+  MatMail is then as it was at the backup: mail that has arrived since is gone from it.
 - **Backups:** *Platform → Backups* (see below). A backup holds the database and the data volume as a
   whole, including `/data/keys`, which protects the stored provider passwords and the secrets of the
   authenticator apps: treat backup files like the secrets they contain, and encrypt them when they leave
   the server.
-- **A lost second factor:** an administrator resets it on the user's page (*People → Users*). If the
-  only administrator lost the phone and the recovery codes:
-  `DELETE FROM "UserTotp" WHERE "UserId" = (SELECT "Id" FROM "User" WHERE "LoginName" = '…');`
+- **A lost second factor:** an administrator resets it on the page of the person (*People and roles →
+  People*). If the only administrator lost the phone and the recovery codes:
+  `DELETE FROM "UserTotp" WHERE "UserId" = (SELECT "Id" FROM "User" WHERE "Email" = '…');`
+  (or `"Username" = '…'` for somebody who signs in with one).
+
+### What is new: e-mail addresses and companies
+
+- You sign in with your **e-mail address**; every name used before goes on, here and in mail programs. Check yours under
+  *My account → Profile*.
+- **Domains** you have now count as confirmed. With several companies a platform administrator confirms every new one.
+- **After the update** a platform administrator opens MatMail once under its public address (or sets `MAT_PUBLIC_URL`): links
+  in its messages lead there. With several companies, also choose the *Account for messages of MatMail* in the server settings.
+- **Platform → Connections** shows and sets up MatIdentity. Whoever MatIdentity made before this update needs a new password
+  **before** anybody presses *Disconnect*.
+- Nobody hands out rights they do not have themselves, not even with a role.
+- Three names changed: *Tenants* are *Companies*, *Users* are *People*, *Connected accounts* are *External accounts*.
 
 ### The Mat platform: Mattiverse and MatIdentity
 
 MatMail speaks the platform contract of the Mat apps (MatDesign `docs/PLATFORM.md`, through the shared package MatPlatform in
 `src/MatMail/MatPlatform`, a copy that is never edited here). Mattiverse uses it to show MatMail, watch it and set up the basics without
-knowing it beforehand; nothing of it is needed to run MatMail on its own. It looks at the **installation**, never at one tenant.
+knowing it beforehand; nothing of it is needed to run MatMail on its own. It looks at the **installation**, never at one company.
 
 | Endpoint | Access | What it is |
 |---|---|---|
 | `GET /api` | anonymous | the description: pages *Overview* and *Settings*, the tiles, fields and actions below, the roles (`de`/`en` after `Accept-Language`) |
-| `GET /api/health` | anonymous | `ok` / `degraded` / `down` with the checks `database`, `setup` (no administrator yet), `accounts` (a connected account fails), `backup` (the last scheduled backup failed); 200, or 503 for `down`. The container health check asks it |
-| `GET /api/state`, `/api/state/{key}` | key or token | the tiles: tenants, users, mailboxes, domains, messages, storage used, outgoing mail waiting and given up, unassigned mail, connected accounts and those with errors, last received, last sent, last backup |
+| `GET /api/health` | anonymous | `ok` / `degraded` / `down` with the checks `database`, `setup` (no administrator yet), `accounts` (an external account fails), `backup` (the last scheduled backup failed); 200, or 503 for `down`. The container health check asks it |
+| `GET /api/state`, `/api/state/{key}` | key or token | the tiles: companies, people, mailboxes, domains, messages, storage used, outgoing mail waiting and given up, unassigned mail, external accounts and those with errors, last received, last sent, last backup |
 | `GET`/`PUT /api/configure` | key or token | nine server settings of `app.json` (the same as *Server settings*, they apply after a restart): host name, language, time zone, largest message, largest upload, direct delivery, emptying trash and junk, the days of the transfer log |
-| `POST /api/actions/fetchMail`, `/retryQueue` | key or token | fetch all connected accounts now; send everything waiting or given up in the outgoing queue again |
+| `POST /api/actions/fetchMail`, `/retryQueue` | key or token | fetch all external accounts now; send everything waiting or given up in the outgoing queue again |
 
 The key is `MAT_API_KEY` in the header `X-Api-Key`; with MatIdentity configured, an access token of MatIdentity for the audience
 `matmail` works too. Changes through the API are written to the activity log with the caller.
 
-**Sign-in through MatIdentity.** With `MATIDENTITY_AUTHORITY` set, the sign-in page goes straight on to MatIdentity (OpenID Connect,
-code with PKCE; redirect address `/signin-oidc`, signed-out address `/signout-callback-oidc`, back-channel logout address
-`/signout-backchannel`), and the sign-out ends the session there too. The other way round as well: when the person signs out at MatIdentity, or
-an administrator ends their sessions there, MatIdentity posts a signed logout token to `/signout-backchannel` and MatMail ends the sessions
-that started with that session of MatIdentity (or, without one named, every session of the user); the next click there is on the sign-in page. The local form stays at `/Account/Login?local=1` (the way in when MatIdentity is down). A person is found by the claim `sub`. When
-there is none yet and one user's login name, contact address or personal mailbox address is the person's e-mail address, that account
-is **not** entered on the strength of the address (anybody could have typed it into their own profile): the browser goes to the local form
-(`?local=1&link=1`), which says so, and the account is connected with MatIdentity only after one sign-in **to that account** with its
-password – and its code, when it has two-factor authentication – within ten minutes; another account signing in connects nothing, and
-*Cancel* forgets it. Without such an account a new user is made in the first tenant (no mailbox: an administrator gives one). When
-MatIdentity decides the role, the claim `role` is followed at every sign-in and at the connection: `admin` = system administrator,
-`tenant-admin` = the role *Administrator* of the user's tenant, `user` = the role *User*. Two-factor authentication of MatMail still asks
-for the code. Behind a TLS proxy (Matcad) the scheme comes from `X-Forwarded-Proto`, so the addresses for MatIdentity are `https`.
-**Mail programs are not affected:** IMAP and SMTP sign in with the user's password or an app password exactly as before (a user made by
-MatIdentity has no password anybody knows: for mail programs, and for app passwords, an administrator gives it one). Without the variable
-nothing changes. MatMail is a mail server itself: it does not read the `MATSMTP_*` variables of the platform (its own mail goes out
-through its own queue).
+**Sign-in through MatIdentity.** *Platform → Connections* says whether MatIdentity is connected, shows the address to enter there and
+the variables to set here, and decides where new people go. Both need `https` (behind a proxy the scheme comes from
+`X-Forwarded-Proto`).
+
+- **Signing in.** The sign-in page goes straight on to MatIdentity (OpenID Connect, code with PKCE; redirect address `/signin-oidc`,
+  signed-out address `/signout-callback-oidc`, back-channel logout address `/signout-backchannel`). Signing out here ends the session
+  there, and the other way round. The password form stays at `/Account/Login?local=1`, the way in when MatIdentity is down. The second
+  factor of MatMail still asks for its code.
+- **Somebody who has an account here** connects it under *My account → Profile*, or at the first sign-in through MatIdentity: when an
+  account has proven the same e-mail address, MatMail asks once for its password (and its code). An address alone opens nothing.
+- **Somebody new** needs an address that MatIdentity has confirmed. They come into the company whose domain is released for it on
+  the page *Connections*, else into the one whose invitation they accept, else into the company chosen there for new people. With one
+  company that is this one. With several and none chosen, unknown people are turned away. A new person has no mailbox until an
+  administrator makes one.
+- **Roles** are given in MatIdentity, under *Apps → Access*: `admin` is a platform administrator here, `tenant-admin` an administrator
+  of the company the person is at home in, `user` uses mail. They are followed at every sign-in: an administrator of a company who is
+  only `user` there loses the administration here at the next one. The last platform administrator stays one.
+- **Mail programs** sign in as before, with the password of the account here or an app password. Whoever came in through MatIdentity has
+  no password here: an app password works for them, or an administrator sets one.
+
+Without `MATIDENTITY_AUTHORITY` nothing of this shows. MatMail is a mail server itself: it does not read the `MATSMTP_*` variables of the
+platform.
 
 ### Directories in detail
 
-**Connecting.** *People → Directories → New directory.* Start from the usual values for Active
+**Connecting.** *People and roles → Directories → Add directory.* Start from the usual values for Active
 Directory, OpenLDAP or FreeIPA, then fill in the server, the encryption (STARTTLS on 389 or LDAPS
 on 636; plain LDAP only inside a network nobody can listen to), the account that searches (a
 read-only service account is enough) and the base. *Test connection* says how many people the
 filter finds before anything is saved. For Active Directory that is, for example: server
 `dc1.example.com`, LDAPS on 636, account `svc-matmail@example.com`, base `dc=example,dc=com`, filter
-`(&(objectCategory=person)(objectClass=user))`, login attribute `sAMAccountName` (or
+`(&(objectCategory=person)(objectClass=user))`, attribute of the username `sAMAccountName` (or
 `userPrincipalName`), and as group `cn=Mail,ou=Groups,dc=example,dc=com` with *nested groups* on
 when people sit in groups inside it. A server that presents its own certificate needs the
 checkbox for it (or its certificate in the trust store of the container).
 
-**Signing in.** A login that is no user here yet is looked up in the directories that let people
-create themselves; when the password is right – checked by signing in at the directory as that
-person – the user is made, with the roles and the mailbox the directory names. For a user of a
-directory the password is always checked at the directory and never stored here; IMAP and SMTP
-remember a success for two minutes, because mail programs sign in again for every folder. A login
-name that exists on this server already always belongs to that user, so a local user is never taken
-over by accident (*Import people* can switch one over on purpose).
+**Signing in.** A person of the directory signs in with the username of the directory. Somebody who
+is not here yet is looked up in the directories that add people at their first sign-in; when the
+password is right – checked by signing in at the directory as that person – the account is made, with
+the roles and the mailbox the directory names. The password is always checked at the directory and
+never stored here; IMAP and SMTP remember a success for two minutes, because mail programs sign in
+again for every folder. A username that exists on this server already always belongs to that person,
+so a local account is never taken over by accident (*Import people* can switch one over on purpose).
+
+**Several companies with directories.** A password of somebody new only goes to the directories of
+one company, so MatMail has to know which: the first sign-in is on the company's own page
+(`/t/<name>`) or with an e-mail address of one of its confirmed domains. From then on every sign-in
+page works.
 
 **Who may sign in.** The filter, and the group when there is one. The comparison – every hour, and
 with *Compare now* – blocks whoever is gone from the directory, disabled in it (Active Directory:
@@ -593,11 +651,10 @@ once; the next comparison lets them in again when the directory does. A director
 reached changes nothing.
 
 **Good to know.** MatMail only reads the directory; it never changes a password or an entry. After
-five wrong passwords for somebody who has no user here yet it stops asking the directory about that
-login for a quarter of an hour (the same five as the lockout of its own users), so that nobody can
-lock your people out of their company accounts through the web client: keep the lockout threshold
-of the directory above five. Deleting a directory leaves the users it made, but nobody can sign in
-as them until an administrator gives them a password. Name, address, title and phone are taken
+five wrong passwords for somebody it stops asking the directory about them for a quarter of an hour,
+so that nobody can lock your people out of their company accounts through MatMail: keep the lockout
+threshold of the directory above five. Deleting a directory leaves its people here, but nobody can
+sign in as them until an administrator gives them a password. Name, address, title and phone are taken
 from the directory at every sign-in; a field the directory has no attribute for stays as it is.
 
 ### Backup and restore in detail
@@ -617,7 +674,7 @@ restored by building the schema it had, loading the data, and then migrating it 
 update would; a program never touches data of a newer version. The restore is **one database
 transaction**: a damaged or incompatible backup, a failing step or a full disk changes nothing.
 
-**Schedules and targets.** *System → Backups* has the overview (what runs, the history, warnings), the
+**Schedules and targets.** *Platform → Backups* has the overview (what runs, the history, warnings), the
 schedules (hourly, daily, weekly or monthly in the time zone of the server; keep the newest *N*, one per
 day, per week, per month), the targets and the restore. A target is a folder (outside `/data`, or inside
 `/data/backups`) or a folder on an SMB share: server, share, folder, user and password; *Test
@@ -636,7 +693,7 @@ the server is deployed – the database connection and the `Server` settings (po
 so a restore can never make it unreachable.
 
 - **A new installation** shows *Or restore a backup* on its setup page: upload the file (and give the
-  passphrase), and the users, mailboxes, settings and keys come back.
+  passphrase), and the people, mailboxes, settings and keys come back.
 - **A new server, unattended:** mount the backup and set `MATMAIL_RESTORE_FROM` (and
   `MATMAIL_RESTORE_PASSPHRASE` for an encrypted one); the file is restored when the installation is still
   empty and ignored afterwards:
@@ -674,19 +731,20 @@ The mail itself lives in the PostgreSQL volume. A backup contains both.
 
 | Area | Content | Status |
 |---|---|---|
-| Mail core | Connected accounts, routing, catch-all, Unassigned, own IMAP and SMTP servers, smart host, outgoing queue | ✅ |
+| Mail core | External accounts, routing, catch-all, Unassigned, own IMAP and SMTP servers, smart host, outgoing queue | ✅ |
 | Web client | Folders, search (Gmail operators, select all hits), drafts, shared mailboxes, reader for foreign HTML, compose, print, phone layout | ✅ |
 | App | Installable (PWA), offline outbox, notifications for new mail (Web Push) | ✅ |
 | Signatures, footers, templates | Rich text editor, pictures, placeholders, added by the server, templates by rule | ✅ |
-| Tenants and rights | Tenants, roles, delegation, branding per tenant | ✅ |
-| Two-factor authentication | Authenticator app, recovery codes, app passwords, enforced per tenant or role | ✅ |
+| Companies and rights | Companies (tenants), roles, access to other mailboxes, branding per company | ✅ |
+| Several companies per person | Invitations, a switcher, roles per company; mail programs keep to the company the account belongs to | ✅ |
+| Sign-in | E-mail address or username, a confirmed address, MatIdentity with a page for the connection | ✅ |
+| Two-factor authentication | Authenticator app, recovery codes, app passwords, enforced per company or role | ✅ |
 | Look and language | Theme, accent, text size, density, time zone per user; English and German | ✅ |
 | Backups | Complete backups of database and files, schedules with retention, folder and SMB (NAS) targets, encryption, restore (also of earlier versions) | ✅ |
 | Reading pane, conversation view | The reader beside or below the list, threads as one row (per user) | ✅ |
 | Mailbox info, storage limits | A menu and an info dialog per mailbox; a limit that a full mailbox obeys (SMTP, provider accounts, IMAP, web client); drag & drop of messages onto folders | ✅ |
-| Tenant switcher for ordinary users | Needs "member of several tenants" first | open question |
 | `.eml` / `.msg` files | Drop a file in to read it and keep it, drag a message out | ✅ |
-| AD / LDAP | Directories per tenant: sign-in with the password of Active Directory or another LDAP server, a mapper, a group that says who may sign in, import, a comparison that blocks whoever left | ✅ |
+| AD / LDAP | Directories per company: sign-in with the password of Active Directory or another LDAP server, a mapper, a group that says who may sign in, import, a comparison that blocks whoever left | ✅ |
 
 The wishes in the order they are worked on, and the reasoning behind them, live in
 [BACKLOG.md](BACKLOG.md).
@@ -704,8 +762,8 @@ Most tests need a PostgreSQL server (`MATMAIL_TEST_DB`, e.g. the database of the
 skipped without it; the synchronisation tests also need a GreenMail test server
 (`MATMAIL_TEST_IMAP`, see `tests/MatMail.Tests/Support/TestProvider.cs`), the tests of the SMB targets a Samba
 server (`MATMAIL_TEST_SMB`, see `tests/MatMail.Tests/Support/TestSmb.cs`), the tests of the directories an OpenLDAP
-(`MATMAIL_TEST_LDAP`, see `tests/MatMail.Tests/Support/TestLdap.cs`). The CI starts all four. Against a real Active Directory
-(a Samba domain controller, `MATMAIL_TEST_AD`, see `tests/MatMail.Tests/Support/TestAd.cs`) the same tests can be run locally.
+(`MATMAIL_TEST_LDAP`, see `tests/MatMail.Tests/Support/TestLdap.cs`). The CI starts all four. Fourteen more need a real Active
+Directory (a Samba domain controller in a container, `MATMAIL_TEST_AD`, see `tests/MatMail.Tests/Support/TestAd.cs`) and run locally only.
 
 UI text is English in the source; German lives in `src/MatMail/Resources/SharedResource.de.resx`
 (`node tools/i18n.mjs check` lists what is missing). [`CLAUDE.md`](CLAUDE.md) describes the

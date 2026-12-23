@@ -17,8 +17,10 @@ public static class GatePaths
 
     /// <summary>
     /// Whether it is really them, somebody without a password here shows by a fresh sign-in through MatIdentity (<see cref="TwoFactorService.SignInAgainMessage"/>).
-    /// The page behind a gate asks for it, so the way there is open; the sign-in page as such is not.
+    /// The page behind a gate asks for it, so the way there is open; the sign-in page as such is not. Whoever has a second factor comes back to the page for its
+    /// code, with the ticket of the first step; without the ticket there is nothing to do there.
     /// </summary>
     public static bool IsSignInAgain(HttpRequest request)
-        => HttpMethods.IsGet(request.Method) && request.Path.StartsWithSegments("/Account/Login") && request.Query["again"] == "1";
+        => (HttpMethods.IsGet(request.Method) && request.Path.StartsWithSegments("/Account/Login") && request.Query["again"] == "1")
+            || (request.Path.StartsWithSegments("/Account/TwoFactor") && request.Cookies.ContainsKey(TwoFactorTicket.CookieName));
 }

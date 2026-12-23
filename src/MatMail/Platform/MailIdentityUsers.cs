@@ -40,6 +40,12 @@ public sealed class MailIdentityUsers(
     /// <summary>In the properties of a challenge and in <see cref="HttpContext.Items"/>: the short name of the tenant whose sign-in page it was.</summary>
     public const string CompanyItem = "matmail:company";
 
+    /// <summary>
+    /// In the properties of a challenge and in <see cref="HttpContext.Items"/>, when somebody signs in again: who they are and which tenant they have open
+    /// (<see cref="OpenKey"/>). The same person finds it open afterwards; another account starts at home.
+    /// </summary>
+    public const string OpenItem = "matmail:open";
+
     /// <summary>The return address of the sign-in at MatIdentity (MatPlatform does not hand it to <see cref="IMatIdentityUsers"/>).</summary>
     public const string ReturnUrlItem = "matmail:matidentity-return-url";
 
@@ -83,15 +89,16 @@ public sealed class MailIdentityUsers(
     {
         var slug = http.Items[CompanyItem] as string;
         Brand? company = await branding.FindBySlugAsync(slug, ct);
+        long? start = company?.TenantId ?? OpenCompanyOf(http, user.Id);
         if ((await twoFactor.GetStatusAsync(user, ct)).Enabled)
         {
             // An empty token still marks the ticket as one that comes from MatIdentity (it has to be Lax to survive the redirect chain).
             string? returnUrl = http.Items[ReturnUrlItem] as string;
-            ticket.Issue(http, new PendingSignIn(user.Id, true, returnUrl, slug, idToken ?? string.Empty, sessionId, DateTime.UtcNow, company?.TenantId));
+            ticket.Issue(http, new PendingSignIn(user.Id, true, returnUrl, slug, idToken ?? string.Empty, sessionId, DateTime.UtcNow, start));
             return "/Account/TwoFactor" + (company is null ? string.Empty : "?t=" + Uri.EscapeDataString(slug!));
         }
 
-        long startedIn = await signIn.SignInAsync(user, true, idToken, sessionId, company?.TenantId);
+        long startedIn = await signIn.SignInAsync(user, true, idToken, sessionId, start);
         await signIn.CompleteSignInAsync(user.Id, DateTime.UtcNow);
 
         // The sign-in page says that the person does not belong to the company it was for, and sends them on.
@@ -131,6 +138,13 @@ public sealed class MailIdentityUsers(
 
     /// <summary>The key of a user in a <see cref="MatIdentityPendingLink"/>: their account waits for its own sign-in.</summary>
     public static string AccountKey(long userId) => userId.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>What <see cref="OpenItem"/> says about a signed-in user.</summary>
+    public static string OpenKey(long userId, long tenantId) => AccountKey(userId) + ":" + tenantId.ToString(CultureInfo.InvariantCulture);
+
+    private static long? OpenCompanyOf(HttpContext http, long userId)
+        => (http.Items[OpenItem] as string)?.Split(':') is [var who, var where] && who == AccountKey(userId)
+            && long.TryParse(where, NumberStyles.None, CultureInfo.InvariantCulture, out long id) ? id : null;
 
     /// <summary>The key of a pending link that a signed-in user has started on their own page.</summary>
     public static string ConnectKey(long userId) => "connect:" + AccountKey(userId);
@@ -179,6 +193,7 @@ public sealed class MailIdentityUsers(
 
             http.Items[ReturnUrlItem] = context.ReturnUri;
             http.Items[CompanyItem] = CompanyOf(context.Properties);
+            http.Items[OpenItem] = context.Properties?.Items.TryGetValue(OpenItem, out string? open) == true ? open : null;
             await signInLocally(context);
             if (TargetOf(http) is { } target)
             {

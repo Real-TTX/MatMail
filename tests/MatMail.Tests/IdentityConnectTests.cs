@@ -556,7 +556,57 @@ public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassF
         Assert.Equal(HttpStatusCode.OK, (await browser.Client.GetAsync("/Account")).StatusCode);
     }
 
+    /// <summary>The code is asked for again, too, and the gate of a password that has to be changed lets them through to it. They work on where they were.</summary>
+    [DbTheory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Signing_in_again_ends_where_they_came_from_with_the_company_that_was_open(bool withCode, bool heldBack)
+    {
+        (User person, IdentityBrowser browser) = await SomebodyAsync("stay");
+        Tenant second = await site.CompanyAsync("Second");
+        await site.JoinAsync(person, second);
+        string subject = $"sub-stay-{withCode}-{heldBack}", wanted = heldBack ? "/Account/Password" : "/Account/Email";
+        byte[]? key = withCode ? await site.EnrolAsync(person) : null;
+        await SignIn.PostAsync(browser.Client, "/Account", "/Account/SwitchTenant", new() { ["tenantId"] = second.Id.ToString(CultureInfo.InvariantCulture), ["returnUrl"] = "/Account" });
+        await site.ChangeAsync(person, u => (u.ExternalSubject, u.MustChangePassword) = (subject, heldBack));
+        Assert.Equal(heldBack ? "/Account/Password" : "/", (await browser.Client.GetAsync("/Account/TwoFactor")).Headers.Location!.OriginalString);   // nothing to do there yet
+
+        HttpResponseMessage again = await browser.Client.GetAsync("/Account/Login?again=1&returnUrl=" + Uri.EscapeDataString(wanted));
+        string back = await browser.ReturnFromIdentityAsync(again.Headers.Location!, subject, person.Email);
+        if (key is not null)
+        {
+            Assert.Equal("/Account/TwoFactor", back);
+            HttpResponseMessage coded = await SignIn.PostAsync(browser.Client, back, back, new() { ["Input.Code"] = SitePeople.CodeOf(key, 1) });
+            back = coded.Headers.Location!.OriginalString;
+        }
+
+        Assert.Equal(wanted, back);
+        Assert.Equal((2, second.Id), await SessionsAsync(person));
+        Assert.Equal(HttpStatusCode.OK, (await browser.Client.GetAsync(wanted)).StatusCode);
+    }
+
+    [DbFact]
+    public async Task Another_account_that_signs_in_again_starts_at_home()
+    {
+        (User person, IdentityBrowser browser) = await SomebodyAsync("first");
+        User other = await site.PersonAsync(await site.CompanyAsync("Their own"), "other");
+        await site.JoinAsync(other, await site.WorkAsync((_, db) => db.Tenants.AsNoTracking().SingleAsync(t => t.Id == person.TenantId)));
+        await site.ChangeAsync(other, u => u.ExternalSubject = "sub-other-again");
+
+        HttpResponseMessage again = await browser.Client.GetAsync("/Account/Login?again=1");
+        Assert.Equal("/", await browser.ReturnFromIdentityAsync(again.Headers.Location!, "sub-other-again", other.Email));
+        Assert.Equal((1, other.TenantId), await SessionsAsync(other));
+    }
+
     // ---- what the tests stand on -----------------------------------------------------------------------------------------------------------
+
+    /// <summary>How many sessions somebody has, and the company the newest one works in.</summary>
+    private Task<(int Count, long Open)> SessionsAsync(User person) => site.WorkAsync(async (_, db) =>
+    {
+        List<long> open = await db.UserSessions.Where(s => s.UserId == person.Id).OrderBy(s => s.Id).Select(s => s.TenantId).ToListAsync();
+        return (open.Count, open[^1]);
+    });
 
     /// <summary>Somebody with an address and a password, signed in with it.</summary>
     private async Task<(User Person, IdentityBrowser Browser)> SomebodyAsync(string name)

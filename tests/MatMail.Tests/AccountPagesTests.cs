@@ -315,6 +315,22 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
         Assert.DoesNotContain("Back to ", page);
     }
 
+    [DbFact]
+    public async Task Signing_in_again_without_MatIdentity_asks_for_the_password_and_the_code()
+    {
+        const string again = "/Account/Login?again=1&returnUrl=%2FAccount%2FEmail";
+        User person = await site.PersonAsync(await site.CompanyAsync("Again"), "again");
+        HttpClient browser = await site.SignedInAsync(person);
+        Assert.Equal("/Account/Email", (await browser.GetAsync(again)).Headers.Location!.OriginalString);   // nobody there who could ask: where they wanted to go
+
+        byte[] key = await site.EnrolAsync(person);
+        browser = site.Browser();
+        HttpResponseMessage answer = await SitePeople.SignInAsync(browser, person, again);
+        Assert.Equal("/Account/TwoFactor", answer.Headers.Location!.OriginalString);
+        answer = await SignIn.PostAsync(browser, "/Account/TwoFactor", "/Account/TwoFactor", new() { ["Input.Code"] = SitePeople.CodeOf(key, 1) });
+        Assert.Equal("/Account/Email", answer.Headers.Location!.OriginalString);
+    }
+
     /// <summary>A page of the one company opened while the other is open: "no access" alone leaves somebody who works in both without a clue.</summary>
     [DbFact]
     public async Task No_access_names_the_open_company_to_those_who_have_several()

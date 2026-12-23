@@ -222,6 +222,11 @@ public class LoginModel(
             properties.Prompt = OpenIdConnectPrompt.Login;
         }
 
+        if (current is { UserId: long user, TenantId: long open })
+        {
+            properties.Items[MailIdentityUsers.OpenItem] = MailIdentityUsers.OpenKey(user, open);   // signing in again changes nothing about where they work
+        }
+
         try
         {
             await HttpContext.ChallengeAsync(MatIdentitySignIn.Scheme, properties);

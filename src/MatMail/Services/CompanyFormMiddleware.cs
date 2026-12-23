@@ -18,6 +18,9 @@ public sealed class CompanyFormMiddleware(RequestDelegate next)
     private const string Administration = "/Admin";
     private static readonly string[] Areas = [Administration, "/Account/Rules"];
 
+    /// <summary>Where the pages act on the open company; everything else is about the person or the installation.</summary>
+    public static bool IsAboutCompany(PathString path) => Array.Exists(Areas, a => path.StartsWithSegments(a));
+
     public async Task InvokeAsync(HttpContext http, CurrentUser current, IStringLocalizer<SharedResource> l)
     {
         string? area = !current.IsAuthenticated || IsRead(http.Request.Method) ? null : Array.Find(Areas, a => http.Request.Path.StartsWithSegments(a));

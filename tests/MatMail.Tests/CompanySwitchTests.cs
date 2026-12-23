@@ -354,6 +354,56 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         Assert.Equal(foreign, await OpenAsync(admin));
     }
 
+    /// <summary>A rule can send every message of a company away: what somebody from outside does with the rules is written down there like everything else.</summary>
+    [DbFact]
+    public async Task What_a_platform_administrator_does_with_the_rules_of_a_foreign_company_stands_in_its_log()
+    {
+        (long foreign, long home) = (await CompanyAsync("Rules"), await HomeAsync());
+        User root = await WorkAsync((_, db) => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Username == PlatformFactory.AdminUser));
+        HttpClient admin = await AdministratorAsync();
+        await JoinAsync(root, foreign);
+        Task<List<string>> LinesAsync(long company) => WorkAsync((_, db) => db.ActivityLogs.IgnoreQueryFilters().Where(a => a.TenantId == company && a.Message.Contains("/Account/Rules")).OrderBy(a => a.Id).Select(a => a.Message).ToListAsync());
+
+        foreach (long company in new[] { foreign, home })
+        {
+            long box = await MailboxAsync(company, "Info " + company, MailboxType.Shared, null);
+            await GiveAsync(company, box, root.Id, MailboxAccess.Manage, null);
+            if (await OpenAsync(admin) != company)
+            {
+                await SwitchAsync(admin, "/Account", company, "/Account");
+            }
+
+            string edit = $"/Account/Rules/Edit?mailboxId={box}";
+            HttpResponseMessage saved = await SignIn.PostAsync(admin, edit, edit, new()
+            {
+                ["Input.Name"] = "Away", ["Input.IsActive"] = "true", ["Input.Match"] = "All",
+                ["Input.Conditions[0].Field"] = "From", ["Input.Conditions[0].Operator"] = "Contains", ["Input.Conditions[0].Value"] = "@",
+                ["Input.Actions[0].Type"] = "ForwardTo", ["Input.Actions[0].Value"] = "away@example.com",
+            });
+            Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+            long rule = await WorkAsync((_, db) => db.MailRules.IgnoreQueryFilters().Where(r => r.MailboxId == box).Select(r => r.Id).SingleAsync());
+            await SignIn.PostAsync(admin, $"/Account/Rules?mailboxId={box}", $"/Account/Rules?handler=Toggle&id={rule}");
+            Assert.False(await WorkAsync((_, db) => db.MailRules.IgnoreQueryFilters().Where(r => r.Id == rule).Select(r => r.IsActive).SingleAsync()));
+            await SignIn.PostAsync(admin, $"/Account/Rules/Edit?id={rule}", $"/Account/Rules/Edit?handler=Delete&id={rule}");
+            Assert.False(await WorkAsync((_, db) => db.MailRules.IgnoreQueryFilters().AnyAsync(r => r.Id == rule)));
+        }
+
+        List<string> lines = await LinesAsync(foreign);
+        Assert.Equal(3, lines.Count);
+        Assert.All(lines, line => Assert.StartsWith($"Platform administrator '{PlatformFactory.AdminUser}' in this tenant: POST /Account/Rules", line));
+        Assert.Contains("/Account/Rules/Edit", lines[0]);
+        Assert.Contains("handler=Toggle", lines[1]);
+        Assert.Contains("handler=Delete", lines[2]);
+        Assert.Empty(await LinesAsync(home));   // at home they are one of the people
+
+        await WorkAsync(async (services, db) =>
+        {
+            services.GetRequiredService<SessionCache>().InvalidateUser(root.Id);
+            await db.MailboxPermissions.IgnoreQueryFilters().Where(p => p.UserId == root.Id).ExecuteDeleteAsync();
+            return await db.TenantMemberships.IgnoreQueryFilters().Where(m => m.UserId == root.Id && m.TenantId == foreign).ExecuteDeleteAsync();
+        });
+    }
+
     [DbFact]
     public async Task Every_form_that_is_shown_says_its_company_also_after_an_error_and_with_a_file()
     {

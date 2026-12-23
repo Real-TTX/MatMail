@@ -4,8 +4,8 @@ namespace MatMail.Services;
 
 /// <summary>
 /// A platform administrator who went into another tenant works there with every permission (to help). Whatever they change there – every
-/// request that is not a read, in the administration or the mail client – is written into the activity log of that tenant, so that its
-/// administrators can see it. Switching itself is logged by <see cref="SignInService.SwitchTenantAsync"/>.
+/// request that is not a read, in the administration, the mail rules or the mail client – is written into the activity log of that tenant, so that
+/// its administrators can see it. Switching itself is logged by <see cref="SignInService.SwitchTenantAsync"/>.
 /// </summary>
 public sealed class PlatformAdminAuditMiddleware(RequestDelegate next)
 {
@@ -19,7 +19,7 @@ public sealed class PlatformAdminAuditMiddleware(RequestDelegate next)
         }
 
         PathString path = http.Request.Path;
-        if (!path.StartsWithSegments("/Admin") && !path.StartsWithSegments("/api/mail"))
+        if (!CompanyFormMiddleware.IsAboutCompany(path) && !path.StartsWithSegments("/api/mail"))
         {
             return;
         }

@@ -287,6 +287,7 @@
   <data name="A rule of the mailbox “{0}” could not forward a message to {1}." xml:space="preserve"><value>Eine Regel des Postfachs „{0}“ konnte eine Nachricht nicht an {1} weiterleiten.</value></data>
   <data name="A rule of the mailbox “{0}” could not forward a message: it has no address to send with." xml:space="preserve"><value>Eine Regel des Postfachs „{0}“ konnte nichts weiterleiten: Ihm fehlt eine Adresse zum Senden.</value></data>
   <data name="A rule of the mailbox “{0}” could not forward a message." xml:space="preserve"><value>Eine Regel des Postfachs „{0}“ konnte eine Nachricht nicht weiterleiten.</value></data>
+  <data name="A rule of the mailbox “{0}” forwarded nothing: its author may not read mail here any more." xml:space="preserve"><value>Eine Regel des Postfachs „{0}“ hat nichts weitergeleitet: Wer sie angelegt hat, darf hier keine E-Mails mehr lesen.</value></data>
   <data name="A schedule says when a backup is made, where it goes, and how many are kept." xml:space="preserve"><value>Ein Zeitplan legt fest, wann ein Backup erstellt wird, wohin es geht und wie viele aufbewahrt werden.</value></data>
   <data name="A schedule that is gone" xml:space="preserve"><value>Ein Zeitplan, den es nicht mehr gibt</value></data>
   <data name="A schedule uses this target. Change or delete it first." xml:space="preserve"><value>Ein Zeitplan nutzt dieses Ziel. Ändern oder löschen Sie ihn zuerst.</value></data>

@@ -76,6 +76,7 @@ public sealed class MailRuleEngine
             .Where(f => f.MailboxId == mailbox.Id)
             .ToDictionaryAsync(f => f.Id, f => f.Kind, cancel);
 
+        HashSet<long> stopped = await StoppedAsync(rules, mailbox.TenantId, cancel);
         long? target = null;
         bool read = false, star = false, discard = false;
         var labels = new List<string>();
@@ -86,6 +87,12 @@ public sealed class MailRuleEngine
         {
             if (!Matches(rule, facts))
             {
+                continue;
+            }
+
+            if (stopped.Contains(rule.Id))
+            {
+                await _log.WarnAsync(ActivityCategory.System, $"A rule of {mailbox.Name} forwarded nothing: whoever made it may not read mail here any more.", tenantId: mailbox.TenantId);
                 continue;
             }
 
@@ -136,6 +143,29 @@ public sealed class MailRuleEngine
         return new RuleOutcome(
             target, read, star, labels.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), discard,
             forwards.Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxForwardsPerMessage).ToList(), matched);
+    }
+
+    /// <summary>
+    /// The rules that pass mail on for somebody who may not read it here now: they or a tenant are switched off, the directory has let them go, or they lost
+    /// the right to use mail. A rule that forwards is reading the mail. The whole rule waits for them, because it may delete what it passes on.
+    /// </summary>
+    private async Task<HashSet<long>> StoppedAsync(List<MailRule> rules, long tenantId, CancellationToken cancel)
+    {
+        // Whoever wrote the address down; saving a rule writes its actions anew. Without a name (nobody made it, or they are deleted) nothing speaks against it.
+        Dictionary<long, long?[]> makers = rules.ToDictionary(r => r.Id, r => r.Actions.Where(a => a.Type == RuleActionType.ForwardTo).Select(a => a.CreateUserId ?? r.CreateUserId).ToArray());
+        long[] asked = makers.Values.SelectMany(m => m).OfType<long>().Distinct().ToArray();
+        if (asked.Length == 0)
+        {
+            return [];
+        }
+
+        long[] gone = await _db.Users.IgnoreQueryFilters()
+            .Where(u => asked.Contains(u.Id))
+            .Where(u => !u.IsActive || u.DirectoryDisabledDate != null || (!u.IsSystemAdmin
+                && (_db.Tenants.Any(t => (t.Id == u.TenantId || t.Id == tenantId) && !t.IsActive)
+                    || !_db.UserRoles.Any(ur => ur.UserId == u.Id && ur.Role!.TenantId == tenantId && ur.Role.Permissions.Contains(Permissions.MailUse)))))
+            .Select(u => u.Id).ToArrayAsync(cancel);
+        return makers.Where(m => m.Value.Any(maker => maker is long id && gone.Contains(id))).Select(m => m.Key).ToHashSet();
     }
 
     // ---------------------------------------------------------------------------------------------------------------

@@ -461,6 +461,60 @@ public class MailRuleDeliveryTests : IAsyncLifetime
         Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<MatMailDbContext>().OutboundMessages.CountAsync());
     }
 
+    [DbFact]
+    public async Task Nothing_is_forwarded_for_somebody_who_may_not_read_mail_here_any_more()
+    {
+        long made = await AddRuleAsync(_seed.AliceMailbox, "Private", r =>
+        {
+            r.Conditions.Add(From("shop"));
+            r.Actions.AddRange([Do(RuleActionType.ForwardTo, value: "alice@private.test"), Do(RuleActionType.Discard)]);
+            r.Actions.ForEach(a => a.CreateUserId = _seed.Alice.Id);
+        });
+        await AddRuleAsync(_seed.AliceMailbox, "Read", r => { r.Conditions.Add(From("shop")); r.Actions.Add(Do(RuleActionType.MarkAsRead)); r.CreateUserId = _seed.Alice.Id; }, position: 1);
+        int copies = 0, kept = 0;
+
+        async Task ArrivesAsync(bool forwarded)
+        {
+            await DeliverAsync($"Offers {copies + kept}");
+            (copies, kept) = forwarded ? (copies + 1, kept) : (copies, kept + 1);
+            using IServiceScope scope = _host.Scope();
+            Assert.Equal(copies, await scope.ServiceProvider.GetRequiredService<MatMailDbContext>().OutboundMessages.CountAsync());
+            List<(MailMessage Message, FolderKind Kind, string Path)> stored = await MessagesAsync(_seed.AliceMailbox);
+            Assert.Equal(kept, stored.Count);   // what is not passed on is not deleted either
+            Assert.All(stored, m => Assert.True(m.Message.IsRead));   // the other rules go on
+        }
+
+        async Task WhileAsync(Func<MatMailDbContext, bool, Task> set)
+        {
+            foreach (bool off in new[] { true, false })
+            {
+                using IServiceScope scope = _host.Scope();
+                await set(scope.ServiceProvider.GetRequiredService<MatMailDbContext>(), off);
+                await ArrivesAsync(forwarded: !off);
+            }
+        }
+
+        await ArrivesAsync(forwarded: true);
+        long alice = _seed.Alice.Id, home = _seed.Tenant.Id;
+        await WhileAsync((db, off) => db.Users.Where(u => u.Id == alice).ExecuteUpdateAsync(s => s.SetProperty(u => u.IsActive, !off)));
+        await WhileAsync((db, off) => db.Users.Where(u => u.Id == alice).ExecuteUpdateAsync(s => s.SetProperty(u => u.DirectoryDisabledDate, off ? DateTime.UtcNow : (DateTime?)null)));
+        await WhileAsync((db, off) => db.Tenants.Where(t => t.Id == home).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, !off)));
+        await WhileAsync((db, off) => db.Roles.Where(r => r.TenantId == home && r.Name == TenantService.UserRoleName)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.Permissions, off ? new[] { Permissions.UsersManage } : new[] { Permissions.MailUse })));
+
+        // somebody else who looks after the mailbox saves the rule: from now on it is theirs
+        using (IServiceScope scope = _host.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+            await db.Users.Where(u => u.Id == alice).ExecuteUpdateAsync(s => s.SetProperty(u => u.IsActive, false));
+            await db.MailRuleActions.Where(a => a.RuleId == made).ExecuteUpdateAsync(s => s.SetProperty(a => a.CreateUserId, _seed.Bob.Id));
+        }
+
+        await ArrivesAsync(forwarded: true);
+        using IServiceScope look = _host.Scope();
+        Assert.Equal(kept, await look.ServiceProvider.GetRequiredService<MatMailDbContext>().ActivityLogs.CountAsync(l => l.TenantId == home && l.Message.Contains("forwarded nothing")));
+    }
+
     // ----- the transfer log ----------------------------------------------------------------------------------------
 
     [DbFact]

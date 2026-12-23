@@ -32,6 +32,9 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
     public string RoleOfEverybody { get; private set; } = string.Empty;
     public bool Truncated { get; private set; }
 
+    /// <summary>Why the directory gives no list at all: there is nobody to search for or to choose then.</summary>
+    public string? Problem { get; private set; }
+
     [BindProperty]
     public ImportInput Input { get; set; } = new();
 
@@ -230,7 +233,7 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
         }
         catch (DirectoryException ex)
         {
-            this.NotifyNow(LogTexts.ShowAll(ex.Message, l), NoticeKind.Danger);
+            Problem = LogTexts.ShowAll(ex.Message, l);
         }
     }
 

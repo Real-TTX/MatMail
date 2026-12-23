@@ -38,7 +38,6 @@
             <th>@L["Mailbox"]</th>
             <th>@L["Company"]</th>
             <th class="mat-hide-sm">@L["Type"]</th>
-            <th>@L["Addresses"]</th>
             <th class="mat-num mat-hide-sm">@L["Messages"]</th>
             <th class="mat-num mat-hide-sm">@L["Storage"]</th>
             <th scope="col"><span class="mat-sr-only">@openLabel</span></th>
@@ -51,16 +50,17 @@
             <tr data-row-submit>
                 <td class="mat-table__primary">
                     <div class="mat-table__name mm-named">
-                        <div><partial name="_OpenInTenant" model="new OpenInTenant(mailbox.TenantId, target, mailbox.Name)" />@if (mailbox.OwnerName is not null && mailbox.OwnerName != mailbox.Name) { <small>@mailbox.OwnerName</small> }</div>
+                        <div>
+                            <partial name="_OpenInTenant" model="new OpenInTenant(mailbox.TenantId, target, mailbox.Name)" />
+                            @if (mailbox.PrimaryAddress is not null) { <small>@mailbox.PrimaryAddress@(mailbox.AddressCount > 1 ? $" +{mailbox.AddressCount - 1}" : null)</small> }
+                            @if (mailbox.OwnerName is not null && mailbox.OwnerName != mailbox.Name) { <small>@mailbox.OwnerName</small> }
+                        </div>
+                        @if (mailbox.PrimaryAddress is null) { <mm-badge kind="warn">@L["No address"]</mm-badge> }
                         @if (!mailbox.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
                     </div>
                 </td>
                 <td class="mat-table__keep-label"><span class="mm-names">@Model.TenantName(mailbox.TenantId)</span></td>
                 <td class="mat-hide-sm">@MatMail.Pages.Admin.Mailboxes.MailboxText.Kind(mailbox.Type, L)</td>
-                <td>
-                    @if (mailbox.PrimaryAddress is null) { <mm-badge kind="warn">@L["No address"]</mm-badge> }
-                    else { <span class="mm-names">@mailbox.PrimaryAddress @if (mailbox.AddressCount > 1) { <span class="mat-muted">+@(mailbox.AddressCount - 1)</span> }</span> }
-                </td>
                 <td class="mat-num mat-hide-sm">@mailbox.MessageCount.ToString("N0")</td>
                 <td class="mat-num mat-hide-sm">
                     @if (mailbox.QuotaBytes is long quota)

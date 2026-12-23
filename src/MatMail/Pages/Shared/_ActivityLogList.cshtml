@@ -47,7 +47,8 @@
         {
             <tr>
                 <td class="mat-nowrap" title="@Fmt.DateTimeText(entry.CreateDate)">@Fmt.Ago(entry.CreateDate)</td>
-                @if (Model.AllTenants) { <td class="mat-table__keep-label">@(entry.TenantId is null ? L["This server"].Value : Model.TenantName(entry.TenantId))</td> }
+                @if (Model.AllTenants && entry.TenantId is null) { <td>@L["This server"]</td> }
+                else if (Model.AllTenants) { <td class="mat-table__keep-label">@Model.TenantName(entry.TenantId)</td> }
                 <td class="mat-table__primary">
                     <div>
                         @* Only what is not routine says its level, in a word (the colour alone would not tell). *@

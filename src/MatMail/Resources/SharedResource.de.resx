@@ -68,6 +68,7 @@
   <data name="— None —" xml:space="preserve"><value>— Keine —</value></data>
   <data name="… and {0} more folders." xml:space="preserve"><value>… und {0} weitere Ordner.</value></data>
   <data name="… and {0} more." xml:space="preserve"><value>… und {0} weitere.</value></data>
+  <data name="“{0}”" xml:space="preserve"><value>„{0}“</value></data>
   <data name="“{0}” does not exist in the directory." xml:space="preserve"><value>„{0}“ gibt es im Verzeichnis nicht.</value></data>
   <data name="“{0}” from {1} could not be delivered to {2} within {3} hours." xml:space="preserve"><value>„{0}“ von {1} konnte innerhalb von {3} Stunden nicht an {2} zugestellt werden.</value></data>
   <data name="“{0}” from {1} could not be delivered to {2} within {3} hours. The sender was told." xml:space="preserve"><value>„{0}“ von {1} konnte innerhalb von {3} Stunden nicht an {2} zugestellt werden. Der Absender wurde benachrichtigt.</value></data>
@@ -323,6 +324,7 @@
   <data name="Add template" xml:space="preserve"><value>Vorlage hinzufügen</value></data>
   <data name="Add the account MatMail fetches your mail from." xml:space="preserve"><value>Fügen Sie das Konto hinzu, von dem MatMail Ihre E-Mails abholt.</value></data>
   <data name="Add the domain if it is new" xml:space="preserve"><value>Neue Domäne gleich hinzufügen</value></data>
+  <data name="Add the label “{0}”" xml:space="preserve"><value>Das Label „{0}“ hinzufügen</value></data>
   <data name="Add your domain." xml:space="preserve"><value>Fügen Sie Ihre Domäne hinzu.</value></data>
   <data name="Add yourself to {0} as an administrator?" xml:space="preserve"><value>Sich selbst als Administrator zu {0} hinzufügen?</value></data>
   <data name="Added" xml:space="preserve"><value>Hinzugefügt</value></data>
@@ -739,6 +741,7 @@
   <data name="Forgot your password? Ask your administrator." xml:space="preserve"><value>Passwort vergessen? Fragen Sie Ihren Administrator.</value></data>
   <data name="Forward" xml:space="preserve"><value>Weiterleiten</value></data>
   <data name="Forward a copy to" xml:space="preserve"><value>Kopie weiterleiten an</value></data>
+  <data name="Forward it to {0}" xml:space="preserve"><value>An {0} weiterleiten</value></data>
   <data name="Forwarding rules are switched off." xml:space="preserve"><value>Weiterleitungen werden ausgeschaltet.</value></data>
   <data name="Forwarding was switched off in the mailbox “{1}”. Rules: {0}." xml:space="preserve"><value>Im Postfach „{1}“ wurde das Weiterleiten ausgeschaltet. Regeln: {0}.</value></data>
   <data name="From" xml:space="preserve"><value>Von</value></data>
@@ -997,6 +1000,7 @@
   <data name="Move to" xml:space="preserve"><value>Verschieben nach</value></data>
   <data name="Move to a folder that does not exist any more" xml:space="preserve"><value>In einen Ordner verschieben, den es nicht mehr gibt</value></data>
   <data name="Move to folder" xml:space="preserve"><value>In Ordner verschieben</value></data>
+  <data name="Move to the folder “{0}”" xml:space="preserve"><value>In den Ordner „{0}“ verschieben</value></data>
   <data name="Move to the trash" xml:space="preserve"><value>In den Papierkorb verschieben</value></data>
   <data name="Move up" xml:space="preserve"><value>Nach oben</value></data>
   <data name="Moved to the archive." xml:space="preserve"><value>Ins Archiv verschoben.</value></data>
@@ -1029,7 +1033,7 @@
   <data name="New subfolder" xml:space="preserve"><value>Neuer Unterordner</value></data>
   <data name="Newer" xml:space="preserve"><value>Neuer</value></data>
   <data name="Newest first" xml:space="preserve"><value>Neueste zuerst</value></data>
-  <data name="newest: {0}" xml:space="preserve"><value>neueste: {0}</value></data>
+  <data name="Newest: {0}" xml:space="preserve"><value>Neueste: {0}</value></data>
   <data name="Next attempt" xml:space="preserve"><value>Nächster Versuch</value></data>
   <data name="Next attempt: {0}" xml:space="preserve"><value>Nächster Versuch: {0}</value></data>
   <data name="Next page" xml:space="preserve"><value>Nächste Seite</value></data>

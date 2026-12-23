@@ -108,8 +108,8 @@ public sealed class RuleLabels(IStringLocalizer<SharedResource> l)
         {
             RuleField.HasAttachment => condition.Value.Equals("true", StringComparison.OrdinalIgnoreCase) ? l["The message has an attachment"].Value : l["The message has no attachment"].Value,
             RuleField.Size => $"{Field(RuleField.Size)} {Operator(condition.Operator)} {condition.Value} KB",
-            RuleField.Header => $"{condition.HeaderName} {Operator(condition.Operator)} “{condition.Value}”",
-            _ => $"{Field(condition.Field)} {Operator(condition.Operator)} “{condition.Value}”",
+            RuleField.Header => $"{condition.HeaderName} {Operator(condition.Operator)} {Quoted(condition.Value)}",
+            _ => $"{Field(condition.Field)} {Operator(condition.Operator)} {Quoted(condition.Value)}",
         };
         return text;
     }
@@ -117,10 +117,12 @@ public sealed class RuleLabels(IStringLocalizer<SharedResource> l)
     public string Describe(MailRuleAction action, IReadOnlyDictionary<long, string> folders) => action.Type switch
     {
         RuleActionType.MoveToFolder => action.FolderId is long id && folders.TryGetValue(id, out string? path)
-            ? $"{Action(action.Type)} {path}"
+            ? string.Format(l["Move to the folder “{0}”"].Value, path)
             : l["Move to a folder that does not exist any more"].Value,
-        RuleActionType.AddLabel => $"{Action(action.Type)} “{action.Value}”",
-        RuleActionType.ForwardTo => $"{Action(action.Type)} {action.Value}",
+        RuleActionType.AddLabel => string.Format(l["Add the label “{0}”"].Value, action.Value),
+        RuleActionType.ForwardTo => string.Format(l["Forward it to {0}"].Value, action.Value),
         _ => Action(action.Type),
     };
+
+    private string Quoted(string text) => string.Format(l["“{0}”"].Value, text);
 }

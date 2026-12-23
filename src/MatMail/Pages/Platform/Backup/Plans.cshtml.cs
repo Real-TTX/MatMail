@@ -81,7 +81,7 @@ public static class BackupDescriptions
 
     public static string Keeps(BackupPlan plan, IStringLocalizer<SharedResource> l)
     {
-        var parts = new List<string> { string.Format(l["newest: {0}"].Value, plan.KeepLast) };
+        var parts = new List<string> { string.Format(l["Newest: {0}"].Value, plan.KeepLast) };
         if (plan.KeepDaily > 0)
         {
             parts.Add(string.Format(l["daily: {0}"].Value, plan.KeepDaily));

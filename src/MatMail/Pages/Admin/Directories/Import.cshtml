@@ -5,12 +5,21 @@
     ViewData["Title"] = string.Format(L["Add people from “{0}”"].Value, Model.Connection?.Name);
 }
 
+@if (Model.Problem is not null)
+{
+    <mm-alert kind="danger">@Model.Problem</mm-alert>
+    <mm-button-row>
+        <mm-button variant="secondary" href="/Admin/Directories/Edit?id=@Model.Id" icon="back">@L["Back"]</mm-button>
+    </mm-button-row>
+    return;
+}
+
 <mm-toolbar count="Model.People.Count">
     <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search name, username or e-mail…"]' />
 </mm-toolbar>
 
 <mm-form>
-    <div data-selectable>
+    <mm-list data-selectable>
     <mm-table item-count="Model.People.Count" empty-text='@L["Nobody found."]' empty-icon="users" caption='@L["People"]'>
         <thead>
             <tr>
@@ -63,7 +72,7 @@
             }
         </tbody>
     </mm-table>
-    </div>
+    </mm-list>
     @if (Model.Truncated)
     {
         <p class="mat-hint">@string.Format(L["The first {0} people are shown. Narrow the search to find the others."].Value, MatMail.Pages.Admin.Directories.ImportModel.Limit)</p>

@@ -258,9 +258,9 @@ public sealed partial class ComposeService
         {
             DraftId = messageId,
             From = message.From.Mailboxes.FirstOrDefault()?.Address ?? string.Empty,
-            To = message.To.Mailboxes.Select(Format).ToList(),
-            Cc = message.Cc.Mailboxes.Select(Format).ToList(),
-            Bcc = message.Bcc.Mailboxes.Select(Format).ToList(),
+            To = ShowRecipients(message.To),
+            Cc = ShowRecipients(message.Cc),
+            Bcc = ShowRecipients(message.Bcc),
             Subject = message.Subject ?? string.Empty,
             // A draft can come from elsewhere (a mail program, another person with access to the mailbox): into the page only as clean as a reply.
             Html = EmbedInlineImages(Sanitize(message.HtmlBody ?? TextToHtmlBody(message.TextBody), forDraft: true), message),
@@ -389,9 +389,9 @@ public sealed partial class ComposeService
             }
         }
 
-        message.To.AddRange(ReadAddresses(model.To));
-        message.Cc.AddRange(ReadAddresses(model.Cc));
-        message.Bcc.AddRange(ReadAddresses(model.Bcc));
+        message.To.AddRange(KeepRecipients(model.To));
+        message.Cc.AddRange(KeepRecipients(model.Cc));
+        message.Bcc.AddRange(KeepRecipients(model.Bcc));
         message.Subject = model.Subject?.Trim() ?? string.Empty;
         message.Date = DateTimeOffset.Now;
         message.MessageId = messageId;
@@ -565,6 +565,8 @@ public sealed partial class ComposeService
         // The quoted message comes from anybody and goes into the page of the editor: see EditorHtml.
         HtmlSanitizer sanitizer = EditorHtml.CreateSanitizer("mailto", "cid");
         sanitizer.AllowedTags.Remove("style");
+        sanitizer.AllowedAttributes.Remove("background");
+        sanitizer.DisallowCssPropertyValue = LoadingStyle();
         sanitizer.PostProcessNode += (_, e) =>
         {
             if (e.Node is AngleSharp.Html.Dom.IHtmlImageElement image && !(withPictures && PictureAt(original, image.GetAttribute("src")) is not null))
@@ -636,8 +638,24 @@ public sealed partial class ComposeService
         => address?.StartsWith("cid:", StringComparison.OrdinalIgnoreCase) == true && _renderer.FindByContentId(message, address[4..]) is { } part
             && part.ContentType.IsMimeType("image", "*") ? part : null;
 
-    /// <summary>The addresses that can be read; <see cref="SendAsync"/> has refused the others, a draft goes without them.</summary>
+    /// <summary>The addresses that can be read; <see cref="SendAsync"/> has refused the others.</summary>
     private static IEnumerable<MailboxAddress> ReadAddresses(IEnumerable<string> values) => values.Select(ParseAddress).OfType<MailboxAddress>();
+
+    /// <summary>
+    /// The recipients of a message as it is stored. A draft can have one that cannot be read, and it must not be gone when somebody goes on writing: it is kept
+    /// as a group without members, a name that stands for no address in any mail program.
+    /// </summary>
+    private static IEnumerable<InternetAddress> KeepRecipients(IEnumerable<string> values)
+        => values.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => ParseAddress(v) ?? (InternetAddress)new GroupAddress(v.Trim()));
+
+    private static List<string> ShowRecipients(InternetAddressList addresses) => addresses.SelectMany<InternetAddress, string>(address => address switch
+    {
+        MailboxAddress mailbox => [Format(mailbox)],
+        GroupAddress { Members.Count: 0, Name: "undisclosed-recipients" } => [],   // how some mail programs write "nobody"
+        GroupAddress { Members.Count: 0, Name: { Length: > 0 } unread } => [unread],
+        GroupAddress group => group.Members.Mailboxes.Select(Format),
+        _ => [],
+    }).ToList();
 
     /// <summary>
     /// The one mailbox a value of the window stands for: an address, or a name in front of one in angle brackets (written by <see cref="Format"/>, or by
@@ -685,6 +703,10 @@ public sealed partial class ComposeService
 
     [GeneratedRegex(@"\\(.)")]
     private static partial Regex EscapedCharacter();
+
+    /// <summary>What a style may not say in a quoted message: the browser would load it.</summary>
+    [GeneratedRegex(@"[<>]|url\s*\(|image-set\s*\(", RegexOptions.IgnoreCase)]
+    private static partial Regex LoadingStyle();
 
     [GeneratedRegex("^[0-9a-f]{32}$")]
     private static partial Regex ClientKey();

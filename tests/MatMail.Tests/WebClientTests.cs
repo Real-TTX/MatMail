@@ -526,6 +526,37 @@ public class ComposeTests : IAsyncLifetime
         }
     }
 
+    /// <summary>A picture can also be the background of a table or the mark of a list. The page would load it, and the sender would know that somebody reads.</summary>
+    [DbTheory]
+    [InlineData("reply")]
+    [InlineData("forward")]
+    public async Task A_quoted_message_loads_nothing_from_the_internet(string mode)
+    {
+        const string html = """
+            <table background="https://tracker.test/1.png"><tr><td background="https://tracker.test/2.png" style="padding:4px;background:#eee url(https://tracker.test/3.png)">Offer</td></tr></table>
+            <p style="color:#336699;background-image:URL('//tracker.test/4.png')">Blue</p><ul style="list-style:square url(https://tracker.test/5.png)"><li>One</li></ul>
+            <div style="border:1px solid;border-image:u\72l(https://tracker.test/6.png) 30">Frame</div><a style="background:url(https://tracker.test/7.png)" href="https://shop.test/offer">Shop</a>
+            <span style="background-image:image-set('https://tracker.test/8.png' 1x)">Set</span><img src="cid:logo" srcset="https://tracker.test/9.png 2x" lowsrc="https://tracker.test/10.png">
+            """;
+        (MailUser alice, IServiceScope scope) = await ScopeAsync(_seed.Alice);
+        using (scope)
+        {
+            var mail = new BodyBuilder { HtmlBody = html };
+            mail.LinkedResources.Add("logo.png", Convert.FromBase64String(Png), new ContentType("image", "png")).ContentId = "logo";
+            var message = new MimeMessage([MailboxAddress.Parse("shop@outside.test")], [MailboxAddress.Parse("alice@example.test")], "Offer", mail.ToMessageBody());
+            using var raw = new MemoryStream();
+            await message.WriteToAsync(raw);
+            long id = await ArriveAsync(scope, _seed.AliceMailbox.Id, raw.ToArray());
+
+            string quoted = (await scope.ServiceProvider.GetRequiredService<ComposeService>().PrepareReplyAsync(alice, id, mode))!.Html!;
+            Assert.DoesNotContain("tracker.test", quoted);
+            Assert.Contains("href=\"https://shop.test/offer\"", quoted);   // a link loads nothing
+            Assert.Contains("padding: 4px", quoted);
+            Assert.Contains("rgba(51, 102, 153, 1)", quoted);
+            Assert.Equal(mode == "forward", quoted.Contains("src=\"data:image/png;base64," + Png));
+        }
+    }
+
     /// <summary>A sender can call himself anything, another address included: the answer goes to the one address the window shows.</summary>
     [DbTheory]
     [InlineData("\"info@example.test via Portal\" <bob@example.test>")]
@@ -583,6 +614,33 @@ public class ComposeTests : IAsyncLifetime
             Assert.False(await db.MailMessages.AnyAsync(m => m.Subject == "Both"));
 
             Assert.True((await compose.SaveDraftAsync(alice, model)).Ok);   // somebody is still writing it
+        }
+    }
+
+    /// <summary>Somebody closes the window and finishes the message later: a recipient that is still wrong stands there, or the message goes to the others alone.</summary>
+    [DbFact]
+    public async Task A_draft_keeps_a_recipient_that_is_no_address()
+    {
+        (MailUser alice, IServiceScope scope) = await ScopeAsync(_seed.Alice);
+        using (scope)
+        {
+            var compose = scope.ServiceProvider.GetRequiredService<ComposeService>();
+            string[] to = ["Bob <bob@example.test>", "miriam@exam_ple.test", "\"info@example.test"], cc = ["Jörg Müller, Büro", "carl@example..test"], bcc = ["(carla@example.test)", "carla@example.test (Carla)"];
+            var model = new ComposeModel { Key = NewKey(), From = "alice@example.test", To = [.. to], Cc = [.. cc], Bcc = [.. bcc], Subject = "Later", Html = "<p>x</p>" };
+            for (int round = 0; round < 2; round++)
+            {
+                ComposeResult saved = await compose.SaveDraftAsync(alice, model);
+                Assert.True(saved.Ok, saved.Error);
+                model = (await compose.OpenDraftAsync(alice, saved.DraftId!.Value))!;
+                Assert.Equal((IEnumerable<string>)to, model.To);
+                Assert.Equal((IEnumerable<string>)cc, model.Cc);
+                Assert.Equal((IEnumerable<string>)bcc, model.Bcc);
+            }
+
+            Assert.Equal("“miriam@exam_ple.test” is not a valid e-mail address.", (await compose.SendAsync(alice, model)).Error);
+            (model.To, model.Cc, model.Bcc) = ([to[0]], [], []);
+            Assert.True((await compose.SendAsync(alice, model)).Ok);
+            Assert.Equal("Bob <bob@example.test>", (await StoredAsync(scope, _seed.BobMailbox.Id, FolderKind.Inbox)).To.ToString().Replace("\"", string.Empty));
         }
     }
 

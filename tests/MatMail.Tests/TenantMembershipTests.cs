@@ -481,7 +481,7 @@ public class TenantMembershipTests : IAsyncLifetime
         Assert.Equal(_carol.Id, await DbAsync(db => db.Mailboxes.Where(m => m.Id == message.MailboxId && m.TenantId == _a).Select(m => m.OwnerUserId).SingleAsync()));
         string text = await TextAsync(message);
         Assert.Contains("admin-b lädt Sie zu Other ein.", text);
-        Assert.Matches(@"antworten Sie bis \d\d\.\d\d\.\d{4}\.", text);
+        Assert.Matches(@"nehmen Sie die Einladung bis \d\d\.\d\d\.\d{4} an\.", text);   // to "answer" would be to write back
         Assert.DoesNotContain("http", text);
         Assert.DoesNotContain("href", text);
 
@@ -988,7 +988,7 @@ public class TenantMembershipTests : IAsyncLifetime
         Assert.Null(await memberships.RemoveAsync(_carol.Id, deleteMailbox: true));
 
         Assert.False(await DbAsync(db => db.Mailboxes.IgnoreQueryFilters().AnyAsync(m => m.Id == personal.Id)));
-        Assert.Empty(await memberships.ListMembersAsync());
+        Assert.Empty(await GuestsAsync(scope));
         Assert.NotNull(await memberships.RemoveAsync(_carol.Id, deleteMailbox: false));          // not a member any more
         Assert.NotNull(await memberships.RemoveAsync(_dave.Id, deleteMailbox: false));           // never was
 
@@ -1185,6 +1185,9 @@ public class TenantMembershipTests : IAsyncLifetime
         }
     }
 
+    private static async Task<IReadOnlyList<PersonRow>> GuestsAsync(IServiceScope scope)
+        => (await scope.ServiceProvider.GetRequiredService<PeopleService>().ListAsync(new PeopleQuery(Show: "guests"))).Rows;
+
     [DbFact]
     public async Task The_administrators_of_a_tenant_see_the_members_and_only_who_they_are()
     {
@@ -1192,20 +1195,20 @@ public class TenantMembershipTests : IAsyncLifetime
 
         using (IServiceScope scope = AdminOfB())
         {
-            TenantMember member = Assert.Single(await scope.ServiceProvider.GetRequiredService<MembershipService>().ListMembersAsync());
-            Assert.Equal(($"carol@{TestHost.Domain}", "carol"), (member.AccountName, member.DisplayName));
+            PersonRow member = Assert.Single(await GuestsAsync(scope));
+            Assert.Equal(($"carol@{TestHost.Domain}", "carol", null, null), (member.AccountName, member.Name, member.LastSignIn, member.State));
         }
 
         // the home tenant sees no members of B, and somebody without the permission sees nothing at all
         using (IServiceScope scope = As(_adminA, _a, Permissions.All.ToArray()))
         {
-            Assert.Empty(await scope.ServiceProvider.GetRequiredService<MembershipService>().ListMembersAsync());
+            Assert.Empty(await GuestsAsync(scope));
             Assert.Empty(await scope.ServiceProvider.GetRequiredService<MembershipService>().ListInvitationsAsync());
         }
 
         using (IServiceScope scope = As(_adminB, _b.Id, Permissions.MailUse))
         {
-            Assert.Empty(await scope.ServiceProvider.GetRequiredService<MembershipService>().ListMembersAsync());
+            Assert.Empty(await GuestsAsync(scope));
             Assert.NotNull(await scope.ServiceProvider.GetRequiredService<MembershipService>().RevokeAsync(1));
         }
     }

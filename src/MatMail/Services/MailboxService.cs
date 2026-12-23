@@ -36,8 +36,8 @@ internal sealed record OwnerChange(long? Before, long? After, StoppedForwarding 
 internal sealed record StoppedForwarding(long TenantId, string Mailbox, int Rules);
 
 /// <summary>
-/// Creating and shaping mailboxes: the default folders, addresses (aliases), the owner, the tenant's "Unassigned" bucket and who
-/// may work in a mailbox. Message handling lives in <see cref="MailStore"/>. The address of an own mailbox signs its owner in, so whatever gives a
+/// Creating and shaping mailboxes: the default folders, addresses (aliases), the owner and the tenant's "Unassigned" bucket. Who may work in a
+/// mailbox is a matter of <see cref="MailboxAccessService"/>, message handling lives in <see cref="MailStore"/>. The address of an own mailbox signs its owner in, so whatever gives a
 /// mailbox an address or an owner asks <see cref="AccountNames"/> under its lock.
 /// </summary>
 public sealed class MailboxService

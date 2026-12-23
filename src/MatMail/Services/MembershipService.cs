@@ -5,9 +5,6 @@ using Microsoft.Extensions.Localization;
 
 namespace MatMail.Services;
 
-/// <summary>A member of a tenant whose home is another tenant, as the administrators of this tenant may see them: nothing but who they are.</summary>
-public sealed record TenantMember(long UserId, string AccountName, string DisplayName, DateTime JoinedDate);
-
 /// <summary>An invitation for the person who is signed in.</summary>
 public sealed record InvitationOffer(long Id, long TenantId, string TenantName, string InvitedBy, IReadOnlyList<RoleLabel> Roles, DateTime ExpiresDate);
 
@@ -184,28 +181,6 @@ public sealed class MembershipService(
         return invitations
             .Select(i => new InvitationRow(
                 i.Id, i.Identifier, GivenRoles(i, roles), NameOf(i.CreateUserId, inviters), i.CreateDate, i.ExpiresDate, i.State, i.State == InvitationState.Open && i.ExpiresDate <= now))
-            .ToList();
-    }
-
-    /// <summary>The people of other tenants who are members of this one. Only who they are, nothing of their home tenant.</summary>
-    public async Task<List<TenantMember>> ListMembersAsync()
-    {
-        if (!Administers(out _))
-        {
-            return new List<TenantMember>();
-        }
-
-        // Two queries on purpose: IgnoreQueryFilters() applies to the whole query, so a join with the users would also switch off the
-        // tenant filter of the memberships and show the members of every tenant.
-        var memberships = await db.TenantMemberships.AsNoTracking().Select(m => new { m.UserId, m.CreateDate }).ToListAsync();
-        long[] userIds = memberships.Select(m => m.UserId).ToArray();
-        Dictionary<long, (string AccountName, string DisplayName)> people = await db.Users.IgnoreQueryFilters().AsNoTracking()
-            .Where(u => userIds.Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, u => (u.AccountName, u.DisplayName));
-        return memberships
-            .Where(m => people.ContainsKey(m.UserId))
-            .Select(m => new TenantMember(m.UserId, people[m.UserId].AccountName, people[m.UserId].DisplayName, m.CreateDate))
-            .OrderBy(m => m.DisplayName, StringComparer.CurrentCultureIgnoreCase).ThenBy(m => m.AccountName, StringComparer.Ordinal)
             .ToList();
     }
 

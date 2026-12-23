@@ -71,7 +71,7 @@ jobs:
       - name: Texts
         run: node tools/i18n.mjs check
 
-      # main -> release (1.2.<run number>-<date>), dev -> nightly (nightly-<run number>-<date>), everything else -> local.
+      # main -> release (0.1.<run number>-<date>), dev -> nightly (nightly-<run number>-<date>), everything else -> local.
       - name: Determine version metadata
         id: ver
         shell: bash

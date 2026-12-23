@@ -24,34 +24,34 @@ namespace MatMail.Tests;
 public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFixture<PlatformFactory>
 {
     private const string Page = "/Account/Companies";
-    private const string Switch = "id=\"company-switch\"";
+    private const string Switch = "id=\"nav-switch\"";
     private const string Line = "class=\"mat-switcher mm-company\"";
-    private const string Popup = "id=\"company-menu\"";
+    private const string Popup = "id=\"nav-switch-menu\"";
+    private const string Group = "id=\"nav-switch-companies\"";
     private const string Bar = "class=\"mm-company-bar\"";
 
     // ---- the company in the shell ----------------------------------------------------------------------------------------------------------
 
     [DbFact]
-    public async Task One_company_is_a_line_several_are_a_switcher()
+    public async Task The_company_stands_in_the_switcher_of_the_menu_and_several_are_a_choice_in_its_popup()
     {
         (long north, long south) = (await CompanyAsync("North"), await CompanyAsync("South"));
         User person = await PersonAsync(north, "ann");
         HttpClient browser = await SignedInAsync(person);
 
+        // one company: its name stands above the area, and the popup has the areas alone
         string html = await browser.GetStringAsync("/Account");
-        Assert.Contains(Line, html);
-        Assert.DoesNotContain(Switch, html);
-        Assert.DoesNotContain(Popup, html);
+        Assert.Equal((await NameAsync(north), "My account"), Place(html));
+        Assert.Equal(["mail", "account"], Areas(html));
+        Assert.DoesNotContain(Group, html);
         Assert.DoesNotContain("mm-topbar-company", html);
-        Assert.Contains(await NameAsync(north), html);
 
-        // a second company: the same place is a button now, and its popup holds both, the open one marked
+        // a second company: the same popup holds both, the open one marked, and the company in the top bar opens it as well
         await JoinAsync(person, south);
         html = await browser.GetStringAsync("/Account");
-        Assert.Contains(Switch, html);
-        Assert.DoesNotContain(Line, html);
+        Assert.Equal((await NameAsync(north), "My account"), Place(html));
         Assert.Equal([(north, true), (south, false)], Choices(html));
-        Assert.Equal(1, Regex.Count(html, Popup));
+        Assert.Equal((1, 1, 2), (Regex.Count(html, Switch), Regex.Count(html, Popup), Regex.Count(html, "data-menu-toggle=\"nav-switch-menu\"")));
         Assert.Contains("mm-topbar-company", html);
         Assert.DoesNotContain("All companies", html);   // the platform is for its administrators
 
@@ -60,63 +60,106 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         Assert.Equal("/Account", switched.Headers.Location!.OriginalString);
         html = await browser.GetStringAsync("/Account");
         Assert.Contains($"You are in {await NameAsync(south)} now.", html);
+        Assert.Equal((await NameAsync(south), "My account"), Place(html));
         Assert.Equal([(north, false), (south, true)], Choices(html));
         Assert.EndsWith($" · {await NameAsync(south)}", WebUtility.HtmlDecode(Between(html, "<title>", "</title>")));
     }
 
-    /// <summary>The person is told by the address they sign in with, the company by what somebody is there; nothing stands there twice.</summary>
+    /// <summary>The companies stand between the own areas and what somebody administers; without anything to choose the company is a line.</summary>
     [DbFact]
-    public async Task Below_the_person_stands_the_address_and_below_the_company_only_what_that_does_not_say()
+    public async Task The_popup_has_the_areas_then_the_companies_then_the_administration()
     {
         (long north, long south) = (await CompanyAsync("North"), await CompanyAsync("South"));
-        User person = await PersonAsync(north, "ann"), boss = await PersonAsync(north, "boss", administrator: true), nameless = await PersonAsync(north, "ned", email: false);
+        User boss = await PersonAsync(north, "boss", administrator: true), idle = await PersonAsync(north, "ida");
+        await JoinAsync(boss, south);
+        string html = await (await SignedInAsync(boss)).GetStringAsync("/Admin");
+        Assert.Equal(["mail", "account", "admin"], Areas(html));
+        Assert.InRange(html.IndexOf(Group, StringComparison.Ordinal), html.IndexOf("data-nav-set=\"account\"", StringComparison.Ordinal), html.IndexOf("data-nav-set=\"admin\"", StringComparison.Ordinal));
+        Assert.Contains("aria-expanded=\"true\" aria-controls=\"nav-switch-companies\"", html);   // a few are seen at once
+        Assert.DoesNotContain("hidden", Between(html, Group, ">"));
 
-        // one company, mail only: the address is with the person, the company says its name and no more; the role stands in the menu of the person
+        // no right to use mail and one company: one area, nothing to choose
+        await WithoutRolesAsync(idle, north);
+        HttpClient browser = await SignedInAsync(idle);
+        html = await browser.GetStringAsync("/Account");
+        Assert.Contains(await NameAsync(north), Between(html, Line, "</a>"));
+        Assert.DoesNotContain(Switch, html);
+        Assert.DoesNotContain(Popup, html);
+
+        // still one area, but several companies: the switcher is there for them; many of them wait behind their entry
+        await JoinAsync(idle, south);
+        html = await browser.GetStringAsync("/Account");
+        Assert.DoesNotContain(Line, html);
+        Assert.Equal((await NameAsync(north), "My account"), Place(html));
+        Assert.Equal([(north, true), (south, false)], Choices(html));
+        for (int more = 2; more <= ShellCompanies.ShownAtOnce; more++)
+        {
+            await JoinAsync(idle, await CompanyAsync("More"));
+        }
+
+        html = await browser.GetStringAsync("/Account");
+        Assert.Equal(ShellCompanies.ShownAtOnce + 1, Choices(html).Count);
+        Assert.Contains("aria-expanded=\"false\" aria-controls=\"nav-switch-companies\"", html);
+        Assert.Contains("hidden", Between(html, Group, ">"));
+    }
+
+    /// <summary>The person is told by the address they sign in with, a company in the popup by the address there, else by what somebody is there.</summary>
+    [DbFact]
+    public async Task Below_the_person_stands_the_address_and_below_a_company_what_tells_it_apart()
+    {
+        (long north, long south) = (await CompanyAsync("North"), await CompanyAsync("South"));
+        User person = await PersonAsync(north, "ann"), nameless = await PersonAsync(north, "ned", email: false);
+
+        // the address is with the person, the role stands in their menu, and the switcher says the name of the company and no more
         HttpClient browser = await SignedInAsync(person);
         string html = await browser.GetStringAsync("/Account");
         Assert.Equal(person.Email, Shown(Between(html, "class=\"mat-user__role\"", "</span>")));
         Assert.Contains($"title=\"{person.Email}\"", Between(html, "class=\"mat-user\"", ">"));
-        Assert.Null(SecondLine(html, Line, "</a>"));
+        Assert.Equal((await NameAsync(north), "My account"), Place(html));
         Assert.Equal([person.Email!, "Mail only"], Small(Between(html, "class=\"mat-menu__head\"", "<a ")));
 
-        // a mailbox with the address of the account changes nothing, one with another address is what others write to: it stands there
+        // without a mailbox there a company is told by the role, with one by its address, which is what others write to
         await MailboxAsync(north, "Own", MailboxType.Personal, person.Id, person.Email);
-        Assert.Null(SecondLine(await browser.GetStringAsync("/Account"), Line, "</a>"));
         await JoinAsync(person, south);
+        Assert.Equal([person.Email!, "Mail only"], Lines(await browser.GetStringAsync("/Account")));
         await MailboxAsync(south, "Own abroad", MailboxType.Personal, person.Id, "abroad-" + person.Email);
         await SwitchAsync(browser, "/Account", south, "/Account");
         html = await browser.GetStringAsync("/Account");
-        Assert.Equal("abroad-" + person.Email, SecondLine(html, Switch, "</button>"));
+        Assert.Equal([person.Email!, "abroad-" + person.Email], Lines(html));
+        Assert.Equal((await NameAsync(south), "My account"), Place(html));
         Assert.Equal(person.Email, Shown(Between(html, "class=\"mat-user__role\"", "</span>")));
-        Assert.Equal([person.Email!, "abroad-" + person.Email], Small(Between(html, Popup, "mat-menu__sep")));   // the popup names the address of every company
 
-        // whoever may do more there than mail reads it below the company; without an address the account is told by the username
-        Assert.Equal("Administrator", SecondLine(await (await SignedInAsync(boss)).GetStringAsync("/Account"), Line, "</a>"));
+        // without an address the account is told by the username
         Assert.Equal(nameless.Username, Shown(Between(await (await SignedInAsync(nameless)).GetStringAsync("/Account"), "class=\"mat-user__role\"", "</span>")));
 
-        // a platform administrator: at home, on the platform, in a foreign company
+        // a platform administrator: on the platform, which is about all companies, and in a company they do not belong to
         HttpClient admin = await AdministratorAsync();
-        Assert.Equal("Platform administrator", SecondLine(await admin.GetStringAsync("/Account"), Switch, "</button>"));
-        Assert.Null(SecondLine(await admin.GetStringAsync("/Platform"), Switch, "</button>"));
+        Assert.Equal(("All companies", "Platform"), Place(await admin.GetStringAsync("/Platform")));
         await SwitchAsync(admin, "/Account", south, "/Account");
         html = await admin.GetStringAsync("/Account");
-        Assert.Equal("As platform administrator", SecondLine(html, Switch, "</button>"));
+        Assert.Equal((await NameAsync(south), "My account"), Place(html));
+        Assert.Equal("As platform administrator", Lines(html)[0]);
         Assert.Contains("Platform administrator", Small(Between(html, "class=\"mat-menu__head\"", "<a ")));
     }
 
     [DbFact]
-    public async Task An_open_invitation_makes_the_line_a_switcher_with_a_number()
+    public async Task An_open_invitation_stands_in_the_popup_with_its_number_and_puts_a_dot_on_the_switcher()
     {
         (long north, long south) = (await CompanyAsync("North"), await CompanyAsync("South"));
         User person = await PersonAsync(north, "bea");
         HttpClient browser = await SignedInAsync(person);
-        Assert.Contains(Line, await browser.GetStringAsync("/Account"));
+        string html = await browser.GetStringAsync("/Mail");
+        Assert.Contains("hidden", Between(html, "class=\"mat-switcher__dot\"", ">"));
+        Assert.DoesNotContain("Open invitations", Between(html, Popup, "</body>"));
 
         await InviteAsync(south, person.Email!);
-        string html = await browser.GetStringAsync("/Account");
-        Assert.Contains(Switch, html);
-        Assert.Contains("Open invitations: 1", html);
-        Assert.Equal([(north, true)], Choices(html));   // invited is not in it yet
+        html = await browser.GetStringAsync("/Mail");
+        Assert.DoesNotContain("hidden", Between(html, "class=\"mat-switcher__dot\"", ">"));
+        string entry = Between(Between(html, Popup, "</body>"), "href=\"/Account/Companies\"", "</a>");
+        Assert.Contains("<span>Open invitations</span>", entry);
+        Assert.Contains("Open invitations: 1", entry);
+        Assert.Contains("Open invitations: 1", Between(html, "mm-topbar-company", ">"));   // where the menu is a drawer the top bar says it
+        Assert.Empty(Choices(html));   // invited is not in it yet: there is still one company, and nothing to choose
     }
 
     [DbFact]
@@ -154,8 +197,8 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         // the platform is about all companies: no bar, and none of them is marked
         string platform = await admin.GetStringAsync("/Platform");
         Assert.DoesNotContain(Bar, platform);
-        Assert.All(Choices(platform), c => Assert.False(c.IsOpen));
-        Assert.Contains("aria-current=\"page\"", Between(platform, Popup, "</body>"));
+        Assert.DoesNotContain(Choices(platform), c => c.IsOpen);
+        Assert.Contains("aria-checked=\"true\" data-nav-set=\"platform\"", Between(platform, Popup, "</body>"));
 
         // the button of the bar leads home
         await SwitchAsync(admin, "/Mail", home, "/Mail");
@@ -186,6 +229,11 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         await SwitchAsync(admin, "/Account", foreign, "/Admin");
         Assert.Equal(HttpStatusCode.OK, (await VisitAsync(admin, "/Platform/Tenants")).StatusCode);
         Assert.Equal(foreign, await OpenAsync(admin));
+
+        // the platform itself is in none of them, and every one of them can be chosen from there
+        List<(long Id, bool IsOpen)> choices = Choices(await admin.GetStringAsync("/Platform/Tenants"));
+        Assert.Contains((foreign, false), choices);
+        Assert.DoesNotContain(choices, c => c.IsOpen);
     }
 
     /// <summary>The pages of the platform are about all companies: which one is open now is no news there, and nobody asked for it.</summary>
@@ -282,8 +330,7 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         Assert.DoesNotContain("You do not belong to", await later.GetStringAsync(Page));
 
         // without the right to use mail where they are now: the page with the companies
-        await WorkAsync((_, db) => db.UserRoles.IgnoreQueryFilters().Where(r => r.UserId == member.Id && r.Role!.TenantId == north).ExecuteDeleteAsync());
-        site.Services.GetRequiredService<SessionCache>().InvalidateUser(member.Id);
+        await WithoutRolesAsync(member, north);
         Assert.Equal(Page, await LeadsToAsync(ann, "/t/" + slug));
     }
 
@@ -516,7 +563,8 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
     {
         const string evil = "<b>Nord</b> & \"Süd\" <script>alert(1)</script>";
         long marked = await CompanyAsync(evil, exact: true);
-        User person = await PersonAsync(marked, "cem");
+        User person = await PersonAsync(marked, "cem"), idle = await PersonAsync(marked, "ida");
+        await WithoutRolesAsync(idle, marked);
         HttpClient browser = await SignedInAsync(person);
 
         async Task HoldsAsTextAsync(HttpClient who, string page, string start, string end)
@@ -527,11 +575,11 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
             Assert.Contains(evil, WebUtility.HtmlDecode(Between(html, start, end)));
         }
 
-        await HoldsAsTextAsync(browser, "/Account", Line, "</a>");
+        await HoldsAsTextAsync(await SignedInAsync(idle), "/Account", Line, "</a>");
+        await HoldsAsTextAsync(browser, "/Account", Switch, "</button>");
         await HoldsAsTextAsync(browser, Page, "mm-company-card", "</section>");
         await JoinAsync(person, await CompanyAsync("Second"));
-        await HoldsAsTextAsync(browser, "/Account", Switch, "</button>");
-        await HoldsAsTextAsync(browser, "/Account", Popup, "</form>");
+        await HoldsAsTextAsync(browser, "/Account", Group, "</form>");
         await HoldsAsTextAsync(browser, "/Account", "mm-topbar-company", "</button>");
 
         HttpClient admin = site.Browser();
@@ -728,7 +776,7 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         html = await browser.GetStringAsync(Page);
         Assert.Contains($"You left {await NameAsync(south)}.", html);
         Assert.DoesNotContain(">" + await NameAsync(south) + "<", html);
-        Assert.Contains(Line, html);   // one company is left: a line again
+        Assert.DoesNotContain(Group, html);   // one company is left: nothing to choose
         Assert.False(await BelongsAsync(person, south));
     }
 
@@ -928,6 +976,12 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         return browser;
     }
 
+    private async Task WithoutRolesAsync(User person, long company)
+    {
+        await WorkAsync((_, db) => db.UserRoles.IgnoreQueryFilters().Where(r => r.UserId == person.Id && r.Role!.TenantId == company).ExecuteDeleteAsync());
+        site.Services.GetRequiredService<SessionCache>().InvalidateUser(person.Id);
+    }
+
     /// <summary>Opens an address the way a browser does it for a person.</summary>
     private static Task<HttpResponseMessage> VisitAsync(HttpClient browser, string address, string? accept = "text/html,application/xhtml+xml,*/*;q=0.8", string? purpose = null)
     {
@@ -999,10 +1053,20 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
 
     /// <summary>The companies of the popup, and which one is marked.</summary>
     private static List<(long Id, bool IsOpen)> Choices(string html)
-        => ChoiceRegex().Matches(Between(html, Popup, "</body>")).Select(m => (long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), m.Groups[2].Value == "true")).ToList();
+        => !html.Contains(Group, StringComparison.Ordinal) ? [] : ChoiceRegex().Matches(Between(html, Group, "</div>")).Select(m => (long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), m.Groups[2].Value == "true")).ToList();
 
-    /// <summary>What stands below the name of the open company; null: nothing.</summary>
-    private static string? SecondLine(string html, string start, string end) => Small(Between(html, start, end)).SingleOrDefault();
+    /// <summary>What stands below the names of the companies in the popup.</summary>
+    private static List<string> Lines(string html) => Small(Between(html, Group, "</div>"));
+
+    /// <summary>What the switcher at the foot of the menu says: the company, and the area.</summary>
+    private static (string Company, string Area) Place(string html)
+    {
+        string button = Between(html, Switch, "</button>");
+        return (Small(button).Single(), Regex.Match(button, "class=\"mat-switcher__name\">([^<]*)<").Groups[1].Value);
+    }
+
+    /// <summary>The areas of the popup, in their order.</summary>
+    private static List<string> Areas(string html) => Regex.Matches(Between(html, Popup, "</body>"), "data-nav-set=\"([a-z]+)\"").Select(m => m.Groups[1].Value).ToList();
 
     private static List<string> Small(string html) => Regex.Matches(html, "<small[^>]*>(.*?)</small>").Select(m => WebUtility.HtmlDecode(m.Groups[1].Value)).ToList();
 

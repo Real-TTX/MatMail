@@ -307,6 +307,7 @@ public partial class ToolkitTests
         IReadOnlyList<NavSet> menus = ShellMenusOfASystemAdministrator();
 
         Assert.Equal(["mail", "account", "admin", "platform"], menus.Select(m => m.Id));   // from the everyday to the whole installation
+        Assert.Equal(["admin", "platform"], menus.Where(m => m.Last).Select(m => m.Id));   // below the companies in the popup of the switcher (SHELL-15)
         foreach (NavSet menu in menus)
         {
             Assert.True(toolkit.HasIcon(menu.Icon), $"menu {menu.Id}: icon {menu.Icon}");

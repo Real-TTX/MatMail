@@ -1,0 +1,55 @@
+@model (IReadOnlyList<NavSet> Menus, NavSet Current)
+@inject ShellCompanies Companies
+@inject Toolkit Toolkit
+@*
+    The popup of the switcher (SHELL-15), once at the end of the page: the button at the foot of the menu and the company in the top bar open the same. First the
+    areas of the person, then the companies, last what concerns the open company and the platform. Changing the company changes what the whole app shows, so every
+    company is the button of a form; an area is a link to its start page, and the page that loads draws its own menu.
+*@
+@{
+    var companies = Companies.Choices();
+    var open = companies.Count <= ShellCompanies.ShownAtOnce;
+
+    void Entry(NavSet menu)
+    {
+        <a class="mat-menu__item" href="@menu.Href" role="menuitemradio" aria-checked="@(menu == Model.Current ? "true" : "false")" data-nav-set="@menu.Id" data-nav-title="@menu.Title" @(menu.NeedsAttention ? Html.Raw("data-nav-attention") : null)>
+            @Toolkit.Icon(menu.Icon)<span>@menu.Title</span>
+            @if (menu.NeedsAttention) { <span class="mat-nav__badge mat-nav__badge--dot mat-nav__badge--warn"><span class="mat-sr-only">@L["needs attention"]</span></span> }
+            @Toolkit.Icon("check", "mat-menu__check")
+        </a>
+    }
+}
+<div class="mat-menu mm-switch-menu" id="nav-switch-menu" role="menu" aria-label="@L["Area"]" data-nav-scope="mat-nav" hidden>
+    @foreach (var menu in Model.Menus.Where(m => !m.Last))
+    {
+        Entry(menu);
+    }
+    @if (companies.Count > 1)
+    {
+        <button type="button" class="mat-menu__item mat-menu__parent" role="menuitem" aria-expanded="@(open ? "true" : "false")" aria-controls="nav-switch-companies" data-nav-group>
+            @Toolkit.Icon("building")<span>@L["Company"]</span>@Toolkit.Icon("chevron-down", "mat-menu__chev")
+        </button>
+        <div class="mat-menu__sub" id="nav-switch-companies" role="group" aria-label="@L["Company"]" hidden="@(!open)">
+            @foreach (var company in companies)
+            {
+                <form class="mat-menu__form" method="post" action="/Account/SwitchTenant">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="tenantId" value="@company.Id" />
+                    <input type="hidden" name="returnUrl" value="@Companies.ReturnUrl" />
+                    <button type="submit" class="mat-menu__item mat-menu__item--sub" role="menuitemradio" aria-checked="@(company.IsOpen ? "true" : "false")">
+                        <span>@company.Name@if (company.Line is not null) {<small class="mm-menu-line">@company.Line</small>}</span>
+                        @Toolkit.Icon("check", "mat-menu__check")
+                    </button>
+                </form>
+            }
+        </div>
+    }
+    @if (Companies.Invitations is not null)
+    {
+        <a class="mat-menu__item" role="menuitem" href="/Account/Companies">@Toolkit.Icon("bell")<span>@L["Open invitations"]</span>@Companies.Invitations.Html()</a>
+    }
+    @foreach (var menu in Model.Menus.Where(m => m.Last))
+    {
+        Entry(menu);
+    }
+</div>

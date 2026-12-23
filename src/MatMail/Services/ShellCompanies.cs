@@ -3,17 +3,20 @@ using Microsoft.Extensions.Localization;
 
 namespace MatMail.Services;
 
-/// <summary>A company in the popup under the logo.</summary>
+/// <summary>A company in the popup of the switcher.</summary>
 /// <param name="Line">What tells it apart: the own address there, else the role; "as platform administrator" where the person does not belong.</param>
 public sealed record ShellCompany(long Id, string Name, string? Line, bool IsOpen);
 
 /// <summary>
 /// What the shell says about the person and their companies: who they are (the address they sign in with), where they work, what they are there, and where
-/// else they may go. All of it comes from the session (<see cref="CurrentUser"/>), so no page has to pass anything. The button of the person, the line under
-/// the logo, the popup, the top bar and the bar in a foreign company read it here.
+/// else they may go. All of it comes from the session (<see cref="CurrentUser"/>), so no page has to pass anything. The button of the person, the switcher at
+/// the foot of the menu with its popup, the top bar and the bar in a foreign company read it here.
 /// </summary>
 public sealed class ShellCompanies(CurrentUser user, IHttpContextAccessor http, IStringLocalizer<SharedResource> l)
 {
+    /// <summary>So many companies stand open in the popup; with more the entry "Company" opens them.</summary>
+    public const int ShownAtOnce = 5;
+
     private PathString Path => http.HttpContext?.Request.Path ?? default;
 
     /// <summary>A page of the platform is about all companies, whichever one the session has open.</summary>
@@ -24,13 +27,8 @@ public sealed class ShellCompanies(CurrentUser user, IHttpContextAccessor http, 
 
     public string Name => IsPlatform ? l["All companies"].Value : user.TenantName ?? string.Empty;
 
-    /// <summary>
-    /// The line below the name of the open company, only when it says something the rest of the shell does not: that the person merely looks in, the address
-    /// they have there instead of the one of their account, or that they may do more there than mail.
-    /// </summary>
-    public string? Line => IsPlatform ? null
-        : user.IsInForeignCompany ? AsPlatformAdministrator
-        : AddressHere ?? (user.CanAdminister ? Role : null);
+    /// <summary>There is something about the companies to choose or to answer: the popup offers it, and where the menu is a drawer the top bar opens it.</summary>
+    public bool HasSwitch => user.HasSeveralCompanies || Invitations is not null;
 
     public string AsPlatformAdministrator => l["As platform administrator"].Value;
 
@@ -74,8 +72,6 @@ public sealed class ShellCompanies(CurrentUser user, IHttpContextAccessor http, 
             : path.StartsWithSegments("/Account") ? path.Value!
             : path.StartsWithSegments("/Admin") ? "/Admin"
             : "/Mail";
-
-    private string? AddressHere => user.Companies.FirstOrDefault(c => c.Id == user.TenantId)?.Address is { } address && !address.Equals(Account, StringComparison.OrdinalIgnoreCase) ? address : null;
 
     /// <summary>In the popup every company has a line: there they are told apart.</summary>
     private string? LineOf(CompanyChoice company) => company.Address ?? NullIfEmpty(Names(company.Roles));

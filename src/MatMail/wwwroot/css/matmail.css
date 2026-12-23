@@ -26,10 +26,14 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
    so that the bar and the chips are children of the list as the toolkit expects them: in its order and with its gap (LIST-01). */
 .mm-toolbar { display: contents; }
 
-/* ---- The company: under the logo, in the top bar, in its popup, and the bar of a company somebody only looks into ---- */
-.mm-ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ---- The company: in the switcher at the foot of the menu, in its popup, in the top bar, and the bar of a company somebody only looks into ---- */
 /* Where one is and who one is are what these two are for: a name gets a second line before it is cut. */
-#company-switch .mat-switcher__name, .mm-company .mat-switcher__name, .mat-user__name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+.mat-nav__foot .mat-switcher__text small, .mm-company .mat-switcher__name, .mat-user__name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; overflow-wrap: anywhere; }
+/* The company above the area is a name and no label: it has the colour of the text. */
+.mat-nav__foot .mat-switcher__text small { color: var(--mat-text); line-height: 1.35; }
+/* The arrow stands closer than usual, as the one of the person below: more names fit in one line then. */
+.mat-nav__foot .mat-switcher { padding-right: var(--mat-space-2); }
+.mat-nav__foot .mat-switcher__chev { margin-left: calc(var(--mat-space-3) * -1); }
 .mat-nav__account .mat-user { gap: var(--mat-space-2); padding-right: var(--mat-space-2); }
 /* The arrow stands beside the name: the address below it gets the whole width. */
 .mat-nav__account .mat-user__text { flex: 1 1 auto; }
@@ -38,21 +42,15 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 /* The button cuts, its menu says it all. */
 #user-menu .mat-menu__head > div { min-width: 0; }
 #user-menu .mat-menu__head :is(strong, small) { white-space: normal; overflow-wrap: anywhere; }
-/* The arrow stands closer than usual: the address below the name just fits then. */
-#company-switch .mat-switcher__chev { margin-left: calc(var(--mat-space-2) * -1); }
-:is(#company-switch, .mm-company) .mat-switcher__text small { line-height: 1.4; }
-#company-switch .mat-switcher__icon { position: relative; }
-#company-switch .mat-nav__badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; box-shadow: 0 0 0 2px var(--mat-surface); }
 /* One company, nothing to choose: a line that says where one is, not a button. */
 .mat-switcher.mm-company { background: transparent; border-color: transparent; box-shadow: none; text-decoration: none; cursor: pointer; }
 .mat-switcher.mm-company:hover { background: var(--mat-surface-3); }
 
-.mm-company-menu { width: max-content; max-width: min(22rem, 100vw - 2rem); }
-.mm-company-menu .mat-menu__item { padding-block: var(--mat-space-2); line-height: 1.3; }
-.mm-company-menu .mat-menu__item > span { min-width: 0; overflow-wrap: anywhere; }
+.mm-switch-menu { width: max-content; max-width: min(22rem, 100vw - 2rem); }
+.mm-switch-menu .mat-menu__item--sub { padding-block: var(--mat-space-1); line-height: 1.3; }
+.mm-switch-menu .mat-menu__item > span:not([class]) { min-width: 0; overflow-wrap: anywhere; }
 /* The open one is the strongest line of the popup: the colour of the brand is weaker than the text on a dark page. */
-.mm-company-menu .mat-menu__item:is([aria-checked="true"], [aria-current="page"]) { font-weight: 700; color: var(--mat-text); }
-.mm-company-menu .mat-menu__item[aria-current="page"] .mat-menu__check { visibility: visible; }
+.mm-switch-menu .mat-menu__item[aria-checked="true"] { font-weight: 700; color: var(--mat-text); }
 .mm-menu-line { display: block; color: var(--mat-text-muted); font-size: var(--mat-fs-xs); font-weight: 400; }
 
 /* Where the menu is a drawer the bar on top says it instead: the way back, and the company if there is a choice. */

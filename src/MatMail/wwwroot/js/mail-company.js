@@ -106,7 +106,7 @@
     });
   }
 
-  // The popup under the logo changes the company with a form: what is being written is kept first.
+  // The popup of the switcher changes the company with a form: what is being written is kept first.
   doc.addEventListener("submit", function (e) {
     var form = e.target;
     var action = new URL(form.getAttribute("action") || "", window.location.href).pathname;

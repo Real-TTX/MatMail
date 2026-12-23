@@ -39,22 +39,12 @@
     var menus = Menus.ForUser();
     var current = ShellMenus.Current(menus, path);
     var active = ViewData["ActiveHref"] as string ?? ShellMenus.ActiveHref(menus, path);
-    var hasSwitcher = menus.Count > 1;
+    var hasSwitcher = menus.Count > 1 || Companies.HasSwitch;
 
     // The name of the brand is the name of the installed app; the title says the page and, with several companies, the company.
     var head = new HeadModel(Companies.TitleOf(pageTitle), brand.Name ?? Ui.App.Name, brandColor, isMail);
     var displayName = CurrentUser.DisplayName ?? CurrentUser.AccountName ?? "?";
     var culture = global::System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-
-    // An entry of the popup of the switcher. A menu with a start page is a link: the page that loads draws its own menu (a button would only swap the items).
-    void MenuEntry(NavSet menu)
-    {
-        <a class="mat-menu__item" href="@menu.Href" role="menuitemradio" aria-checked="@(menu == current ? "true" : "false")" data-nav-set="@menu.Id" data-nav-title="@menu.Title" @(menu.NeedsAttention ? Html.Raw("data-nav-attention") : null)>
-            @Toolkit.Icon(menu.Icon)<span>@menu.Title</span>
-            @if (menu.NeedsAttention) { <span class="mat-nav__badge mat-nav__badge--dot mat-nav__badge--warn"><span class="mat-sr-only">@L["needs attention"]</span></span> }
-            @Toolkit.Icon("check", "mat-menu__check")
-        </a>
-    }
 }
 <!DOCTYPE html>
 <html lang="@culture" data-app="matmail" data-look="airy" data-company="@CurrentUser.TenantId" data-theme="@(theme.UserHasMode || theme.Mode != "system" ? theme.Mode : null)" data-accent="@accent" data-text-size="@theme.TextSize" data-density="@theme.Density" data-previews="@(theme.ShowPreviews ? "on" : "off")" data-reading-pane="@theme.ReadingPane" data-conversations="@(theme.ConversationView ? "on" : "off")" data-time-zone="@theme.UserTimeZone" @Toolkit.LanguageAttributes(L)>
@@ -82,8 +72,6 @@
                 </a>
                 <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-nav__close" data-nav-close aria-label="@L["Close"]">@Toolkit.Icon("x")</button>
             </div>
-
-            <partial name="_CompanySwitch" />
 
             @* A menu with a start page has a panel only while it is the current one: choosing it in the switcher loads its page *@
             @foreach (var menu in menus.Where(m => m == current || !m.HasStartPage))
@@ -152,17 +140,7 @@
             }
 
             <div class="mat-nav__foot">
-                @if (hasSwitcher)
-                {
-                    <div class="mat-nav__switch mat-nav__switch--foot">
-                        <button type="button" class="mat-switcher" data-menu-toggle="nav-switch-menu" data-menu-place="top" aria-haspopup="menu" aria-expanded="false">
-                            <span class="mat-switcher__icon">@Toolkit.Icon(current.Icon)</span>
-                            <span class="mat-switcher__text"><small>@L["Area"]</small><span class="mat-switcher__name">@current.Title</span></span>
-                            @Toolkit.Icon("chevron-up", "mat-switcher__chev")
-                            <span class="mat-switcher__dot" hidden="@(!menus.Any(m => m != current && m.NeedsAttention))"></span>
-                        </button>
-                    </div>
-                }
+                <partial name="_MenuSwitch" model="(menus, current)" />
                 <div class="mat-nav__account">
                     <button type="button" class="mat-user" data-menu-toggle="user-menu" aria-haspopup="menu" aria-expanded="false" title="@Companies.Account">
                         <span class="mat-avatar" aria-hidden="true">@Ui.Initials(displayName)</span>
@@ -216,10 +194,10 @@
                     @* Beside a drawer there is no room for the breadcrumb: the page above this one is the way back, the title stands below. *@
                     <a class="mat-btn mat-btn--ghost mm-back" href="@parentHref">@Toolkit.Icon("back")<span class="mat-truncate">@crumbs[^2]</span></a>
                 }
-                @if (CurrentUser.HasCompanySwitch)
+                @if (Companies.HasSwitch)
                 {
-                    @* While the menu is a drawer, the company stands in the bar; it opens the same popup as the button under the logo. *@
-                    <button type="button" class="mat-btn mat-btn--ghost mm-topbar-company @(Companies.ShowsBar ? "mm-topbar-company--in-bar" : "")" data-menu-toggle="company-menu" data-menu-place="bottom" aria-haspopup="menu" aria-expanded="false" aria-label="@Companies.Label" title="@Companies.Name">
+                    @* While the menu is a drawer, the company stands in the bar; it opens the same popup as the switcher at the foot of the menu. *@
+                    <button type="button" class="mat-btn mat-btn--ghost mm-topbar-company @(Companies.ShowsBar ? "mm-topbar-company--in-bar" : "")" data-menu-toggle="nav-switch-menu" data-menu-place="bottom" aria-haspopup="menu" aria-expanded="false" aria-label="@Companies.Label" title="@Companies.Name">
                         @Toolkit.Icon(Companies.IsPlatform ? "layers" : "building")<span class="mat-truncate">@Companies.Name</span>@Companies.Invitations?.Html()@Toolkit.Icon("chevron-down", "mat-switcher__chev")
                     </button>
                 }
@@ -292,17 +270,7 @@
 
     @if (hasSwitcher)
     {
-        <div class="mat-menu" id="nav-switch-menu" role="menu" aria-label="@L["Area"]" data-nav-scope="mat-nav" hidden>
-            @foreach (var menu in menus)
-            {
-                MenuEntry(menu);
-            }
-        </div>
-    }
-
-    @if (CurrentUser.HasCompanySwitch)
-    {
-        <partial name="_CompanyMenu" />
+        <partial name="_MenuSwitchPopup" model="(menus, current)" />
     }
 
     <script src="~/matui/matui.js" asp-append-version="true"></script>

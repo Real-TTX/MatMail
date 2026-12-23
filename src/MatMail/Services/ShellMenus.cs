@@ -5,8 +5,9 @@ namespace MatMail.Services;
 
 /// <summary>
 /// The menus of the shell (SHELL-15): Mail (the web client draws its folders itself), the own account, the administration of the open tenant and the
-/// platform. What a person sees depends on what they may do; with more than one menu the switcher at the foot appears. The pages know which menu they
-/// belong to by their address. The words are those of the pages: menu entry, title and last crumb say the same.
+/// platform. What a person sees depends on what they may do; with more than one menu the switcher at the foot offers them, and the companies between the
+/// own ones and the administration (<see cref="ShellCompanies"/>). The pages know which menu they belong to by their address. The words are those of the
+/// pages: menu entry, title and last crumb say the same.
 /// </summary>
 public sealed class ShellMenus(CurrentUser user, ShellCompanies companies, IStringLocalizer<SharedResource> l)
 {
@@ -74,7 +75,7 @@ public sealed class ShellMenus(CurrentUser user, ShellCompanies companies, IStri
             ("/Admin/Logs", "activity", l["Activity log"].Value, Permissions.LogsView, false),
             ("/Admin/Branding", "image", l["Branding"].Value, Permissions.BrandingManage, false),
             ("/Admin/Security", "lock", l["Security"].Value, Permissions.SecurityManage, false));
-        return new NavSet(AdminId, l["Administration"].Value, "settings", groups, Href: "/Admin");
+        return new NavSet(AdminId, l["Administration"].Value, "settings", groups, Href: "/Admin", Last: true);
     }
 
     /// <summary>
@@ -104,7 +105,7 @@ public sealed class ShellMenus(CurrentUser user, ShellCompanies companies, IStri
                 new(l["Backups"].Value, "/Platform/Backup", "archive"),
                 new(l["Platform administrators"].Value, "/Platform/Administrators", "shield"),
             ]),
-        ], Href: "/Platform");
+        ], Href: "/Platform", Last: true);
 
     private NavSet Account()
     {

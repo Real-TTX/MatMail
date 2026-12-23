@@ -1,0 +1,30 @@
+@model (IReadOnlyList<NavSet> Menus, NavSet Current)
+@inject ShellCompanies Companies
+@inject Toolkit Toolkit
+@*
+    The switcher at the foot of the menu, above the person: where one is. The company stands above the name of the area; its popup (_MenuSwitchPopup) offers
+    the areas and, with several companies, those. With one area and one company there is nothing to choose: a line that says the company. Without scripts no
+    popup opens: the page with the companies is a link then.
+*@
+<div class="mat-nav__switch mat-nav__switch--foot">
+    @if (Model.Menus.Count > 1 || Companies.HasSwitch)
+    {
+        <button type="button" class="mat-switcher" id="nav-switch" data-menu-toggle="nav-switch-menu" data-menu-place="top" aria-haspopup="menu" aria-expanded="false" title="@Companies.Name">
+            <span class="mat-switcher__icon">@Toolkit.Icon(Model.Current.Icon)</span>
+            <span class="mat-switcher__text"><small>@Companies.Name</small><span class="mat-switcher__name">@Model.Current.Title</span></span>
+            @Toolkit.Icon("chevron-up", "mat-switcher__chev")
+            <span class="mat-switcher__dot" hidden="@(Companies.Invitations is null && !Model.Menus.Any(m => m != Model.Current && m.NeedsAttention))"></span>
+        </button>
+        if (Companies.HasSwitch)
+        {
+            <noscript><a class="mat-nav__item" href="/Account/Companies">@Toolkit.Icon("building")<span>@L["Companies and mailboxes"]</span></a></noscript>
+        }
+    }
+    else
+    {
+        <a class="mat-switcher mm-company" href="/Account/Companies" title="@Companies.Name">
+            <span class="mat-switcher__icon">@Toolkit.Icon("building")</span>
+            <span class="mat-switcher__text"><span class="mat-switcher__name">@Companies.Name</span></span>
+        </a>
+    }
+</div>

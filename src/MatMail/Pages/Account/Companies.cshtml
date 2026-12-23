@@ -136,7 +136,8 @@
                     {
                         <form method="post" asp-page-handler="AddMe">
                             <input type="hidden" name="tenantId" value="@card.Id" />
-                            <mm-button variant="secondary" small="true" icon="user-plus">@L["Add me"]</mm-button>
+                            <mm-button variant="secondary" small="true" icon="user-plus" confirm-ok='@L["Add me"]'
+                                       confirm='@string.Format(L["Add yourself to {0} as an administrator?"].Value, card.Name)'>@L["Add me"]</mm-button>
                         </form>
                     }
                     @if (card.IsGuest)

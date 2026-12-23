@@ -700,6 +700,7 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         Assert.True(html.IndexOf(await NameAsync(foreign), html.IndexOf("mm-company-card", StringComparison.Ordinal), StringComparison.Ordinal) < html.LastIndexOf("mm-company-card", StringComparison.Ordinal));   // first
         Assert.Contains("As platform administrator", card);
         Assert.Contains("handler=AddMe", card);
+        Assert.Contains($"data-confirm=\"Add yourself to {await NameAsync(foreign)} as an administrator?\"", card);   // like the page of the platform
         Assert.DoesNotContain("Guest", card);
         Assert.DoesNotContain("handler=Leave", card);
         Assert.Equal(foreign.ToString(CultureInfo.InvariantCulture), Field(card, "tenantId"));

@@ -279,6 +279,7 @@ html[data-previews="off"] .mail-row__snippet { display: none; }
 .reader__detail-label { flex: none; width: 5.5rem; color: var(--mat-text-muted); }
 .reader__banner { display: flex; align-items: center; gap: var(--mat-space-3); margin: var(--mat-space-4) 0 var(--mat-space-1); padding: var(--mat-space-3) var(--mat-space-4); border-radius: var(--mat-radius); background: var(--mat-warning-bg); color: var(--mat-warning-text); font-size: var(--mat-fs-sm); flex-wrap: wrap; }
 .reader__banner .mat-btn { color: var(--mat-text); }
+.reader__banner > span { max-width: calc(100% - 2.5rem); }   /* a long text wraps beside its icon, not below it */
 /* The mail itself: a sandboxed frame. It is the one place that stays white in the dark theme when the mail has colours of its own (COLOR-07). */
 .reader__body { display: block; width: 100%; margin: var(--mat-space-1) 0 0; min-height: 64px; border: 0; border-radius: var(--mat-radius); background: transparent; color-scheme: light; }
 .reader__fit { display: block; margin: var(--mat-space-2) 0 0 auto; }

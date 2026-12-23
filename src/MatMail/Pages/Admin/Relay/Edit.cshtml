@@ -15,7 +15,7 @@
                   help='@L["One device (192.168.1.20) or a whole network (192.168.1.0/24)."]' />
         <mm-field asp-for="Input.AllowedSenderDomains" kind="textarea" rows="2" label='@L["Sender domains"]' placeholder="example.com"
                   help='@L["One per line. Empty: all domains of the company."]' />
-        <mm-picker asp-for="Input.SendAccountId" asp-items="Model.AccountItems" label='@L["Sent through"]' placeholder='@L["Automatic"]'
+        <mm-picker asp-for="Input.SendAccountId" asp-items="Model.AccountItems" label='@L["Send through"]' placeholder='@L["Automatic"]'
                    help='@L["Automatic: the account that belongs to the sender."]' />
         <mm-field asp-for="Input.IsEnabled" kind="checkbox" label='@L["Active"]' />
         <mm-field asp-for="Input.Notes" kind="textarea" rows="2" label='@L["Notes"]' />
@@ -28,7 +28,7 @@
     </mm-form-section>
 
     <mm-button-row>
-        <mm-button variant="primary" type="submit" icon="save">@L["Save"]</mm-button>
+        <mm-button variant="primary" type="submit" icon="@(Model.IsEdit ? "save" : "plus")">@(Model.IsEdit ? L["Save"] : L["Add rule"])</mm-button>
         <mm-button variant="secondary" href="/Admin/Relay" icon="back">@L["Back"]</mm-button>
         <mm-button-spacer />
         @if (Model.IsEdit)

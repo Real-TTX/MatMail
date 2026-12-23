@@ -26,12 +26,12 @@
         {
             <mm-alert kind="@(known.LastSyncOk == false ? "danger" : "ok")" title='@L["Last comparison"]'>
                 @Fmt.DateTimeText(known.LastSyncDate)
-                @if (!string.IsNullOrEmpty(known.LastSyncMessage)) { <span> – @LogTexts.ShowAll(known.LastSyncMessage, L)</span> }
+                @if (!string.IsNullOrEmpty(known.LastSyncMessage)) { <span>–</span> <partial name="_StoredText" model="new StoredText(known.LastSyncMessage)" /> }
             </mm-alert>
         }
         else if (known.LastCheckOk == false)
         {
-            <mm-alert kind="danger" title='@L["Last check"]'>@LogTexts.ShowAll(known.LastCheckMessage, L) <span class="mat-muted mat-nowrap">@Fmt.DateTimeText(known.LastCheckDate)</span></mm-alert>
+            <mm-alert kind="danger" title='@L["Last check"]'>@Fmt.DateTimeText(known.LastCheckDate) – <partial name="_StoredText" model="new StoredText(known.LastCheckMessage)" /></mm-alert>
         }
     }
 
@@ -138,7 +138,7 @@
     <mm-button-row>
         @if (Model.MayChange)
         {
-            <mm-button variant="primary" type="submit" icon="save">@L["Save"]</mm-button>
+            <mm-button variant="primary" type="submit" icon="@(Model.IsEdit ? "save" : "plus")">@(Model.IsEdit ? L["Save"] : L["Add directory"])</mm-button>
         }
         <mm-button variant="secondary" href="/Admin/Directories" icon="back">@L["Back"]</mm-button>
         @if (Model.MayChange)

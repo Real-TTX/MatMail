@@ -90,7 +90,7 @@
     </mm-form-section>
 
     <mm-button-row>
-        <mm-button variant="primary" type="submit" icon="save">@L["Save"]</mm-button>
+        <mm-button variant="primary" type="submit" icon="@(Model.IsEdit ? "save" : "plus")">@(Model.IsEdit ? L["Save"] : L["Add account"])</mm-button>
         <mm-button variant="secondary" href="/Admin/Accounts" icon="back">@L["Back"]</mm-button>
         <mm-button variant="secondary" type="submit" handler="Test" icon="plug">@L["Test connection"]</mm-button>
         <mm-button-spacer />

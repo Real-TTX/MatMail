@@ -51,6 +51,29 @@ public sealed partial class EveryPageTests(PlatformFactory site) : PeoplePagesFi
         AssertVisited(walk, [.. PlatformPages, "/Admin", "/Admin/Users", "/Account"]);
     }
 
+    /// <summary>The button at the end of the way says the same as the one that led there.</summary>
+    [DbFact]
+    public async Task The_button_of_a_page_that_adds_something_reads_like_its_title()
+    {
+        (Company company, User jana) = await EverythingAsync();
+        await AssertAsync(company.Browser, "/Admin/Users/New", "/Admin/Mailboxes/Edit", "/Admin/Domains/Edit", "/Admin/Accounts/Edit", "/Admin/Directories/Edit", "/Admin/Roles/Edit",
+            "/Admin/Signatures/Edit", "/Admin/Templates/Edit", "/Admin/Relay/Edit");
+        await AssertAsync(await SignedInAsync(jana.Email!, Password), "/Account/Rules/Edit");
+        await AssertAsync(await SignedInAsync(PlatformFactory.AdminUser, Password), "/Platform/Tenants/Edit", "/Platform/Backup/Plan", "/Platform/Backup/Target");
+
+        static async Task AssertAsync(HttpClient browser, params string[] pages)
+        {
+            foreach (string page in pages)
+            {
+                string html = await browser.GetStringAsync(page);
+                string title = Text(Regex.Match(html, "<h1[^>]*>(.*?)</h1>", RegexOptions.Singleline)), button = Text(Regex.Match(html, "<button[^>]*mat-btn--primary[^>]*>(.*?)</button>", RegexOptions.Singleline));
+                Assert.Equal((page, title), (page, button));
+            }
+        }
+
+        static string Text(Match part) => WebUtility.HtmlDecode(Regex.Replace(part.Groups[1].Value, "<[^>]+>", " ")).Trim();
+    }
+
     private static void AssertVisited(Walk walk, string[] pages) => Assert.Equal([], pages.Where(page => !walk.Pages.Contains(page)));
 
     private static readonly string[] AccountPages =

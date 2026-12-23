@@ -29,6 +29,10 @@ public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser curr
     /// </summary>
     public IReadOnlyList<string> Locked { get; private set; } = [];
 
+    /// <summary>Why a box cannot be changed: the first of the two reasons for all of them, the second at the box itself.</summary>
+    public bool LacksSome => Locked.Any(p => !currentUser.Can(p));
+    public bool IsKept(string permission) => Locked.Contains(permission) && currentUser.Can(permission);
+
     /// <summary>Binding a role to two-factor authentication is a security rule: whoever manages roles but not security sees the box and cannot change it.</summary>
     public bool CanSetTwoFactor => currentUser.Can(Services.Permissions.SecurityManage);
 

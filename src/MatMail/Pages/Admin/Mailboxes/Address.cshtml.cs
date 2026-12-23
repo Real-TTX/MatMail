@@ -26,6 +26,9 @@ public class AddressModel(MailboxService mailboxes, AccountNames names, PeopleSe
     public bool CanRegisterDomain => currentUser.Can(Permissions.DomainsManage);
     public IReadOnlyList<SelectListItem> AccountItems { get; private set; } = [];
 
+    /// <summary>The domain the examples name: the first one of the company.</summary>
+    public string Domain { get; private set; } = "example.com";
+
     /// <summary>Somebody of this company signs in with the address: they need another e-mail first.</summary>
     public PersonName? Holder { get; private set; }
     public bool CanOpenHolder => currentUser.Can(Permissions.UsersManage);
@@ -118,6 +121,7 @@ public class AddressModel(MailboxService mailboxes, AccountNames names, PeopleSe
         MailboxName = _mailbox.Name;
         _addresses = await mailboxes.ListAddressesAsync(MailboxId, HttpContext.RequestAborted);
         AccountItems = (await mailboxes.ListSendAccountsAsync(HttpContext.RequestAborted)).Select(a => new SelectListItem($"{a.Name} ({a.Detail})", a.Id.ToString())).ToList();
+        Domain = (await mailboxes.ListDomainsAsync(HttpContext.RequestAborted)).FirstOrDefault() ?? Domain;
         return !IsEdit || _addresses.Any(a => a.Id == Id);
     }
 }

@@ -3,6 +3,7 @@ using System.Text.Json;
 using MatMail.Configuration;
 using MatMail.Data;
 using MatMail.Messaging;
+using MatMail.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
@@ -61,7 +62,9 @@ public sealed class PushPlanner(MatMailDbContext db, IStringLocalizerFactory loc
 
         long[] userIds = owners.Values.Where(o => o is not null).Select(o => o!.Value).Concat(readers.SelectMany(g => g)).Distinct().ToArray();
 
-        // Only people who could sign in now (SignInService.CanSignInAsync): a device outlives the account it was registered with.
+        // Only people who could sign in now (SignInService.CanSignInAsync): a device outlives the account it was registered with. And only about companies in
+        // which they may use mail: whoever has lost that cannot open the message, and the notification would tell them what is in it.
+        long[] tenantIds = arrivals.Select(a => a.TenantId).Distinct().ToArray();
         var people = await db.Users.AsNoTracking().IgnoreQueryFilters()
             .Where(u => userIds.Contains(u.Id) && u.IsActive && u.DirectoryDisabledDate == null && db.PushSubscriptions.Any(s => s.UserId == u.Id))
             .Where(u => u.IsSystemAdmin || db.Tenants.Any(t => t.Id == u.TenantId && t.IsActive))
@@ -69,28 +72,30 @@ public sealed class PushPlanner(MatMailDbContext db, IStringLocalizerFactory loc
             {
                 u.Id,
                 u.Culture,
+                u.IsSystemAdmin,
+                UsesMailIn = db.UserRoles.IgnoreQueryFilters().Where(r => r.UserId == u.Id && tenantIds.Contains(r.Role!.TenantId) && r.Role.Permissions.Contains(Permissions.MailUse)).Select(r => r.Role!.TenantId).ToList(),
                 HasSeveral = db.TenantMemberships.IgnoreQueryFilters().Any(m => m.UserId == u.Id && m.TenantId != u.TenantId && db.Tenants.Any(t => t.Id == m.TenantId && t.IsActive)),
             })
             .ToDictionaryAsync(u => u.Id, cancel);
         long[] told = people.Keys.ToArray();
         List<PushSubscription> subscriptions = await db.PushSubscriptions.AsNoTracking().Where(s => told.Contains(s.UserId)).ToListAsync(cancel);
 
-        long[] tenantIds = arrivals.Select(a => a.TenantId).Distinct().ToArray();
         Dictionary<long, string> companies = await db.Tenants.AsNoTracking().Where(t => tenantIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, cancel);
 
         var plans = new List<PlannedPush>();
         foreach (PushSubscription subscription in subscriptions)
         {
             // What this device is to be told about: the mailbox it owns, and, when it wants, those it may read.
+            var person = people[subscription.UserId];
             List<Arrival> mine = arrivals.Where(a =>
                 owners.TryGetValue(a.MailboxId, out long? owner)
+                && (person.IsSystemAdmin || person.UsesMailIn.Contains(a.TenantId))
                 && (owner == subscription.UserId || (!subscription.OwnMailboxOnly && readers[a.MailboxId].Contains(subscription.UserId)))).ToList();
             if (mine.Count == 0)
             {
                 continue;
             }
 
-            var person = people[subscription.UserId];
             plans.Add(Compose(subscription, mine, person.HasSeveral ? companies.GetValueOrDefault(mine[^1].TenantId) : null, person.Culture));
         }
 

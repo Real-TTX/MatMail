@@ -267,6 +267,45 @@ public class PushDatabaseTests : IAsyncLifetime
         Assert.Empty(await PlanAsync(message));
     }
 
+    /// <summary>Whoever is not to use mail in a company cannot open the notification, and it would tell them who writes there and what about.</summary>
+    [DbFact]
+    public async Task Whoever_may_not_use_mail_in_the_company_of_the_mailbox_is_told_nothing()
+    {
+        await SubscribeAsync(_seed.Bob, "https://push.example.test/bob", ownMailboxOnly: false);
+        MailMessage shared = await ArriveAsync(_infoInbox, "Customer <c@client.test>", "Question");
+        long own = await _host.ReadAsync(db => db.MailFolders.IgnoreQueryFilters().Where(f => f.MailboxId == _seed.BobMailbox.Id && f.Kind == FolderKind.Inbox).Select(f => f.Id).SingleAsync());
+        MailMessage toBob = await ArriveAsync(own, "Anna <anna@partner.test>", "Offer");
+        Assert.Equal("2 new messages", Payload(Assert.Single(await PlanAsync(shared, toBob))).GetProperty("title").GetString());
+
+        // the right in another company is none here
+        long second = 0;
+        await _host.WriteAsync(async db =>
+        {
+            var other = new Tenant { Name = "Second", Slug = "second" };
+            db.Tenants.Add(other);
+            await db.SaveChangesAsync();
+            second = other.Id;
+            db.TenantMemberships.Add(new TenantMembership { TenantId = second, UserId = _seed.Bob.Id });
+            await db.UserRoles.Where(r => r.UserId == _seed.Bob.Id).ExecuteDeleteAsync();
+        });
+        foreach ((long company, string permission) in new[] { (second, Permissions.MailUse), (_seed.Tenant.Id, Permissions.UsersManage) })
+        {
+            Role role = await _host.CreateRoleAsync(company, "Role " + permission, requiresTwoFactor: false, permission);
+            await _host.WriteAsync(db =>
+            {
+                db.UserRoles.Add(new UserRole { UserId = _seed.Bob.Id, RoleId = role.Id });
+                return Task.CompletedTask;
+            });
+        }
+
+        Assert.Empty(await PlanAsync(shared));
+        Assert.Empty(await PlanAsync(toBob));
+
+        // a platform administrator needs no role anywhere
+        await _host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Id == _seed.Bob.Id)).IsSystemAdmin = true);
+        Assert.Single(await PlanAsync(shared, toBob));
+    }
+
     [DbFact]
     public async Task The_notification_opens_its_company_and_names_it_only_for_people_with_several()
     {
@@ -341,6 +380,7 @@ public class PushDatabaseTests : IAsyncLifetime
             var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
             company = (await scope.ServiceProvider.GetRequiredService<TenantService>().CreateAsync("Other company", null)).Tenant!.Id;
             db.TenantMemberships.Add(new TenantMembership { TenantId = company, UserId = _seed.Alice.Id });
+            db.UserRoles.Add(new UserRole { UserId = _seed.Alice.Id, RoleId = await db.Roles.IgnoreQueryFilters().Where(r => r.TenantId == company && r.Name == TenantService.UserRoleName).Select(r => r.Id).SingleAsync() });
             await db.SaveChangesAsync();
             Mailbox box = await scope.ServiceProvider.GetRequiredService<MailboxService>().CreateMailboxAsync("Alice", MailboxType.Personal, _seed.Alice.Id, company);
             inbox = await db.MailFolders.IgnoreQueryFilters().Where(f => f.MailboxId == box.Id && f.Kind == FolderKind.Inbox).Select(f => f.Id).SingleAsync();

@@ -434,6 +434,7 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
             Assert.Equal(UserService.MoreRights, await users.UpdateAsync(company.Ada.Id, new UserInput { DisplayName = "Ada", Email = company.Ada.Email, Password = "Another-Pw-123", IsActive = true }));
             Assert.Equal(UserService.MoreRights, await users.DeleteAsync(company.Ada.Id, false));
             Assert.Equal(UserService.MoreRights, await services.GetRequiredService<TwoFactorService>().ResetAsync(company.Ada.Id));
+            Assert.Equal(UserService.MoreRights, await services.GetRequiredService<ExternalSignInService>().DisconnectAsync(company.Ada.Id, byAdministrator: true));
             return 0;
         });
         await SignedInAsync(company.Ada.Email!, Password);

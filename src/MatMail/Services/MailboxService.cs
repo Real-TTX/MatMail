@@ -544,8 +544,8 @@ public sealed class MailboxService
 
     // ---- reading ---------------------------------------------------------------------------------------------------------------------------
 
-    /// <summary>One page of the mailboxes of the open tenant, and how many there are in all.</summary>
-    public async Task<PageResult<MailboxRow>> ListAsync(MailboxQuery query)
+    /// <summary>The mailboxes of the open tenant a query is about, "Unassigned" too.</summary>
+    internal IQueryable<Mailbox> Matching(MailboxQuery query)
     {
         IQueryable<Mailbox> boxes = _db.Mailboxes.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(query.Search))
@@ -559,14 +559,17 @@ public sealed class MailboxService
         }
 
         boxes = query.Type is { } type ? boxes.Where(m => m.Type == type) : boxes;
-        boxes = query.Status switch
+        return query.Status switch
         {
             "active" => boxes.Where(m => m.IsActive),
             "inactive" => boxes.Where(m => !m.IsActive),
             _ => boxes,
         };
+    }
 
-        return await Order(boxes, query.Sort)
+    /// <summary>One page of the mailboxes of the open tenant, and how many there are in all.</summary>
+    public Task<PageResult<MailboxRow>> ListAsync(MailboxQuery query)
+        => Order(Matching(query), query.Sort)
             .Select(m => new MailboxRow(
                 m.Id, m.Name, m.Type, m.IsActive, m.OwnerUserId != null,
                 _db.MailboxAliases.Where(a => a.MailboxId == m.Id).OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Address).Select(a => a.Address).FirstOrDefault(),
@@ -575,7 +578,6 @@ public sealed class MailboxService
                 _db.MailMessages.Where(x => x.MailboxId == m.Id && x.Storage == MessageStorage.Local).Sum(x => x.SizeBytes),
                 m.QuotaBytes))
             .ToPageAsync(query.Page, query.PageSize);
-    }
 
     private IQueryable<Mailbox> Order(IQueryable<Mailbox> boxes, string? sort)
     {

@@ -11,8 +11,7 @@
     <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search subject, sender, recipient or error…"]' />
     <mm-toolbar-select name="Status" label='@L["Status"]' value="@Model.Status">
         <option value="">@L["Not sent yet"]</option>
-        <option value="Pending">@L["Waiting"]</option>
-        <option value="Sending">@L["Is being sent"]</option>
+        <option value="waiting">@L["Waiting to be sent"]</option>
         <option value="Failed">@L["Failed"]</option>
         <option value="Sent">@L["Sent"]</option>
         <option value="Cancelled">@L["Cancelled"]</option>

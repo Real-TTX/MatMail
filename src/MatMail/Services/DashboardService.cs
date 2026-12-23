@@ -20,7 +20,7 @@ public sealed record DashboardView(IReadOnlyList<DashboardStep> Steps, IReadOnly
 /// The start page of the administration of the open tenant: what to do next, the numbers, the latest events. Everything only for whoever may do or
 /// see it: a step somebody cannot take is no help.
 /// </summary>
-public sealed class DashboardService(MatMailDbContext db, CurrentUser current, PeopleService people, AppConfig config)
+public sealed class DashboardService(MatMailDbContext db, CurrentUser current, PeopleService people, MailboxService mailboxes, AppConfig config)
 {
     public const int MaxSteps = 5;
     private const int RecentEvents = 8;
@@ -128,6 +128,7 @@ public sealed class DashboardService(MatMailDbContext db, CurrentUser current, P
         return steps;
     }
 
+    /// <summary>Each number is that of the list it opens.</summary>
     private async Task<List<DashboardNumber>> NumbersAsync(int persons, int domains, int accounts, CancellationToken cancel)
     {
         var numbers = new List<DashboardNumber>();
@@ -140,12 +141,11 @@ public sealed class DashboardService(MatMailDbContext db, CurrentUser current, P
         }
 
         Add(Permissions.UsersManage, Texts.TextKey("People"), persons, "/Admin/Users");
-        Add(Permissions.MailboxesManage, Texts.TextKey("Mailboxes"),
-            await CountAsync(Permissions.MailboxesManage, db.Mailboxes.Where(m => m.Type != MailboxType.Unassigned), cancel), "/Admin/Mailboxes");
+        Add(Permissions.MailboxesManage, Texts.TextKey("Mailboxes"), await CountAsync(Permissions.MailboxesManage, mailboxes.Matching(new MailboxQuery()), cancel), "/Admin/Mailboxes");
         Add(Permissions.DomainsManage, Texts.TextKey("Domains"), domains, "/Admin/Domains");
         Add(Permissions.AccountsManage, Texts.TextKey("External accounts"), accounts, "/Admin/Accounts");
         Add(Permissions.QueueManage, Texts.TextKey("Waiting to be sent"),
-            await CountAsync(Permissions.QueueManage, db.OutboundMessages.Where(o => o.Status == OutboundStatus.Pending || o.Status == OutboundStatus.Sending), cancel), "/Admin/Queue");
+            await CountAsync(Permissions.QueueManage, db.OutboundMessages.WaitingToBeSent(), cancel), "/Admin/Queue?status=waiting");
         return numbers;
     }
 

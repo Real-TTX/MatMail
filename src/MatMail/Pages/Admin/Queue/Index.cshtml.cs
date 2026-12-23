@@ -13,6 +13,7 @@ public class IndexModel(MatMailDbContext db, OutboundQueue queue, IStringLocaliz
     [BindProperty(SupportsGet = true)]
     public string? Search { get; set; }
 
+    /// <summary>waiting (the dashboard links here with it) | the name of a state | All; empty: what has not left yet.</summary>
     [BindProperty(SupportsGet = true)]
     public string? Status { get; set; }
 
@@ -48,7 +49,11 @@ public class IndexModel(MatMailDbContext db, OutboundQueue queue, IStringLocaliz
                                      || o.Recipients.Any(r => EF.Functions.ILike(r, pattern)));
         }
 
-        if (Enum.TryParse(Status, out OutboundStatus status))
+        if (Status == "waiting")
+        {
+            query = query.WaitingToBeSent();
+        }
+        else if (Enum.TryParse(Status, out OutboundStatus status))
         {
             query = query.Where(o => o.Status == status);
         }

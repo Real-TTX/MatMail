@@ -444,7 +444,7 @@ public sealed class PlatformPagesTests(PlatformFactory site) : IClassFixture<Pla
             steps = await StepsAsync(browser);
             Assert.StartsWith("Next steps Provider reports an error. Check", steps);
             Assert.DoesNotContain("Add", steps);
-            Assert.Contains("People without a mailbox: 2", steps);
+            Assert.Contains("People without a mailbox: 1", steps);   // the second one has no mail here
 
             // somebody who only looks after the domains is not asked about the rest
             Assert.Contains("Everything is set up.", await StepsAsync(await _pages.SignedInAsync(second.Username!)));

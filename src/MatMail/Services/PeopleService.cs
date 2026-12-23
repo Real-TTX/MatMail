@@ -133,8 +133,11 @@ public sealed class PeopleService(MatMailDbContext db, CurrentUser current, Acco
             "noemail" => people.Where(u => u.TenantId == here && u.Email == null && u.IsActive && u.DirectoryDisabledDate == null),
             "inactive" => people.Where(u => u.TenantId == here && (!u.IsActive || u.DirectoryDisabledDate != null)),
 
+            // Those who wait for one. Whoever may not use mail here wants none, and neither does a platform administrator who only looks after things here.
             // Of the people of this tenant only those who can sign in; a guest is there in either case, or the list would tell that they cannot.
-            "nomailbox" => people.Where(u => (u.TenantId != here || (u.IsActive && u.DirectoryDisabledDate == null))
+            "nomailbox" => people.Where(u => (u.TenantId != here ? !u.IsSystemAdmin : u.IsActive && u.DirectoryDisabledDate == null)
+                                             && ((u.TenantId == here && u.IsSystemAdmin)
+                                                 || db.UserRoles.Any(ur => ur.UserId == u.Id && ur.Role!.TenantId == here && ur.Role.Permissions.Contains(Permissions.MailUse)))
                                              && !db.Mailboxes.Any(m => m.TenantId == here && m.OwnerUserId == u.Id && m.IsActive)
                                              && !db.MailboxPermissions.Any(p => p.TenantId == here && p.UserId == u.Id && p.Mailbox!.IsActive)),
             _ => people,

@@ -83,4 +83,84 @@ public sealed class AdminPagesTests(PlatformFactory site) : PeoplePagesFixture(s
     }
 
     private static string Warning(string html) => WebUtility.HtmlDecode(Regex.Match(html, "mat-alert--warning.*?</div>", RegexOptions.Singleline).Value);
+
+    // ---- the numbers of the dashboard ------------------------------------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task Every_number_of_the_dashboard_is_that_of_the_list_it_opens()
+    {
+        (Company company, Company other) = (await CompanyAsync(), await CompanyAsync());
+        await PersonAsync(company.Id, $"ben@{company.Domain}", "Ben", mailbox: true);
+        User off = await PersonAsync(company.Id, $"off@{company.Domain}", "Off"), guest = await PersonAsync(other.Id, $"gina@{other.Domain}", "Gina");
+        await JoinAsync(guest, company.Id);
+        await SharedAsync(company.Id, "Info", $"info@{company.Domain}");
+        await LostAsync(company.Id, "One", "nobody@example.org");
+        await LostAsync(company.Id, "Two", "nobody@example.org", FolderKind.Junk);
+        await WorkAsync(async (_, db) =>
+        {
+            await db.Users.IgnoreQueryFilters().Where(u => u.Id == off.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.IsActive, false).SetProperty(u => u.Email, (string?)null).SetProperty(u => u.Username, off.DisplayName + off.Id));
+            db.MailAccounts.Add(new MailAccount { TenantId = company.Id, Name = "Provider", Address = "a@example.net" });
+            foreach (OutboundStatus status in new[] { OutboundStatus.Pending, OutboundStatus.Sending, OutboundStatus.Failed, OutboundStatus.Sent, OutboundStatus.Cancelled })
+            {
+                db.OutboundMessages.Add(new OutboundMessage { TenantId = company.Id, Subject = status.ToString(), EnvelopeFrom = "a@example.org", Recipients = ["b@example.net"], Status = status, NextAttemptDate = DateTime.UtcNow });
+            }
+
+            return await db.SaveChangesAsync();
+        });
+
+        string html = await company.Browser.GetStringAsync("/Admin");
+        List<(string Label, string Address, int Number)> tiles = Regex
+            .Matches(html, "<a class=\"mat-stat\" href=\"([^\"]+)\"><span[^>]*>([^<]+)</span><span[^>]*>(\\d+)</span>")
+            .Select(m => (m.Groups[2].Value, WebUtility.HtmlDecode(m.Groups[1].Value), int.Parse(m.Groups[3].Value))).ToList();
+        Assert.Equal(["People 4", "Mailboxes 3", "Domains 1", "External accounts 1", "Waiting to be sent 2"], tiles.Select(t => $"{t.Label} {t.Number}"));
+        List<(string Label, string Address, int Number)> steps = Regex
+            .Matches(html, "<span>([^<]+): (\\d+)</span>\\s*<a[^>]*href=\"([^\"]+)\"", RegexOptions.Singleline)
+            .Select(m => (m.Groups[1].Value, WebUtility.HtmlDecode(m.Groups[3].Value), int.Parse(m.Groups[2].Value))).ToList();
+        Assert.Equal(["Unassigned messages 1", "People without a mailbox 2"], steps.Select(s => $"{s.Label} {s.Number}"));
+
+        foreach ((string label, string address, int number) in tiles.Concat(steps))
+        {
+            Assert.Equal((label, number), (label, await CountOfListAsync(address)));
+        }
+
+        async Task<int> CountOfListAsync(string address)
+        {
+            string list = await company.Browser.GetStringAsync(address);
+            int rows = Rows(list).Count, told = int.Parse(Regex.Match(list, "mat-toolbar__info[^>]*>(\\d+) match").Groups[1].Value);
+            Assert.Equal((address, told), (address, rows));
+            return told;
+        }
+    }
+
+    [DbFact]
+    public async Task Without_a_mailbox_are_those_who_wait_for_one()
+    {
+        (Company company, Company other) = (await CompanyAsync(), await CompanyAsync());
+        User ben = await PersonAsync(company.Id, $"ben@{company.Domain}", "Ben"), gina = await PersonAsync(other.Id, $"gina@{other.Domain}", "Gina"), helper;
+        await JoinAsync(gina, company.Id);
+        await WorkAsync(async (_, db) =>
+        {
+            db.Roles.Add(new Role { TenantId = company.Id, Name = "Only domains", Permissions = [Permissions.DomainsManage] });
+            return await db.SaveChangesAsync();
+        });
+        helper = await PersonAsync(company.Id, $"helper@{company.Domain}", "Helper", "Only domains");
+
+        // somebody of the platform who has added themselves to look after things here
+        User root = await ReadAsync(db => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Username == PlatformFactory.AdminUser));
+        await JoinAsync(root, company.Id);
+
+        string list = await company.Browser.GetStringAsync("/Admin/Users?show=nomailbox");
+        Assert.Equal(["Ada", "Ben", "Gina"], Rows(list).Select(r => r.Split(' ')[0]));
+        Assert.DoesNotContain(helper.Email!, list);
+        Assert.Contains("People without a mailbox: 3<", await company.Browser.GetStringAsync("/Admin"));
+
+        // a second role with mail is enough
+        await WorkAsync(async (_, db) =>
+        {
+            db.UserRoles.Add(new UserRole { UserId = helper.Id, RoleId = await RoleAsync(db, company.Id, TenantService.UserRoleName) });
+            return await db.SaveChangesAsync();
+        });
+        Assert.Contains(Rows(await company.Browser.GetStringAsync("/Admin/Users?show=nomailbox")), r => r.StartsWith("Helper"));
+        Assert.True(ben.IsActive);
+    }
 }

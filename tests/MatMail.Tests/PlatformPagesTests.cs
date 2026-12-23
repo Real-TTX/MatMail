@@ -579,6 +579,7 @@ public sealed class ConnectedPagesTests(IdentityPlatformFactory site) : IClassFi
 
         // a company and a released domain, then nobody
         long domain = await _pages.ReadAsync(db => db.Domains.IgnoreQueryFilters().Where(d => d.Name == name).Select(d => d.Id).SingleAsync());
+        Assert.DoesNotContain(Warning, await PageDriver.TextAsync(admin, "/Platform"));
         HttpResponseMessage saved = await PageDriver.SubmitAsync(admin, Page, TheForm, null,
             ("Company", home.ToString(CultureInfo.InvariantCulture)), ("Domains", domain.ToString(CultureInfo.InvariantCulture)));
         Assert.Equal((HttpStatusCode.Redirect, Page), (saved.StatusCode, saved.Headers.Location?.OriginalString));
@@ -588,6 +589,7 @@ public sealed class ConnectedPagesTests(IdentityPlatformFactory site) : IClassFi
 
         await PageDriver.SubmitAsync(admin, Page, TheForm, null, ("Company", "nobody"));
         view = await ViewAsync();
+        Assert.Contains(Warning, await PageDriver.TextAsync(admin, "/Platform"));   // where a platform administrator looks first
         Assert.Equal((null, true, false), (view.CompanyId, view.Nobody, view.Domains.Single(d => d.Id == domain).Released));
         Assert.DoesNotContain(Warning, await PageDriver.TextAsync(admin, Page));   // that was decided
 
@@ -605,6 +607,7 @@ public sealed class ConnectedPagesTests(IdentityPlatformFactory site) : IClassFi
     {
         HttpClient admin = await _pages.SignedInAsync();
         site.IdentityAnswers = false;
+        Assert.DoesNotContain(Warning, await PageDriver.TextAsync(admin, "/Platform"));
         try
         {
             string text = await PageDriver.TextAsync(admin, Page);

@@ -20,6 +20,9 @@ public class IndexModel(PlatformListService lists, AppConfig config, Certificate
 
     public IdentityState Identity { get; private set; }
 
+    /// <summary>MatIdentity is connected and nobody has said yet which company new people belong to.</summary>
+    public bool TurnsNewPeopleAway { get; private set; }
+
     public async Task OnGetAsync()
     {
         Task<IdentityState> identity = newPeople.StateAsync(HttpContext.RequestAborted);   // MatIdentity may take its time: it is asked meanwhile
@@ -27,5 +30,6 @@ public class IndexModel(PlatformListService lists, AppConfig config, Certificate
         Backup = await lists.BackupStateAsync(HttpContext.RequestAborted);
         DomainsToConfirm = await lists.DomainsToConfirmAsync(HttpContext.RequestAborted);
         Identity = await identity;
+        TurnsNewPeopleAway = Identity is IdentityState.Connected or IdentityState.Silent && await newPeople.GetAsync(HttpContext.RequestAborted) is { NeedsChoice: true };
     }
 }

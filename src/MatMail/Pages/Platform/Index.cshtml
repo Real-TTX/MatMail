@@ -51,6 +51,13 @@
                 <mm-button variant="secondary" small="true" href="/Platform/Domains?Status=waiting">@L["Show"]</mm-button>
             </div>
         }
+        @if (Model.TurnsNewPeopleAway)
+        {
+            <div class="mm-step mm-server-step">
+                <span>@L["Choose a company, or new people are turned away."]</span>
+                <mm-button variant="secondary" small="true" href="/Platform/Connections">@L["Show"]</mm-button>
+            </div>
+        }
         <dl class="mat-kv mm-kv-short">
             <dt>@L["MatIdentity"]</dt>
             <dd>

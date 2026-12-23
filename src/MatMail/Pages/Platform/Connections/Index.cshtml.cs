@@ -41,8 +41,7 @@ public class IndexModel(NewPeopleService newPeople, WebAddress address, MatPlatf
 
     public NewPeopleView View { get; private set; } = new([], null, false, [], 0, 0);
 
-    /// <summary>There are several tenants and nobody has decided, or the chosen one is gone: new people are turned away now.</summary>
-    public bool NeedsChoice => View.CompanyId is null && !View.Nobody;
+    public bool NeedsChoice => View.NeedsChoice;
 
     public IReadOnlyList<SelectListItem> CompanyItems { get; private set; } = [];
 

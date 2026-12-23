@@ -65,7 +65,11 @@ public sealed record NewPeopleDomain(long Id, string Name, long CompanyId, strin
 /// <param name="Nobody">That was decided. Null without this is a decision still to make: there are several tenants, or the chosen one is gone.</param>
 /// <param name="Connected">How many people are connected with MatIdentity.</param>
 public sealed record NewPeopleView(
-    IReadOnlyList<NewPeopleCompany> Companies, long? CompanyId, bool Nobody, IReadOnlyList<NewPeopleDomain> Domains, int Connected, int People);
+    IReadOnlyList<NewPeopleCompany> Companies, long? CompanyId, bool Nobody, IReadOnlyList<NewPeopleDomain> Domains, int Connected, int People)
+{
+    /// <summary>There are several tenants and nobody has decided, or the chosen one is gone: new people are turned away now.</summary>
+    public bool NeedsChoice => CompanyId is null && !Nobody;
+}
 
 /// <summary>
 /// Where somebody goes who comes from MatIdentity for the first time: into the tenant that has released the domain of their address, else to the

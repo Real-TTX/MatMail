@@ -15,7 +15,7 @@
   /** Items waiting for the signed-in user (kept up to date for the folder list). here: those of the company this page shows. */
   var state = { count: 0, here: 0, failed: 0 };
 
-  App.outbox = { add: add, list: list, edit: edit, remove: remove, flush: flush, state: state, refresh: refresh, isOffline: isOffline, isNetworkError: isNetworkError, open: openDialog };
+  App.outbox = { add: add, list: list, edit: edit, remove: remove, flush: flush, state: state, refresh: refresh, isOffline: isOffline, isNetworkError: isNetworkError, isStillThere: isStillThere, open: openDialog };
 
   function isOffline() { return navigator.onLine === false; }
 
@@ -135,11 +135,24 @@
     return App.api("POST", "/api/mail/attachments", form);
   }
 
+  /** The server throws an upload away after a day: what waited for a night goes up again. */
+  function isStillThere(uploadedId, uploadedDate) { return !!uploadedId && Date.now() - (uploadedDate || 0) < 12 * 60 * 60 * 1000; }
+
+  /** Resolves with the id of the file on the server. */
+  function uploaded(item, file) {
+    if (isStillThere(file.uploadedId, file.uploadedDate)) { return Promise.resolve(file.uploadedId); }
+    return upload(file).then(function (data) {
+      file.uploadedId = data.id;
+      file.uploadedDate = Date.now();
+      return update(item).then(function () { return data.id; });
+    });
+  }
+
   function sendOne(item) {
     var ids = (item.model.attachmentIds || []).slice();
     var chain = Promise.resolve();
     (item.files || []).forEach(function (file) {
-      chain = chain.then(function () { return file.uploadedId ? file.uploadedId : upload(file).then(function (data) { file.uploadedId = data.id; return update(item).then(function () { return data.id; }); }); }).then(function (id) { ids.push(id); });
+      chain = chain.then(function () { return uploaded(item, file); }).then(function (id) { ids.push(id); });
     });
     return chain.then(function () {
       var model = Object.assign({}, item.model, { attachmentIds: ids });
@@ -154,7 +167,7 @@
   function flush() {
     if (flushing) { return flushing; }
     if (isOffline() || !App.boot || App.other) { return Promise.resolve({ sent: 0, saved: 0, remaining: state.count }); }
-    var summary = { sent: 0, saved: 0, remaining: 0, signIn: false };
+    var summary = { sent: 0, saved: 0, remaining: 0 };
     flushing = exclusively(function () { return list().then(function (all) {
       var items = all.filter(isHere);
       if (!items.length) { return summary; }
@@ -166,8 +179,7 @@
               if (item.kind === "send") { summary.sent++; } else { summary.saved++; }
               return remove(item.id).then(function () { return false; });
             }, function (error) {
-              if (isNetworkError(error) || error.wrongCompany) { return true; }   // offline again, or another company is open: the rest stays
-              if (error.status === 401 || error.message === "unauthorized") { summary.signIn = true; return true; }   // the session ended: it goes on after signing in
+              if (isNetworkError(error) || error.wrongCompany) { return true; }   // offline again, signed out, or another company is open: the rest stays
               item.error = error.message || String(error.status);            // the server said no: the person decides
               return update(item).then(function () { return false; });
             });

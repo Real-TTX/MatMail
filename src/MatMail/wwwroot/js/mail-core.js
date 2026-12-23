@@ -52,6 +52,12 @@
     return error;
   };
 
+  /** The session has ended: what is being written is kept on this device, then the sign-in page opens. When it cannot be kept the page stays, and says so. */
+  var leaving = null;
+  App.signIn = function () {
+    leaving = leaving || App.company.leaveTo("/Account/Login?returnUrl=" + encodeURIComponent("/Mail")).then(function (left) { if (!left) { leaving = null; } });
+  };
+
   /** options.probe: asks although another company is open (to find out whether it still is) and never leads to the sign-in page. */
   App.api = function (method, url, body, options) {
     options = options || {};
@@ -69,8 +75,9 @@
       headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(body);
     }
-    return fetch(url, init).then(function (response) {
-      if (response.status === 401 && !options.probe) { window.location.href = "/Account/Login?returnUrl=" + encodeURIComponent("/Mail"); throw new Error("unauthorized"); }
+    // Neither of these two errors has a status: nothing is refused, it goes on with the connection, or after signing in.
+    return fetch(url, init).catch(function () { throw new Error(App.T("noAnswer")); }).then(function (response) {
+      if (response.status === 401 && !options.probe) { App.signIn(); throw new Error(App.T("signInAgain")); }
       var type = response.headers.get("content-type") || "";
       var parse = type.indexOf("json") >= 0 ? response.json() : Promise.resolve(null);
       return parse.then(function (data) {
@@ -209,6 +216,9 @@
     setTimeout(close, options.duration || (options.error ? 9000 : 6000));
   };
 
+  /** Says why a request failed. That another company is open is no error: the bar offers what to do. */
+  App.fail = function (error) { App.toast(error.message, { error: !error.wrongCompany }); };
+
   // ---- Menus (dropdowns; full-screen sheets on phones) ---------------------------------------
   var openMenu = null;
   App.closeMenu = function () {
@@ -273,11 +283,28 @@
 
   App.applyCounts = function (counts) {
     if (!counts) { return; }
+    var changed = false;
     Object.keys(counts).forEach(function (id) {
       var hit = App.folder(parseInt(id, 10));
-      if (hit) { hit.folder.unread = counts[id].unread; hit.folder.total = counts[id].total; }
+      if (!hit || (hit.folder.unread === counts[id].unread && hit.folder.total === counts[id].total)) { return; }
+      hit.folder.unread = counts[id].unread;
+      hit.folder.total = counts[id].total;
+      changed = true;
     });
-    if (App.handlers.renderFolders) { App.handlers.renderFolders(); }
+    // Drawn again only for something new: the counts are asked when the window gets the focus, often by the click that is just being made on a folder.
+    if (changed && App.handlers.renderFolders) { App.handlers.renderFolders(); }
+  };
+
+  // ---- What this browser remembers about the view (folded folders, the size of the reading pane) ------------------------------------
+  // A store that is full or switched off must not stop the client: then it is remembered until the page goes.
+  var remembered = {};
+  App.remember = function (key, value) {
+    delete remembered[key];
+    try { if (value === null) { localStorage.removeItem(key); } else { localStorage.setItem(key, value); } } catch (e) { remembered[key] = value; }
+  };
+  App.recall = function (key) {
+    if (key in remembered) { return remembered[key]; }
+    try { return localStorage.getItem(key); } catch (e) { return null; }
   };
 
   App.folderLabel = function (folder) { return App.labels[folder.kind] || folder.name; };

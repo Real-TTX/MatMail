@@ -193,13 +193,13 @@
     }
     mailbox = mailbox || firstMailbox();
     showNoMailbox(!mailbox);
-    if (!mailbox) { return; }
+    if (!mailbox) { renderFolders(); return; }   // nothing is open any more, so nothing stays marked
     var folder = mailbox.folders.filter(function (f) { return f.id === h.folder; })[0];
     if (!folder && !h.q) { folder = mailbox.folders.filter(function (f) { return f.kind === "Inbox"; })[0] || mailbox.folders[0]; }
 
     var sameList = S.mailboxId === mailbox.id && S.folderId === (folder ? folder.id : 0) && S.page === h.page && S.query === h.q;
     if (!sameList) { S.allMatching = false; }
-    if (S.mailboxId && S.mailboxId !== mailbox.id && !isUnfolded(mailbox)) { localStorage.setItem("matmail-collapsed-" + mailbox.id, "0"); }   // going into a folded mailbox opens it
+    if (S.mailboxId && S.mailboxId !== mailbox.id && !isUnfolded(mailbox)) { App.remember("matmail-collapsed-" + mailbox.id, "0"); }   // going into a folded mailbox opens it
     S.mailboxId = mailbox.id;
     S.folderId = folder ? folder.id : 0;
     S.page = h.page;
@@ -302,7 +302,7 @@
     els.app.classList.toggle("is-split-below", mode === "below");
     els.splitter.hidden = !mode;
     els.splitter.setAttribute("aria-orientation", mode === "below" ? "horizontal" : "vertical");
-    var saved = mode ? parseInt(localStorage.getItem("matmail-split-" + mode), 10) : 0;
+    var saved = mode ? parseInt(App.recall("matmail-split-" + mode), 10) : 0;
     if (saved > 0) { els.panes.style.setProperty("--mail-list-size", saved + "px"); } else { els.panes.style.removeProperty("--mail-list-size"); }
   }
 
@@ -318,7 +318,7 @@
     }
     function remember(size) {
       els.panes.style.setProperty("--mail-list-size", size + "px");
-      localStorage.setItem("matmail-split-" + splitMode(), String(size));
+      App.remember("matmail-split-" + splitMode(), String(size));
     }
     els.splitter.addEventListener("pointerdown", function (e) {
       dragging = true;
@@ -420,7 +420,7 @@
       var head = App.el("div", { class: "folder-group__head" });
       var unread = collapsed ? box.folders.reduce(function (sum, f) { return sum + (f.kind === "Inbox" ? f.unread : 0); }, 0) : 0;
       var name = boxName(box);
-      var toggleBox = function () { localStorage.setItem("matmail-collapsed-" + box.id, collapsed ? "0" : "1"); renderFolders(); };
+      var toggleBox = function () { App.remember("matmail-collapsed-" + box.id, collapsed ? "0" : "1"); renderFolders(); };
       head.appendChild(foldToggle(collapsed, collapsed ? T("foldersShow") : T("foldersHide"), name, toggleBox));
       // The name is a target as well (the mouse folds with it); the button before it is the one for the keyboard and for screen readers.
       var heading = App.el("button", { type: "button", class: "folder-group__title", tabindex: "-1" }, [
@@ -487,9 +487,9 @@
     return below;
   }
 
-  function isFolded(folder) { return localStorage.getItem("matmail-fold-" + folder.id) === "1"; }
+  function isFolded(folder) { return App.recall("matmail-fold-" + folder.id) === "1"; }
   function setFolded(folder, folded) {
-    if (folded) { localStorage.setItem("matmail-fold-" + folder.id, "1"); } else { localStorage.removeItem("matmail-fold-" + folder.id); }
+    App.remember("matmail-fold-" + folder.id, folded ? "1" : null);
     renderFolders();
   }
 
@@ -508,7 +508,7 @@
    * open are, the others are folded.
    */
   function isUnfolded(box) {
-    var saved = localStorage.getItem("matmail-collapsed-" + box.id);
+    var saved = App.recall("matmail-collapsed-" + box.id);
     return saved === "0" ? true : saved === "1" ? false : box.isOwn || box.id === S.mailboxId;
   }
 
@@ -719,7 +719,7 @@
 
       var access = App.boot.user.managesMailboxes ? { href: "/Admin/Mailboxes/Access?id=" + box.id, text: T("manageAccess") } : null;
       App.infoDialog(boxName(box), T("aboutMailbox"), body, access);
-    }).catch(function (e) { App.toast(e.message, { error: true }); });
+    }).catch(App.fail);
   }
 
   /** The storage as a bar (used against the limit: it turns amber when it is nearly full and red when it is) or, without a limit, as a number. */
@@ -782,9 +782,9 @@
 
   function moveFolder(folder, parentId) {
     App.post("/api/mail/folders/" + folder.id + "/move", { parentId: parentId }).then(function () {
-      if (parentId !== null) { localStorage.removeItem("matmail-fold-" + parentId); }   // the folder that was moved is to be seen
+      if (parentId !== null) { App.remember("matmail-fold-" + parentId, null); }   // the folder that was moved is to be seen
       return refreshBootstrap();
-    }).catch(function (e) { App.toast(e.message, { error: true }); });
+    }).catch(App.fail);
   }
 
   function createFolder(box, parent) {
@@ -792,9 +792,9 @@
     App.promptDialog(title, "", T("folderName")).then(function (name) {
       if (!name) { return; }
       App.post("/api/mail/folders", { mailboxId: box.id, path: name, parentId: parent ? parent.id : null }).then(function () {
-        if (parent) { localStorage.removeItem("matmail-fold-" + parent.id); }
+        if (parent) { App.remember("matmail-fold-" + parent.id, null); }
         return refreshBootstrap();
-      }).catch(function (e) { App.toast(e.message, { error: true }); });
+      }).catch(App.fail);
     });
   }
 
@@ -804,7 +804,7 @@
       if (!name || name === folder.name) { return; }
       var parentPath = folder.path.length > folder.name.length ? folder.path.slice(0, folder.path.length - folder.name.length) : "";
       var path = name.indexOf("/") >= 0 ? name : parentPath + name;
-      App.api("PATCH", "/api/mail/folders/" + folder.id, { path: path }).then(refreshBootstrap).catch(function (e) { App.toast(e.message, { error: true }); });
+      App.api("PATCH", "/api/mail/folders/" + folder.id, { path: path }).then(refreshBootstrap).catch(App.fail);
     });
   }
 
@@ -814,7 +814,7 @@
       App.api("DELETE", "/api/mail/folders/" + folder.id).then(function () {
         if (S.folderId === folder.id) { navigate({ folder: 0, page: 1, m: 0 }); }
         return refreshBootstrap();
-      }).catch(function (e) { App.toast(e.message, { error: true }); });
+      }).catch(App.fail);
     });
   }
 
@@ -822,7 +822,7 @@
     App.post("/api/mail/folders/" + folder.id + "/markread").then(function (result) {
       App.applyCounts(result.counts);
       if (S.folderId === folder.id) { loadList(true); }
-    }).catch(function (e) { App.toast(e.message, { error: true }); });
+    }).catch(App.fail);
   }
 
   function emptyFolder(folder) {
@@ -831,7 +831,7 @@
       App.post("/api/mail/folders/" + folder.id + "/empty").then(function (result) {
         App.applyCounts(result.counts);
         if (S.folderId === folder.id) { loadList(true); }
-      }).catch(function (e) { App.toast(e.message, { error: true }); });
+      }).catch(App.fail);
     });
   }
 
@@ -999,7 +999,7 @@
     button.classList.toggle("is-on", item.isStarred);
     button.setAttribute("aria-pressed", String(item.isStarred));
     var ids = !item.isStarred && item.ids ? item.ids : [item.id];   // taking the star off a conversation takes it off all its messages
-    App.post("/api/mail/messages/flags", { ids: ids, isStarred: item.isStarred }).catch(function (e) { App.toast(e.message, { error: true }); loadList(true); });
+    App.post("/api/mail/messages/flags", { ids: ids, isStarred: item.isStarred }).catch(function (e) { App.fail(e); loadList(true); });
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -1106,7 +1106,7 @@
         var origin = all.ids.map(function (id, i) { return { id: id, folderId: all.folderIds[i] }; });
         act(kind, all.ids, targetFolderId, { origin: origin, confirmed: true });
       });
-    }).catch(function (e) { showLoading(false); App.toast(e.message, { error: true }); });
+    }).catch(function (e) { showLoading(false); App.fail(e); });
   }
 
   /** Posts the ids in chunks (one call when there are few) and adds the answers up. */
@@ -1224,7 +1224,7 @@
         if (undo && origin) { toastOptions.action = { label: T("undo"), run: function () { undoMove(origin); } }; }
         App.toast(message, toastOptions);
       }
-    }).catch(function (e) { App.toast(e.message, { error: true }); loadList(true); });
+    }).catch(function (e) { App.fail(e); loadList(true); });
   }
 
   function undoMove(origin) {
@@ -1235,7 +1235,7 @@
     })).then(function (results) {
       results.forEach(function (r) { App.applyCounts(r.counts); });
       loadList(true);
-    }).catch(function (e) { App.toast(e.message, { error: true }); });
+    }).catch(App.fail);
   }
 
   function patch(ids, changes) {
@@ -1303,7 +1303,7 @@
       navigate({ p: preview.id, m: 0 });
     }).catch(function (error) {
       showLoading(false);
-      App.toast(error.message, { error: true });
+      App.fail(error);
     });
   }
 
@@ -1320,7 +1320,7 @@
     }).catch(function (error) {
       if (request !== messageRequest) { return; }
       showLoading(false);
-      els.reader.appendChild(notice(error.status === 404 ? T("fileGone") : error.message, true));
+      els.reader.appendChild(notice(error.status === 404 ? T("fileGone") : error.message, !error.wrongCompany));
       els.readerToolbar.appendChild(App.iconButton("back", T("back"), function () { navigate({ m: 0 }); }, "reader-back"));
     });
   }
@@ -1377,7 +1377,7 @@
       });
     }).catch(function (error) {
       showLoading(false);
-      App.toast(error.message, { error: true });
+      App.fail(error);
     });
   }
 
@@ -1421,7 +1421,7 @@
     }).catch(function (error) {
       if (request !== messageRequest) { return; }
       showLoading(false);
-      els.reader.appendChild(notice(error.status === 404 ? T("messageGone") : error.message, true));
+      els.reader.appendChild(notice(error.status === 404 ? T("messageGone") : error.message, !error.wrongCompany));
       els.readerToolbar.appendChild(App.iconButton("back", T("back"), function () { navigate({ m: 0 }); }, "reader-back"));
     });
   }
@@ -1458,7 +1458,7 @@
       else if (m.folderKind !== "Trash") { bar.appendChild(App.iconButton("octagon-alert", T("reportSpam"), function () { act("spam", ids, undefined, options); })); }
       bar.appendChild(App.iconButton("trash", m.folderKind === "Trash" ? T("deleteForever") : T("delete"), function () { act("delete", ids, undefined, options); }));
       bar.appendChild(App.el("span", { class: "mail-toolbar__sep" }));
-      bar.appendChild(App.iconButton("mail", T("markUnread"), function () { App.post("/api/mail/messages/flags", { ids: ids, isRead: false }).then(function (r) { App.applyCounts(r.counts); navigate({ m: 0 }); }).catch(function (e) { App.toast(e.message, { error: true }); }); }));
+      bar.appendChild(App.iconButton("mail", T("markUnread"), function () { App.post("/api/mail/messages/flags", { ids: ids, isRead: false }).then(function (r) { App.applyCounts(r.counts); navigate({ m: 0 }); }).catch(App.fail); }));
       bar.appendChild(App.iconButton("folder-input", T("moveTo"), function (e) { moveMenu(e.currentTarget, ids, false, scope.origin); }));
     }
     bar.appendChild(App.el("span", { class: "mail-toolbar__spacer" }));
@@ -1548,7 +1548,7 @@
       App.get("/api/mail/messages/" + item.id).then(function (m) { if (card.isConnected) { show(m); } }).catch(function (error) {
         loaded = false;
         body.innerHTML = "";
-        body.appendChild(notice(error.status === 404 ? T("messageGone") : error.message, true));
+        body.appendChild(notice(error.status === 404 ? T("messageGone") : error.message, !error.wrongCompany));
       });
     };
     line.addEventListener("click", openCard);
@@ -1579,7 +1579,7 @@
       if (!m.canEdit) { return; }
       var mark = function (on) { m.isStarred = on; star.classList.toggle("is-on", on); star.setAttribute("aria-pressed", String(on)); };
       mark(!m.isStarred);
-      App.post("/api/mail/messages/flags", { ids: [m.id], isStarred: m.isStarred }).catch(function (e) { mark(!m.isStarred); App.toast(e.message, { error: true }); });
+      App.post("/api/mail/messages/flags", { ids: [m.id], isStarred: m.isStarred }).catch(function (e) { mark(!m.isStarred); App.fail(e); });
     });
     var sender = App.el("div", { class: "reader__sender" }, [
       App.avatar(from.name, from.address),

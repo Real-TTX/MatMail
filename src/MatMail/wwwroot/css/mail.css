@@ -148,6 +148,8 @@ html[data-density="compact"] .mail-app { --mail-row-height: 2.15rem; }
 .mail-company[hidden] { display: none; }
 .mail-company p { flex: 1 1 14rem; min-width: 0; margin: 0; color: var(--mat-text); overflow-wrap: anywhere; }
 .mail-company__actions { display: flex; flex-wrap: wrap; gap: var(--mat-space-2); }
+/* A button that names a company: a long name takes a second line instead of leaving the screen. */
+:is(.mail-company, .mail-elsewhere, .mail-nomailbox) .mat-btn { max-width: 100%; padding-block: var(--mat-space-1); line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
 
 /* ---- Instead of the list: no mailbox here, or a message of another company ---- */
 .mail-app.is-without-mailbox :is(.mail-title, .mail-pane--list > .mail-toolbar, .mail-selectbar, .mail-list, .mail-empty) { display: none; }

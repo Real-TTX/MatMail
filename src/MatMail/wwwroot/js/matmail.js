@@ -89,8 +89,9 @@
         })
         .then(function (response) { return response.json().then(function (data) { return { ok: response.ok, data: data }; }); })
         .then(function (result) {
-          if (!result.ok && result.data && result.data.company && window.MailApp) { window.MailApp.company.changed(result.data); }
-          if (!result.ok) { say((result.data && result.data.error) || t("error"), true); return; }
+          var elsewhere = !result.ok && result.data && result.data.company;   // another company is open: no error, the mail client offers what to do
+          if (elsewhere && window.MailApp) { window.MailApp.company.changed(result.data); }
+          if (!result.ok) { say((result.data && result.data.error) || t("error"), !elsewhere); return; }
           var r = result.data, parts = [];
           if (r.accounts === 0) { say(t("none")); return; }
           if (r.synced > 0 || (r.failed === 0 && r.stillRunning === 0)) { parts.push(r.downloaded > 0 ? t("done").replace("{0}", r.downloaded) : t("nonew")); }

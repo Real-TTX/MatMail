@@ -24,7 +24,7 @@
   }
 
   function openDraft(id) {
-    return App.get("/api/mail/compose/draft/" + id).then(function (model) { open({ model: model, isDraft: true }); }).catch(function (e) { App.toast(e.message, { error: true }); });
+    return App.get("/api/mail/compose/draft/" + id).then(function (model) { open({ model: model, isDraft: true }); }).catch(App.fail);
   }
 
   /** Writes a message again that waits in the outbox of the device (see mail-outbox.js): its files come back as files, the uploaded ones by their ids. */
@@ -39,7 +39,7 @@
   }
 
   function reply(messageId, mode) {
-    return App.get("/api/mail/compose/reply?messageId=" + messageId + "&mode=" + mode).then(function (model) { open({ model: model, isReply: true }); }).catch(function (e) { App.toast(e.message, { error: true }); });
+    return App.get("/api/mail/compose/reply?messageId=" + messageId + "&mode=" + mode).then(function (model) { open({ model: model, isReply: true }); }).catch(App.fail);
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -349,12 +349,19 @@
       if (App.outbox.isOffline() || App.other) { keepForLater(entry); renderAttachments(win); markDirty(win); return; }
       win.uploading++;
       renderAttachments(win);
-      entry.finished = uploadEntry(win, entry).then(function () { markDirty(win); }, function (error) {
-        // No connection (or it went), or another company is open by now: the file is kept and goes up with the message. Anything else is the server saying no.
-        if (App.outbox.isNetworkError(error) || error.wrongCompany) { keepForLater(entry); markDirty(win); }
-        else { win.attachments.splice(win.attachments.indexOf(entry), 1); App.toast(file.name + ": " + error.message, { error: true }); }
-      }).then(function () { win.uploading--; renderAttachments(win); });
+      entry.finished = uploadEntry(win, entry).then(function () { markDirty(win); }, function (error) { notUploaded(win, entry, error); })
+        .then(function () { win.uploading--; renderAttachments(win); });
     });
+  }
+
+  /**
+   * No connection (or it went), the session has ended, or another company is open by now: the file is kept and goes up with the message. Anything else is
+   * the server saying no: the file is taken off the message, and that is said.
+   */
+  function notUploaded(win, entry, error) {
+    if (App.outbox.isNetworkError(error) || error.wrongCompany) { keepForLater(entry); }
+    else { win.attachments = win.attachments.filter(function (a) { return a !== entry; }); App.toast(entry.name + ": " + error.message, { error: true }); }
+    markDirty(win);
   }
 
   /** A file that is not on the server yet but stays with the message. */
@@ -375,13 +382,15 @@
       xhr.onload = function () {
         if (xhr.status === 200) {
           var data = JSON.parse(xhr.responseText);
-          entry.id = data.id; entry.done = true; entry.pending = false; entry.size = data.size; entry.file = null;
+          // The file itself stays with the entry: the server throws an upload away after a day, a message in the outbox may wait longer.
+          entry.id = data.id; entry.uploadedDate = Date.now(); entry.done = true; entry.pending = false; entry.size = data.size;
           resolve();
         } else {
           var message = T("uploadFailed"), answer = null;
           try { answer = JSON.parse(xhr.responseText); message = answer.error || message; } catch (e) { /* default */ }
           if (xhr.status === 409 && answer && answer.company) { App.company.changed(answer); reject(App.wrongCompany(message)); return; }
           var error = new Error(message);
+          if (xhr.status === 401) { App.signIn(); reject(error); return; }   // no status: the file is not refused, it waits
           error.status = xhr.status;
           reject(error);
         }
@@ -391,14 +400,14 @@
     });
   }
 
-  /** Uploads what was kept for later, one file after the other; on a failure the files that are left stay kept. */
+  /** Uploads what was kept for later, and again what the server has thrown away by now, one file after the other; on a failure the files that are left stay kept. */
   function uploadPending(win) {
-    return pendingEntries(win).reduce(function (chain, entry) {
+    return win.attachments.filter(function (a) { return a.file && (a.pending || !App.outbox.isStillThere(a.id, a.uploadedDate)); }).reduce(function (chain, entry) {
       return chain.then(function () {
         entry.pending = false; entry.done = false; entry.progress = 0;
         renderAttachments(win);
-        return uploadEntry(win, entry);
-      }).catch(function (error) { keepForLater(entry); renderAttachments(win); throw error; });
+        return uploadEntry(win, entry).then(function () { renderAttachments(win); }, function (error) { notUploaded(win, entry, error); renderAttachments(win); throw error; });
+      });
     }, Promise.resolve());
   }
 
@@ -464,12 +473,16 @@
     };
   }
 
+  /** What the server does not have, or not for certain: a word, a file that waits or is on its way, a draft without an answer. */
+  function isUnsaved(win) { return win.dirty || !!win.saving || win.uploading > 0 || pendingEntries(win).length > 0; }
+
   function autosave(win) {
-    if (!win.dirty || win.sending || win.uploading || win.saving || App.other) { return Promise.resolve(); }
+    if (!isUnsaved(win) || win.sending || win.uploading || win.saving || win.leaving || App.other) { return Promise.resolve(); }
     if (!hasContent(win)) { return Promise.resolve(); }
+    if (App.outbox.isOffline()) { win.status.textContent = T("offlineDraftStatus"); return Promise.resolve(); }
     win.dirty = false;
     win.status.textContent = T("saving");
-    win.saving = App.post("/api/mail/drafts", buildModel(win)).then(function (result) {
+    win.saving = uploadPending(win).then(function () { return App.post("/api/mail/drafts", buildModel(win)); }).then(function (result) {
       win.draftId = result.draftId;
       win.status.textContent = T("draftSaved");
       if (App.handlers.reloadList && App.state.query === "" && App.folder(App.state.folderId) && App.folder(App.state.folderId).folder.kind === "Drafts") { App.handlers.reloadList(); }
@@ -504,7 +517,7 @@
         win.sending = false; win.send.disabled = false;
         win.status.textContent = e.message;
         win.status.classList.add("is-error");
-        if (e.wrongCompany) { App.toast(e.message, { error: true }); }   // on a phone the window covers the bar that says so
+        if (e.wrongCompany) { App.fail(e); }   // on a phone the window covers the bar that says so
       });
     };
 
@@ -516,9 +529,11 @@
    * open. Resolves with false when it cannot be kept; the window stays then.
    */
   function queueWindow(win, kind, quiet) {
-    var files = win.attachments.filter(function (a) { return a.file && !a.id; }).map(function (a) { return { name: a.name, type: a.file.type, blob: a.file }; });
-    var uploaded = win.attachments.filter(function (a) { return a.id; }).map(function (a) { return { id: a.id, fileName: a.name, size: a.size }; });
-    return App.outbox.add(kind, buildModel(win), files, uploaded).then(function () {
+    if (win.queueing) { return win.queueing; }   // closed, and the page leaves at the same moment: kept once
+    var files = win.attachments.filter(function (a) { return a.file; }).map(function (a) { return { name: a.name, type: a.file.type, blob: a.file, uploadedId: a.id, uploadedDate: a.uploadedDate }; });
+    var uploaded = win.attachments.filter(function (a) { return a.id && !a.file; }).map(function (a) { return { id: a.id, fileName: a.name, size: a.size }; });
+    var model = Object.assign(buildModel(win), { attachmentIds: uploaded.map(function (a) { return a.id; }) });   // the ids of the files come from the outbox
+    win.queueing = App.outbox.add(kind, model, files, uploaded).then(function () {
       closeWindow(win, false);
       if (!quiet) { App.toast(App.other ? App.text(kind === "send" ? "sentWhenIn" : "savedWhenIn", App.companyName) : kind === "send" ? T("queuedToSend") : T("savedOnDevice")); }
       return true;
@@ -526,13 +541,15 @@
       win.sending = false; win.send.disabled = false;
       win.status.textContent = T("queueFailed");
       win.status.classList.add("is-error");
+      win.queueing = null;
       return false;
     });
+    return win.queueing;
   }
 
   /**
    * Before the page leaves its company: every open message goes to the outbox of the device, with the files that are still on their way. What the server
-   * has as a draft already is safe there. Resolves with false when one of them could not be kept.
+   * has as a draft already is safe there, and an answer nobody has written in is none. Resolves with false when one of them could not be kept.
    */
   function keepAll() {
     return windows.slice().reduce(function (previous, win) {
@@ -541,13 +558,17 @@
   }
 
   function keepWindow(win) {
+    win.leaving = true;   // no draft goes to the server any more
     win.attachments.forEach(function (a) { if (!a.done && a.request) { a.request.abort(); } });
-    var running = win.attachments.map(function (a) { return a.finished; }).concat(win.saving, win.sent, win.resumed);
-    return Promise.all(running).then(function () {
-      if (windows.indexOf(win) < 0 || !hasContent(win)) { return true; }   // it was sent just now, or there is nothing in it
-      if (win.draftId && !win.dirty && !pendingEntries(win).length) { return true; }
+    return settled(win).then(function () {
+      if (windows.indexOf(win) < 0 || !hasContent(win) || !isUnsaved(win)) { return true; }   // hasContent first: it takes over an address that is only typed
       return queueWindow(win, "draft", true);
-    });
+    }).then(function (kept) { win.leaving = false; return kept; });
+  }
+
+  /** When everything that is on its way for a message has an answer: its files, a draft that is being saved, the message that is being sent. */
+  function settled(win) {
+    return Promise.all(win.attachments.map(function (a) { return a.finished; }).concat(win.saving, win.sent));
   }
 
   /** The company of the page is open again: files that wait go up, drafts are saved. */
@@ -555,28 +576,35 @@
     windows.slice().forEach(function (win) {
       win.status.textContent = "";
       win.status.classList.remove("is-error");
-      if (!pendingEntries(win).length || win.sending) { autosave(win); return; }
-      win.uploading++;
-      win.resumed = uploadPending(win).catch(function () { /* they stay with the message */ }).then(function () { win.uploading--; renderAttachments(win); return autosave(win); });
+      renderAttachments(win);
+      autosave(win);
     });
   }
 
+  function takeAway(win) {
+    clearInterval(win.timer);
+    win.root.remove();
+    windows = windows.filter(function (w) { return w !== win; });
+  }
+
   function closeWindow(win, saveFirst) {
-    var finish = function () { clearInterval(win.timer); win.root.remove(); windows = windows.filter(function (w) { return w !== win; }); };
-    if (saveFirst && win.dirty && hasContent(win) && !win.sending) {
-      autosave(win).then(function () {
-        if (win.dirty) { return queueWindow(win, "draft"); }   // the server could not be reached: the draft stays on this device
-        finish(); App.toast(T("draftSaved")); if (App.handlers.reloadList) { App.handlers.reloadList(); }
-      });
-    } else {
-      Promise.resolve(win.saving).then(finish);
-    }
+    if (!saveFirst) { Promise.resolve(win.saving).then(function () { takeAway(win); }); return; }
+    if (win.sending || win.closing) { return; }   // a message that is being sent closes its window itself, or stays with the reason why not
+    if (!hasContent(win) || !isUnsaved(win)) { closeWindow(win, false); return; }
+    win.closing = true;
+    win.status.textContent = T("saving");
+    // A file that is on its way arrives first, and a draft that is being saved: else it would be saved without the file, or twice.
+    settled(win).then(function () { return autosave(win); }).then(function () {
+      if (win.sending || windows.indexOf(win) < 0) { return; }   // sent after all, or kept because the page leaves
+      if (isUnsaved(win)) { return queueWindow(win, "draft"); }   // the server could not be reached: the draft stays on this device
+      takeAway(win); App.toast(T("draftSaved")); if (App.handlers.reloadList) { App.handlers.reloadList(); }
+    }).then(function () { win.closing = false; });
   }
 
   function discardWindow(win) {
     var run = function () {
       win.attachments.forEach(function (a) { if (a.id) { App.api("DELETE", "/api/mail/attachments/" + a.id).catch(function () { /* later */ }); } });
-      var after = function () { clearInterval(win.timer); win.root.remove(); windows.splice(windows.indexOf(win), 1); if (App.handlers.reloadList) { App.handlers.reloadList(); } };
+      var after = function () { takeAway(win); if (App.handlers.reloadList) { App.handlers.reloadList(); } };
       Promise.resolve(win.saving).then(function () {
         if (win.draftId) { return App.api("DELETE", "/api/mail/drafts/" + win.draftId).catch(function () { /* gone already */ }); }
       }).then(after);
@@ -585,7 +613,7 @@
   }
 
   window.addEventListener("beforeunload", function (e) {
-    var unsaved = windows.some(function (w) { return w.dirty && hasContent(w) && !w.sending; });
+    var unsaved = windows.some(function (w) { return hasContent(w) && (isUnsaved(w) || w.sending); });
     if (unsaved) { e.preventDefault(); e.returnValue = ""; }
   });
 })();

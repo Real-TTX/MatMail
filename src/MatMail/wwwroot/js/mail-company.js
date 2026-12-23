@@ -24,6 +24,8 @@
   // ---- Another one is open now -----------------------------------------------------------------------------------------------
   /** data: the answer 409 of the server ({ error, company: { id, name } }). */
   function changed(data) {
+    // Said already: the bar stays as it is. The answer often comes because the window got the focus, by the click that is just being made on a button of the bar.
+    if (App.other && App.other.id === data.company.id) { return; }
     App.other = { id: data.company.id, name: data.company.name, text: data.error };
     if (App.handlers.companyLeft) { App.handlers.companyLeft(); }
     var back = App.el("button", { type: "button", class: "mat-btn mat-btn--secondary mat-btn--sm", text: App.text("switchTo", App.companyName) });
@@ -33,7 +35,7 @@
       busy(true);
       enter(App.companyId).then(function (entered) {
         busy(false);
-        if (entered) { returned(); } else { App.toast(App.T("cannotOpenCompany"), { error: true }); }
+        if (entered) { returned(); }
       });
     });
     go.addEventListener("click", function () { busy(true); leaveTo("/Mail").then(function (left) { if (!left) { busy(false); } }); });
@@ -53,12 +55,16 @@
     setTimeout(check, 3000);   // an answer that was on its way meanwhile may still say the other company
   }
 
-  /** Opens a company for the session. Resolves with false when that was refused. */
+  /** Opens a company for the session. Resolves with false when that did not work, and says why. */
   function enter(id) {
     var form = new FormData();
     form.append("tenantId", String(id));
     return fetch("/Account/SwitchTenant", { method: "POST", credentials: "same-origin", headers: App.headers(), body: form })
-      .then(function (response) { return response.status === 204; }, function () { return false; });
+      .then(function (response) {
+        if (response.status === 204) { return true; }
+        if (response.redirected) { App.signIn(); } else { App.toast(App.T("cannotOpenCompany"), { error: true }); }   // redirected: the session has ended
+        return false;
+      }, function () { App.toast(App.T("offlineNotice"), { error: true }); return false; });
   }
 
   /** One small question to the server tells whether the page is still in its company: after coming back to the window, or when the live updates have ended. */
@@ -95,9 +101,7 @@
     return App.compose.keepAll().then(function (kept) {
       if (!kept) { sayNotKept(); return; }
       return enter(id).then(function (entered) {
-        if (entered) { window.location.href = "/Mail"; return; }
-        App.toast(App.T("cannotOpenCompany"), { error: true });
-        App.outbox.flush();
+        if (entered) { window.location.href = "/Mail"; } else { App.outbox.flush(); }
       });
     });
   }

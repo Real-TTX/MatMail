@@ -354,6 +354,10 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
         // the second factor starts from here, too
         await SavesAsync("/Account/Security", "/Account/Security?handler=Start", HttpStatusCode.OK, new() { ["Start.Password"] = "wrong-password" });
         await SavesAsync("/Account/Security", "/Account/Security?handler=Start", HttpStatusCode.Redirect, new() { ["Start.Password"] = PlatformFactory.AdminPassword });
+        const string focused = "<input[^>]*autofocus[^>]*name=\"Enrol\\.Code\"|<input[^>]*name=\"Enrol\\.Code\"[^>]*autofocus";
+        Assert.DoesNotMatch(focused, await admin.ReadAsync("/Account/Security"));   // a phone would open below the first step
+        HttpResponseMessage wrong = await SignIn.PostAsync(admin, "/Account/Security", "/Account/Security?handler=Confirm", new() { ["Enrol.Code"] = "000000" });
+        Assert.Matches(focused, await wrong.Content.ReadAsStringAsync());
         await SavesAsync("/Account/Security", "/Account/Security?handler=Cancel", HttpStatusCode.Redirect, []);
     }
 

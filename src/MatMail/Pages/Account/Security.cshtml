@@ -108,7 +108,8 @@ else if (setUpRunning)
                 </div>
             </div>
             <h3 class="mat-fs-md">@L["2. Enter the code"]</h3>
-            <mm-field asp-for="Enrol.Code" label='@L["Code of the app"]' autocomplete="one-time-code" autofocus="autofocus" placeholder="123 456" />
+            @* The first step comes first: with the focus here a phone would open below it. After a wrong code this is the place to be. *@
+            <mm-field asp-for="Enrol.Code" label='@L["Code of the app"]' autocomplete="one-time-code" autofocus="@(ViewData.ModelState.IsValid ? null : "autofocus")" placeholder="123 456" />
         </mm-form-section>
         <mm-button-row>
             <mm-button variant="primary" type="submit" icon="check">@L["Turn on"]</mm-button>

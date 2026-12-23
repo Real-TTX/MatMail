@@ -543,19 +543,26 @@ public sealed class MembershipService(
             .ExecuteUpdateAsync(set => set.SetProperty(i => i.State, state).SetProperty(i => i.ClosedDate, now).SetProperty(i => i.UserId, userId).SetProperty(i => i.UpdateDate, now), cancel) == 1;
     }
 
-    /// <summary>The roles an invitation gives: those that still exist, else the built-in one that uses mail.</summary>
+    /// <summary>
+    /// The roles an invitation gives: those that still exist, else the built-in one that uses mail. When that one was given more, nobody has decided that
+    /// the person gets it: they have no role then, until an administrator gives them one.
+    /// </summary>
     internal static async Task<long[]> InvitedRoleIdsAsync(MatMailDbContext db, TenantInvitation invitation, CancellationToken cancel = default)
     {
         long[] existing = await db.Roles.IgnoreQueryFilters().Where(r => r.TenantId == invitation.TenantId && invitation.RoleIds.Contains(r.Id)).Select(r => r.Id).ToArrayAsync(cancel);
-        return existing.Length > 0 ? existing : await BuiltInRoleAsync(db, invitation.TenantId, administrator: false, cancel) is { } basic ? [basic.Id] : [];
+        return existing.Length > 0 ? existing
+            : await BuiltInRoleAsync(db, invitation.TenantId, administrator: false, cancel) is { } basic && IsMailOnly(basic) ? [basic.Id]
+            : [];
     }
+
+    private static bool IsMailOnly(Role role) => !role.Permissions.Except(Permissions.UserDefaults).Any();
 
     /// <summary>The same as names, out of the roles of the tenants in question: what is announced is what is given.</summary>
     private static List<RoleLabel> GivenRoles(TenantInvitation invitation, List<Role> roles)
     {
         List<Role> ofTenant = roles.Where(r => r.TenantId == invitation.TenantId).ToList();
         List<Role> given = ofTenant.Where(r => invitation.RoleIds.Contains(r.Id)).ToList();
-        return (given.Count > 0 ? given : BuiltInRole(ofTenant, administrator: false) is { } basic ? [basic] : []).ConvertAll(RoleLabel.Of);
+        return (given.Count > 0 ? given : BuiltInRole(ofTenant, administrator: false) is { } basic && IsMailOnly(basic) ? [basic] : []).ConvertAll(RoleLabel.Of);
     }
 
     /// <summary>The built-in role "Administrator" or "User" of a tenant.</summary>
@@ -627,17 +634,13 @@ public sealed class MembershipService(
         List<Role> roles = await db.Roles.AsNoTracking().ToListAsync();
         bool Manageable(Role role) => current.IsSystemAdmin || role.Permissions.All(current.Can);
         long[] wanted = requested.Distinct().ToArray();
-        if (wanted.Any(id => roles.FirstOrDefault(r => r.Id == id) is not { } role || !Manageable(role)))
+        Role? basic = wanted.Length == 0 ? BuiltInRole(roles, administrator: false) : null;
+        if (wanted.Any(id => roles.FirstOrDefault(r => r.Id == id) is not { } role || !Manageable(role)) || (basic is not null && !IsMailOnly(basic) && !Manageable(basic)))
         {
             return (null, "You cannot hand out a role with permissions you do not hold yourself.");
         }
 
-        if (wanted.Length == 0 && roles.FirstOrDefault(r => r.IsBuiltIn && r.Name == TenantService.UserRoleName) is { } basic && Manageable(basic))
-        {
-            wanted = new[] { basic.Id };
-        }
-
-        return (wanted, null);
+        return (basic is null ? wanted : [basic.Id], null);
     }
 
     /// <summary>Whether the signed-in person may manage the people of the tenant they work in.</summary>

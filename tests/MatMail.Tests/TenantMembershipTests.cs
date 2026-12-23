@@ -282,6 +282,40 @@ public class TenantMembershipTests : IAsyncLifetime
         Assert.NotNull((await plain.ServiceProvider.GetRequiredService<MembershipService>().InviteAsync(Dave, Array.Empty<long>())).Error);
     }
 
+    /// <summary>The role of everybody can be given more than mail. Then it is no way to rights the inviter does not hold: not when none is chosen, and not in the place of one that is gone.</summary>
+    [DbFact]
+    public async Task An_invitation_without_a_role_hands_out_no_permission_the_inviter_does_not_hold()
+    {
+        Role helpers = await _host.CreateRoleAsync(_b.Id, "Helpers", requiresTwoFactor: false, Permissions.UsersManage), passing = await _host.CreateRoleAsync(_b.Id, "Passing", requiresTwoFactor: false, Permissions.UsersManage);
+        User helper = await _host.CreateUserAsync(_b.Id, "helper", isSystemAdmin: false, helpers.Id);
+        using IServiceScope scope = As(helper, _b.Id, Permissions.UsersManage);
+        var memberships = scope.ServiceProvider.GetRequiredService<MembershipService>();
+
+        // mail alone is no question: a helper without a mailbox invites people who only use mail
+        (TenantInvitation? plain, string? fine) = await memberships.InviteAsync("plain@outside.test", []);
+        Assert.Null(fine);
+        Assert.Equal([_userRoleB.Id], plain!.RoleIds);
+
+        TenantInvitation early = (await memberships.InviteAsync(Carol, [passing.Id])).Invitation!;
+        await ChangeAsync(db => db.Roles.Where(r => r.Id == passing.Id).ExecuteDeleteAsync());
+        string[] more = [Permissions.MailUse, Permissions.DomainsManage];
+        await ChangeAsync(db => db.Roles.Where(r => r.Id == _userRoleB.Id).ExecuteUpdateAsync(s => s.SetProperty(r => r.Permissions, more)));
+
+        Assert.Equal((null, "You cannot hand out a role with permissions you do not hold yourself."), await memberships.InviteAsync(Dave, []));
+
+        // what is offered is what is given: no role, until somebody who may gives one
+        using (IServiceScope invited = As(_carol, _a))
+        {
+            Assert.Empty(Assert.Single(await invited.ServiceProvider.GetRequiredService<MembershipService>().ListOffersAsync()).Roles);
+        }
+
+        Assert.Null(await AcceptAsync(_carol, early.Id));
+        Assert.Empty(await DbAsync(db => db.UserRoles.Where(ur => ur.UserId == _carol.Id && ur.Role!.TenantId == _b.Id).ToListAsync()));
+
+        // whoever holds all of it goes on handing it out
+        Assert.Equal([_userRoleB.Id], (await InviteAsync(Dave)).RoleIds);
+    }
+
     // -------------------------------------------------------------------------------------------------------------------
     // Invitations
     // -------------------------------------------------------------------------------------------------------------------

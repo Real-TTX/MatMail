@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using MatMail.Data;
+using MatMail.Pages.Admin;
 using MatMail.Services;
 using MatPlatform;
 using Microsoft.AspNetCore.Mvc;
@@ -51,7 +52,7 @@ public class EditModel(TenantService tenants, MembershipService members, SignInS
 
         if (!await LoadAsync())
         {
-            return Gone();
+            return this.Gone(l);
         }
 
         Input = new InputModel { Name = Company!.Name, Description = Company.Description, IsActive = Company.IsActive };
@@ -74,7 +75,7 @@ public class EditModel(TenantService tenants, MembershipService members, SignInS
 
         if (error == TenantService.NoTenant || !await LoadAsync())
         {
-            return Gone();
+            return this.Gone(l);
         }
 
         ModelState.AddModelError(error == TenantService.OwnStaysOn ? "Input.IsActive" : "Input.Name", l[error]);
@@ -119,7 +120,7 @@ public class EditModel(TenantService tenants, MembershipService members, SignInS
     {
         if (!await LoadAsync())
         {
-            return Gone();
+            return this.Gone(l);
         }
 
         string? error = await members.AddSelfAsync(Id);
@@ -131,7 +132,7 @@ public class EditModel(TenantService tenants, MembershipService members, SignInS
     {
         if (!await LoadAsync())
         {
-            return Gone();
+            return this.Gone(l);
         }
 
         string? error = await tenants.DeleteAsync(Id);
@@ -149,11 +150,5 @@ public class EditModel(TenantService tenants, MembershipService members, SignInS
     {
         Company = await tenants.FindAsync(Id, HttpContext.RequestAborted);
         return Company is not null;
-    }
-
-    private IActionResult Gone()
-    {
-        this.Notify(l["This entry no longer exists."].Value, NoticeKind.Warn);
-        return RedirectToPage("Index");
     }
 }

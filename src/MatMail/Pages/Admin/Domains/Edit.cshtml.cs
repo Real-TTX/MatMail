@@ -45,7 +45,7 @@ public class EditModel(DomainService domains, AppConfig config, IStringLocalizer
 
         if (domain is null)
         {
-            return Gone();
+            return this.Gone(l);
         }
 
         Input = new InputModel { Name = domain.Name, IsActive = domain.IsActive, CatchAllMailboxId = domain.CatchAllMailboxId, Notes = domain.Notes };
@@ -57,7 +57,7 @@ public class EditModel(DomainService domains, AppConfig config, IStringLocalizer
         Domain? domain = await LoadAsync();
         if (IsEdit && domain is null)
         {
-            return Gone();
+            return this.Gone(l);
         }
 
         (long? id, string? error) = await domains.SaveAsync(
@@ -79,7 +79,7 @@ public class EditModel(DomainService domains, AppConfig config, IStringLocalizer
         string? error = await domains.DeleteAsync(Id);
         if (error == DomainService.NoDomain)
         {
-            return Gone();
+            return this.Gone(l);
         }
 
         if (error is not null)
@@ -100,11 +100,5 @@ public class EditModel(DomainService domains, AppConfig config, IStringLocalizer
         Waits = domain is { VerifiedDate: null };
         Elsewhere = new PeopleElsewhere(domain is null ? [] : (await domains.UnconfirmedElsewhereAsync([domain.Id], HttpContext.RequestAborted))[domain.Id].ToList());
         return domain;
-    }
-
-    private IActionResult Gone()
-    {
-        this.Notify(l["This entry no longer exists."].Value, NoticeKind.Warn);
-        return RedirectToPage("Index");
     }
 }

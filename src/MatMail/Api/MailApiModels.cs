@@ -101,7 +101,7 @@ public sealed record RenameFolderRequest(string Path);
 /// <summary>Where a folder goes: below this folder, or to the top level when there is none.</summary>
 public sealed record MoveFolderRequest(long? ParentId);
 
-/// <summary>What "Synchronise now" did for the accounts that feed the user's mailboxes.</summary>
+/// <summary>What "Fetch mail now" did for the accounts that feed the user's mailboxes.</summary>
 public sealed record SyncResultDto(int Accounts, int Synced, int Downloaded, int Failed, int AlreadyRunning, int StillRunning, string? FirstProblem);
 
 public sealed record CountsDto(int Unread, int Total);

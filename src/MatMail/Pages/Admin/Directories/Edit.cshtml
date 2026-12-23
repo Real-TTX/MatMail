@@ -1,7 +1,7 @@
 @page "/Admin/Directories/Edit"
 @model MatMail.Pages.Admin.Directories.EditModel
 @{
-    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Directories / Edit directory" : "Administration / Directories / Add directory";
+    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Directories / Directory" : "Administration / Directories / Add directory";
     ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["Add directory"].Value;
     ViewData["Width"] = "narrow";
 }
@@ -37,15 +37,15 @@
 
     <mm-tabs class="mm-tabs">
         <mm-tab-panel title='@L["Server"]' icon="server">
-            <mm-form-section title='@L["Directory"]' icon="server" columns="2">
-                <mm-field asp-for="Input.Name" label='@L["Name"]' placeholder='@L["e.g. Company Active Directory"]' autofocus="autofocus" />
+            <mm-form-section columns="2">
+                <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" placeholder='@L["e.g. Company Active Directory"]' autofocus="autofocus" />
                 <mm-field asp-for="Input.Preset" kind="select" label='@L["Usual values"]' asp-items="Model.PresetItems"
                           help='@L["Fills in the filter and the attributes; you can change them."]' />
-                <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Off: people of this directory cannot sign in."]' full="true" />
+                <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Inactive: people of this directory cannot sign in."]' full="true" />
             </mm-form-section>
 
             <mm-form-section title='@L["Connection"]' icon="network" columns="2">
-                <mm-field asp-for="Input.Host" label='@L["Server"]' placeholder="dc1.example.com" autocomplete="off" />
+                <mm-field asp-for="Input.Host" label='@L["Server"]' required="true" placeholder="dc1.example.com" autocomplete="off" />
                 <mm-field asp-for="Input.Port" kind="number" label='@L["Port"]' />
                 <mm-field asp-for="Input.Security" kind="select" label='@L["Encryption"]' asp-items="Model.SecurityItems" full="true" />
                 <mm-field asp-for="Input.AllowInvalidCertificate" kind="checkbox" full="true"
@@ -64,17 +64,17 @@
 
         <mm-tab-panel title='@L["People"]' icon="users">
             <mm-form-section title='@L["Who is a person"]' icon="search" columns="2">
-                <mm-field asp-for="Input.BaseDn" label='@L["Base"]' placeholder="ou=people,dc=example,dc=com" autocomplete="off" full="true"
+                <mm-field asp-for="Input.BaseDn" label='@L["Base"]' required="true" placeholder="ou=people,dc=example,dc=com" autocomplete="off" full="true"
                           help='@L["Where the search starts, e.g. dc=example,dc=com."]' />
-                <mm-field asp-for="Input.UserFilter" label='@L["LDAP filter"]' autocomplete="off"
+                <mm-field asp-for="Input.UserFilter" label='@L["LDAP filter"]' required="true" autocomplete="off"
                           help='@L["Finds the people, e.g. (objectClass=person)."]' />
-                <mm-field asp-for="Input.LoginAttribute" label='@L["Attribute of the username"]' autocomplete="off"
+                <mm-field asp-for="Input.LoginAttribute" label='@L["Attribute of the username"]' required="true" autocomplete="off"
                           help='@L["For example uid, sAMAccountName or userPrincipalName."]' />
             </mm-form-section>
 
             <mm-form-section title='@L["Attributes"]' icon="list" columns="2"
                              description='@L["Which attribute fills which field. Empty: it is not filled from the directory."]'>
-                <mm-field asp-for="Input.DisplayNameAttribute" label='@L["Name"]' autocomplete="off" />
+                <mm-field asp-for="Input.DisplayNameAttribute" label='@L["Name"]' required="true" autocomplete="off" />
                 <mm-field asp-for="Input.EmailAttribute" label='@L["E-mail address"]' autocomplete="off" />
                 <mm-field asp-for="Input.FirstNameAttribute" label='@L["First name"]' autocomplete="off" />
                 <mm-field asp-for="Input.LastNameAttribute" label='@L["Last name"]' autocomplete="off" />
@@ -120,7 +120,7 @@
                         @foreach (var person in check.Sample)
                         {
                             <tr>
-                                <td><div class="mat-table__name"><span>@person.DisplayName</span></div></td>
+                                <td class="mat-table__primary"><div class="mat-table__name mm-named"><div>@person.DisplayName</div></div></td>
                                 <td>@person.Login</td>
                                 <td class="mat-hide-sm">@person.Email</td>
                             </tr>
@@ -154,7 +154,7 @@
         @if (Model.IsEdit && Model.MayChange)
         {
             <mm-button variant="danger" type="submit" handler="Delete" icon="trash"
-                       confirm='@string.Format(L["Delete this directory? {0} people stay and need a password to sign in."].Value, Model.LinkedUsers)' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
+                       confirm='@Model.DeleteQuestion' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
         }
     </mm-button-row>
 </mm-form>

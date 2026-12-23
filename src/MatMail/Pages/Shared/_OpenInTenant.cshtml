@@ -8,12 +8,8 @@
     {
         <mm-button variant="secondary" small="true">@Model.Text</mm-button>
     }
-    else if (Model.Icon is null)
-    {
-        <button type="submit" class="mm-linkbutton">@Model.Text</button>
-    }
     else
     {
-        <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" data-tip="@Model.Text" aria-label="@Model.Text"><mm-icon name="@Model.Icon" /></button>
+        <button type="submit" class="mm-linkbutton">@Model.Text</button>
     }
 </form>

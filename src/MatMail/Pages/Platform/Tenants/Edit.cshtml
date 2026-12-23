@@ -19,12 +19,12 @@
 <mm-form>
     <input type="hidden" asp-for="Id" />
 
-    <mm-form-section title='@L["Company"]' icon="building">
+    <mm-form-section>
         <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" maxlength="@TenantService.NameLength" autofocus="@(Model.IsEdit ? null : "autofocus")" />
         <mm-field asp-for="Input.Description" kind="textarea" rows="2" label='@L["Description"]' />
         @if (Model.Company is { IsOwn: false })
         {
-            <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Off: nobody of this company can sign in, and no mail is fetched."]' />
+            <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Inactive: nobody of this company can sign in, and no mail is fetched."]' />
         }
     </mm-form-section>
 
@@ -43,7 +43,7 @@
                         <li class="mat-listgroup__item">
                             <span class="mat-listgroup__text"><strong>@person.Name</strong><small>@person.AccountName</small></span>
                             @if (!person.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
-                            @if (person.IsGuest) { <mm-badge kind="muted">@L["Guest"]</mm-badge> }
+                            @if (person.IsGuest) { <mm-badge icon="user">@L["Guest"]</mm-badge> }
                         </li>
                     }
                     @foreach (string address in company.Invited)

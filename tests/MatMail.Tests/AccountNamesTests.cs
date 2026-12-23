@@ -305,7 +305,7 @@ public class AccountNamesTests : IAsyncLifetime
 
         Assert.Null(await names.CheckUsernameAsync(" Anna.B-c_1 ", null));
         Assert.Null(await names.CheckUsernameAsync(new string('a', 320), null));
-        Assert.Equal("This username is already in use.", await names.CheckUsernameAsync("ALICE", null));
+        Assert.Equal("This username is already taken.", await names.CheckUsernameAsync("ALICE", null));
         Assert.Equal(AccountNames.UsernameTaken, await names.CheckUsernameAsync("alice", _seed.Bob.Id));
         Assert.Null(await names.CheckUsernameAsync("alice", _seed.Alice.Id));   // the own name
 

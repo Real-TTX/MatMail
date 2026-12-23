@@ -14,11 +14,12 @@ internal sealed partial class PageForm
 
     /// <param name="html">The page.</param>
     /// <param name="holds">A text that only the form in question has.</param>
-    public PageForm(string html, string holds = "class=\"mat-form")
+    /// <param name="page">The address of the page: a form without one of its own goes there.</param>
+    public PageForm(string html, string holds = "class=\"mat-form", string? page = null)
     {
         string form = FormRegex().Matches(html).Select(m => m.Value).FirstOrDefault(f => f.Contains(holds, StringComparison.Ordinal))
                       ?? throw new InvalidOperationException($"No form with {holds}");
-        _action = Attribute(form[..form.IndexOf('>')], "action") ?? throw new InvalidOperationException("The form has no address");
+        _action = Attribute(form[..form.IndexOf('>')], "action") ?? page ?? throw new InvalidOperationException("The form has no address");
         foreach (string input in InputRegex().Matches(form).Select(m => m.Value))
         {
             bool sent = Attribute(input, "type") is not ("checkbox" or "radio") || Has(input, "checked");
@@ -44,6 +45,9 @@ internal sealed partial class PageForm
             }
         }
     }
+
+    /// <summary>What the browser sends with it.</summary>
+    public IReadOnlyList<KeyValuePair<string, string>> Fields => _fields;
 
     public string? this[string name] => _fields.Where(f => f.Key == name).Select(f => f.Value).FirstOrDefault();
 

@@ -268,6 +268,24 @@ public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassF
         Assert.Equal(subject, (await site.ReloadAsync(expected)).ExternalSubject);
     }
 
+    /// <summary>Whoever signs in once to connect their account reads what they become with it, if MatIdentity decides that.</summary>
+    [DbFact]
+    public async Task The_sign_in_that_connects_says_the_role_MatIdentity_has_for_the_person()
+    {
+        User person = await site.PersonAsync(await site.CompanyAsync("Told"), "told");
+        async Task<string> PageAsync(string? role)
+        {
+            var browser = new IdentityBrowser(site);
+            string page = await browser.Client.ReadAsync(await browser.SignInThroughIdentityAsync(Person("sub-told", person.Email!, role: role)));
+            Assert.Contains("There is an account for your address.", page);
+            return page;
+        }
+
+        Assert.Contains("Your role here is then: Mail only.", await PageAsync(PlatformRoles.User));
+        Assert.DoesNotContain("Your role here is then", await PageAsync(null));   // no role came along: nothing changes
+        Assert.DoesNotContain("Your role here is then", await PageAsync("something-else"));
+    }
+
     /// <summary>"Use another account" while somebody is signed in: when the other one does not come in at once, the page says who it still is.</summary>
     [DbFact]
     public async Task Another_account_that_does_not_come_in_leaves_no_doubt_who_is_signed_in()

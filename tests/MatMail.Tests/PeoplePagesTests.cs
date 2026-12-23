@@ -601,7 +601,7 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
 
         // a second one that reads the same would be no help; any other can be made and renamed
         PageForm second = await FormAsync(company.Browser, "/Admin/Roles/Edit");
-        Assert.Equal("A role with that name already exists.", ErrorAt(await PageAsync(await second.With("Input.Name", "mail ONLY").SendAsync(company.Browser)), "Name"));
+        Assert.Equal("A role with this name already exists.", ErrorAt(await PageAsync(await second.With("Input.Name", "mail ONLY").SendAsync(company.Browser)), "Name"));
         Assert.Equal("/Admin/Roles", Target(await second.With("Input.Name", "Office").With("Input.Description", "Answers the phone").SendAsync(company.Browser)));
 
         async Task<List<string>> ListAsync(string query) => Rows(await company.Browser.GetStringAsync("/Admin/Roles" + query)).ConvertAll(r => r.Split(" | ")[0]);
@@ -649,14 +649,14 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
 
         // and a new role does not take the name it gets back with its old permissions
         PageForm second = await FormAsync(company.Browser, "/Admin/Roles/Edit");
-        Assert.Equal("A role with that name already exists.", ErrorAt(await PageAsync(await second.With("Input.Name", "Mail only").SendAsync(company.Browser)), "Name"));
+        Assert.Equal("A role with this name already exists.", ErrorAt(await PageAsync(await second.With("Input.Name", "Mail only").SendAsync(company.Browser)), "Name"));
         Target(await (await FormAsync(company.Browser, page)).With("Input.Permissions", Permissions.MailUse).SendAsync(company.Browser));
         Assert.Equal("Office", await RolesOfBenAsync());
 
         // nor the one it would get with more of them, which is another one in German
         company.Browser.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", "de-DE");
         PageForm third = await FormAsync(company.Browser, "/Admin/Roles/Edit");
-        Assert.Equal("Eine Rolle mit diesem Namen existiert bereits.", ErrorAt(await PageAsync(await third.With("Input.Name", "Benutzer").SendAsync(company.Browser)), "Name"));
+        Assert.Equal("Eine Rolle mit diesem Namen gibt es schon.", ErrorAt(await PageAsync(await third.With("Input.Name", "Benutzer").SendAsync(company.Browser)), "Name"));
     }
 
     /// <summary>Whoever has no password here would be led to a page that has no form for them, whatever they open.</summary>

@@ -57,12 +57,12 @@
                 }
 
                 <mm-button-row>
-                    <mm-button variant="danger" type="submit" handler="Restore" icon="restore">@L["Restore"]</mm-button>
+                    <mm-button variant="danger" type="submit" handler="Restore" icon="restore" class="mat-btn--solid mm-first">@L["Restore"]</mm-button>
+                    <mm-button variant="secondary" type="submit" handler="Discard" icon="back">@L["Back"]</mm-button>
                     @if (Model.UploadEncrypted)
                     {
                         <mm-button variant="secondary" type="submit" handler="Check" icon="search">@L["Check the backup"]</mm-button>
                     }
-                    <mm-button variant="secondary" type="submit" handler="Discard" icon="back">@L["Cancel"]</mm-button>
                 </mm-button-row>
             </mm-form>
         }

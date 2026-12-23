@@ -45,16 +45,16 @@
             @foreach (var file in Model.Files)
             {
                 <tr>
-                    <td class="mat-table__primary mat-nowrap">
-                        <span>@Fmt.DateTimeText(file.CreatedUtc)@if (file.Encrypted) { <span class="mat-muted" role="img" aria-label="@L["Encrypted"]" data-tip="@L["Encrypted"]"> <mm-icon name="lock" /></span> }</span>
+                    <td class="mat-table__primary">
+                        <div class="mat-table__name mm-named"><div class="mat-nowrap">@Fmt.DateTimeText(file.CreatedUtc)@if (file.Encrypted) { <span class="mat-muted" role="img" aria-label="@L["Encrypted"]" data-tip="@L["Encrypted"]"> <mm-icon name="lock" /></span> }</div></div>
                     </td>
-                    <td><span class="mm-names">@file.MadeBy</span></td>
+                    <td class="mat-table__keep-label"><span class="mm-names">@file.MadeBy</span></td>
                     <td class="mat-hide-sm">@file.Version</td>
                     <td class="mat-hide-sm mat-num mat-nowrap">@Fmt.Size(file.Bytes)</td>
                     <td class="mat-table__cell-actions">
                         <div class="mat-table__actions">
                             <mm-button variant="ghost" href='@($"/Platform/Backup/Restore?handler=File&target={Model.Target}&file={Uri.EscapeDataString(file.Name)}")' icon="download" icon-only="true" small="true">@L["Download"]</mm-button>
-                            <mm-button variant="secondary" href='@($"/Platform/Backup/RestoreConfirm?target={Model.Target}&file={Uri.EscapeDataString(file.Name)}")' icon="restore" small="true">@L["Restore"]</mm-button>
+                            <mm-button variant="secondary" href='@($"/Platform/Backup/RestoreConfirm?target={Model.Target}&file={Uri.EscapeDataString(file.Name)}")' small="true">@L["Restore"]</mm-button>
                         </div>
                     </td>
                 </tr>

@@ -30,7 +30,7 @@
         {
             @if (!Model.IsEdit)
             {
-                <mm-picker asp-for="Input.Id" asp-items="Model.Items" label='@(Model.FromPerson ? L["Mailbox"] : L["Person"])'
+                <mm-picker asp-for="Input.Id" asp-items="Model.Items" label='@(Model.FromPerson ? L["Mailbox"] : L["Person"])' required="true"
                            placeholder='@(Model.FromPerson ? L["Choose a mailbox…"] : L["Choose a person…"])' />
             }
 

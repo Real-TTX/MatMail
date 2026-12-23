@@ -48,7 +48,7 @@
                     <td class="mat-table__primary">
                         <div class="mat-table__name mm-named">
                             <div><a href="@target">@person.Name</a><small>@person.AccountName</small></div>
-                            @if (person.IsGuest) { <mm-badge kind="muted">@L["Guest"]</mm-badge> }
+                            @if (person.IsGuest) { <mm-badge icon="user">@L["Guest"]</mm-badge> }
                             @if (person.State == PersonState.Inactive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
                             @if (person.State == PersonState.Locked) { <mm-badge kind="warn">@L["Locked"]</mm-badge> }
                             @if (person.State == PersonState.DirectoryDisabled) { <mm-badge kind="warn">@L["Locked by the directory"]</mm-badge> }
@@ -57,8 +57,8 @@
                     </td>
                     <td class="mat-text-break">@(person.Roles.Count == 0 ? "–" : RoleText.Names(person.Roles, L))</td>
                     @* on a phone it stands right below the same address *@
-                    <td class="mat-text-break @(person.Mailbox is not null && person.Mailbox == person.AccountName ? "mat-hide-sm" : null)">@if (person.Mailbox is null) { <mm-badge kind="muted">@L["No mailbox"]</mm-badge> } else { @person.Mailbox }</td>
-                    <td class="mat-hide-sm">@(person.IsGuest ? "–" : person.LastSignIn is null ? L["Never"].Value : Fmt.DateTimeText(person.LastSignIn))</td>
+                    <td class="mat-text-break @(person.Mailbox is null ? null : person.Mailbox == person.AccountName ? "mat-hide-sm" : "mat-table__keep-label")">@if (person.Mailbox is null) { <mm-badge kind="muted">@L["No mailbox"]</mm-badge> } else { @person.Mailbox }</td>
+                    <td class="mat-hide-sm mat-nowrap" title="@(person.IsGuest ? null : Fmt.DateTimeText(person.LastSignIn))">@(person.IsGuest ? "–" : person.LastSignIn is null ? L["Never"].Value : Fmt.Ago(person.LastSignIn))</td>
                 </tr>
             }
         </tbody>

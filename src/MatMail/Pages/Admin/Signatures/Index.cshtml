@@ -40,14 +40,15 @@
         {
             <tr data-row-href="/Admin/Signatures/Edit?id=@item.Id">
                 <td class="mat-table__primary">
-                    <div class="mat-table__name"><span><a href="/Admin/Signatures/Edit?id=@item.Id">@item.Name</a> @if (!item.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> } else if (item.IsDefault) { <mm-badge icon="star">@L["Default"]</mm-badge> }</span></div>
-                </td>
-                <td>@Model.Target(item)</td>
-                <td>
-                    <div>
-                        <span>@(item.Kind == SignatureKind.Footer ? L["Footer"] : L["Signature"])</span>
-                        @if (item.AddOnServer) { <small class="mat-muted mat-d-block">@L["also for mail programs"]</small> }
+                    <div class="mat-table__name mm-named">
+                        <div><a href="/Admin/Signatures/Edit?id=@item.Id">@item.Name</a></div>
+                        @if (!item.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> } else if (item.IsDefault) { <mm-badge icon="star">@L["Default"]</mm-badge> }
                     </div>
+                </td>
+                <td class="mat-text-break mat-table__keep-label">@Model.Target(item)</td>
+                <td class="mat-table__keep-label">
+                    @(item.Kind == SignatureKind.Footer ? L["Footer"] : L["Signature"])
+                    @if (item.AddOnServer) { <small class="mat-muted mat-d-block">@L["also for mail programs"]</small> }
                 </td>
             </tr>
         }

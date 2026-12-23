@@ -9,8 +9,8 @@
 <mm-form>
     <input type="hidden" asp-for="Id" />
 
-    <mm-form-section title='@L["Signature"]' icon="pen-line">
-        <mm-field asp-for="Input.Name" label='@L["Name"]' autofocus="autofocus" />
+    <mm-form-section>
+        <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" autofocus="autofocus" />
         <div class="mat-form__grid">
             <div class="mm-hints">
                 <mm-field asp-for="Input.Kind" kind="select" label='@L["Type"]' asp-items="Model.KindItems" />
@@ -19,9 +19,9 @@
             </div>
             <mm-field asp-for="Input.Scope" kind="select" label='@L["Applies to"]' asp-items="Model.ScopeItems" />
         </div>
-        <mm-picker asp-for="Input.MailboxId" asp-items="Model.MailboxItems" label='@L["Mailbox"]' placeholder='@L["Choose a mailbox…"]'
+        <mm-picker asp-for="Input.MailboxId" asp-items="Model.MailboxItems" label='@L["Mailbox"]' required="true" placeholder='@L["Choose a mailbox…"]'
                    show-when-field="Input.Scope" show-when-value="Mailbox" />
-        <mm-picker asp-for="Input.UserId" asp-items="Model.UserItems" label='@L["Person"]' placeholder='@L["Choose a person…"]'
+        <mm-picker asp-for="Input.UserId" asp-items="Model.UserItems" label='@L["Person"]' required="true" placeholder='@L["Choose a person…"]'
                    show-when-field="Input.Scope" show-when-value="User" />
         <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' />
         <mm-field asp-for="Input.IsDefault" kind="checkbox" label='@L["Preselect it when a mail is written"]' show-when-field="Input.Kind" show-when-value="Signature" />
@@ -30,7 +30,7 @@
     </mm-form-section>
 
     <mm-form-section title='@L["Content"]' icon="file-text">
-        <mm-field asp-for="Input.Html" kind="richtext" label='@L["Text"]' placeholders="@Model.Placeholders" preview="true"
+        <mm-field asp-for="Input.Html" kind="richtext" label='@L["Text"]' required="true" placeholders="@Model.Placeholders" preview="true"
                   help='@L["Placeholders such as {{FullName}} are filled in for each sender."]' />
         <details class="mat-collapse" open="@(!string.IsNullOrEmpty(Model.Input.PlainText))">
             <summary>@L["More about this"]<mm-icon name="chevron-down" class="mat-accordion__chev" /></summary>

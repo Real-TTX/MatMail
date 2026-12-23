@@ -40,15 +40,13 @@
         {
             <tr data-row-href="/Admin/Queue/Details?id=@item.Id">
                 <td class="mat-table__primary">
-                    <div class="mat-table__name"><span><a href="/Admin/Queue/Details?id=@item.Id">@(string.IsNullOrWhiteSpace(item.Subject) ? L["(no subject)"].Value : item.Subject)</a><small>@item.EnvelopeFrom</small></span></div>
+                    <div class="mat-table__name mm-named"><div><a href="/Admin/Queue/Details?id=@item.Id">@(string.IsNullOrWhiteSpace(item.Subject) ? L["(no subject)"].Value : item.Subject)</a><small>@item.EnvelopeFrom</small></div></div>
                 </td>
-                <td><span class="mm-names">@string.Join(", ", item.Recipients.Take(2))@(item.Recipients.Length > 2 ? $" +{item.Recipients.Length - 2}" : "")</span></td>
+                <td class="mat-table__keep-label"><span class="mm-names">@string.Join(", ", item.Recipients.Take(2))@(item.Recipients.Length > 2 ? $" +{item.Recipients.Length - 2}" : "")</span></td>
                 <td>
-                    <div>
-                        <partial name="_DeliveryState" model="new DeliveryState(item.Status, item.AttemptCount)" />
-                        @if (item.Status == OutboundStatus.Pending && item.AttemptCount > 0) { <small class="mat-muted mat-d-block">@string.Format(L["Next attempt: {0}"].Value, Fmt.DateTimeText(item.NextAttemptDate))</small> }
-                        @if (!string.IsNullOrEmpty(item.LastError) && item.Status != OutboundStatus.Sent) { <small class="mat-muted mat-d-block mat-text-break">@LogTexts.Show(item.LastError.Split('\n')[0], L)</small> }
-                    </div>
+                    <partial name="_DeliveryState" model="new DeliveryState(item.Status, item.AttemptCount)" />
+                    @if (item.Status == OutboundStatus.Pending && item.AttemptCount > 0) { <small class="mat-muted mat-d-block">@string.Format(L["Next attempt: {0}"].Value, Fmt.DateTimeText(item.NextAttemptDate))</small> }
+                    @if (!string.IsNullOrEmpty(item.LastError) && item.Status != OutboundStatus.Sent) { <small class="mat-muted mat-d-block mat-text-break">@LogTexts.Show(item.LastError.Split('\n')[0], L)</small> }
                 </td>
                 <td class="mat-hide-sm mat-num">@item.AttemptCount</td>
                 <td class="mat-hide-sm mat-nowrap" title="@Fmt.DateTimeText(item.CreateDate)">@Fmt.Ago(item.CreateDate)</td>

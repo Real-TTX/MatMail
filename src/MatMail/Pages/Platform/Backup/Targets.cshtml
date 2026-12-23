@@ -37,15 +37,16 @@
         {
             <tr data-row-href="/Platform/Backup/Target?id=@target.Id">
                 <td class="mat-table__primary">
-                    <div class="mat-table__name"><span><a href="/Platform/Backup/Target?id=@target.Id">@target.Name</a> @if (!target.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</span></div>
+                    <div class="mat-table__name mm-named">
+                        <div><a href="/Platform/Backup/Target?id=@target.Id">@target.Name</a></div>
+                        @if (!target.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
+                    </div>
                 </td>
                 <td class="mat-hide-sm">@(target.Kind == BackupTargetKind.Smb ? L["Network share (SMB)"] : L["Folder of this server"])</td>
-                <td><span class="mm-names">@TargetsModel.Where(target)</span></td>
-                <td>
-                    <div>
-                        <partial name="_CheckState" model="new CheckState(target.LastCheckOk, target.LastCheckDate)" />
-                        @if (target.LastCheckOk is false) { <small class="mat-muted mat-d-block">@LogTexts.Show(target.LastCheckMessage, L)</small> }
-                    </div>
+                <td class="mat-table__keep-label"><span class="mm-names">@TargetsModel.Where(target)</span></td>
+                <td class="mat-table__keep-label">
+                    <partial name="_CheckState" model="new CheckState(target.LastCheckOk, target.LastCheckDate)" />
+                    @if (target.LastCheckOk is false) { <small class="mat-muted mat-d-block">@LogTexts.Show(target.LastCheckMessage, L)</small> }
                 </td>
                 <td class="mat-hide-sm mat-num">@(Model.PlanCounts.GetValueOrDefault(target.Id))</td>
             </tr>

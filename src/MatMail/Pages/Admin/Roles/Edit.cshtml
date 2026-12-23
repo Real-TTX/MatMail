@@ -1,8 +1,8 @@
 @page "/Admin/Roles/Edit"
 @model MatMail.Pages.Admin.Roles.EditModel
 @{
-    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Roles / Edit role" : "Administration / Roles / New role";
-    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["New role"].Value;
+    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Roles / Role" : "Administration / Roles / Create role";
+    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["Create role"].Value;
     ViewData["Width"] = "narrow";
 
     // One id per box (a box of the permission matrix is a control of its own), counted over all groups.
@@ -14,14 +14,14 @@
 
     @if (!Model.HasFixedName)
     {
-        <mm-form-section title='@L["Role"]' icon="shield">
-            <mm-field asp-for="Input.Name" label='@L["Name"]' maxlength="@MatMail.Pages.Admin.Roles.EditModel.NameLength" autofocus="@(Model.IsEdit ? null : "autofocus")" />
+        <mm-form-section>
+            <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" maxlength="@MatMail.Pages.Admin.Roles.EditModel.NameLength" autofocus="@(Model.IsEdit ? null : "autofocus")" />
             <mm-field asp-for="Input.Description" kind="textarea" rows="2" label='@L["Description"]' />
         </mm-form-section>
     }
     else if (Model.Input.Description is { } about)
     {
-        <mm-form-section title='@L["Role"]' icon="shield">
+        <mm-form-section>
             <p>@about</p>
         </mm-form-section>
     }

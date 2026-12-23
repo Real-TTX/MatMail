@@ -144,7 +144,7 @@ public sealed class DashboardService(MatMailDbContext db, CurrentUser current, P
         Add(Permissions.MailboxesManage, Texts.TextKey("Mailboxes"), await CountAsync(Permissions.MailboxesManage, mailboxes.Matching(new MailboxQuery()), cancel), "/Admin/Mailboxes");
         Add(Permissions.DomainsManage, Texts.TextKey("Domains"), domains, "/Admin/Domains");
         Add(Permissions.AccountsManage, Texts.TextKey("External accounts"), accounts, "/Admin/Accounts");
-        Add(Permissions.QueueManage, Texts.TextKey("Waiting to be sent"),
+        Add(Permissions.QueueManage, Texts.TextKey("Queue"),
             await CountAsync(Permissions.QueueManage, db.OutboundMessages.WaitingToBeSent(), cancel), "/Admin/Queue?status=waiting");
         return numbers;
     }

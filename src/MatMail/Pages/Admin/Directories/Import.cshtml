@@ -31,7 +31,10 @@
                                disabled="@(!selectable)" aria-label="@row.Person.DisplayName" />
                     </td>
                     <td class="mat-table__primary">
-                        <div class="mat-table__name"><span>@row.Person.DisplayName @if (row.Person.Disabled) { <mm-badge kind="muted">@L["Disabled"]</mm-badge> }<small>@row.Person.Email</small></span></div>
+                        <div class="mat-table__name mm-named">
+                            <div>@row.Person.DisplayName<small>@row.Person.Email</small></div>
+                            @if (row.Person.Disabled) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
+                        </div>
                     </td>
                     <td class="mat-hide-sm">@row.Person.Login</td>
                     <td>

@@ -14,7 +14,10 @@
 
     @if (found)
     {
-        <mm-alert kind="info" id="login-link">@L["There is an account for your address. Sign in once with the password to connect it."]</mm-alert>
+        <mm-alert kind="info" id="login-link">
+            @L["There is an account for your address. Sign in once with the password to connect it."]
+            @if (Model.RoleThen is { } role) { <span class="mat-d-block">@string.Format(L["Your role here is then: {0}."].Value, role)</span> }
+        </mm-alert>
     }
     else if (Model.LinkExpired)
     {

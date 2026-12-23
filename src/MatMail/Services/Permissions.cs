@@ -29,7 +29,7 @@ public static class Permissions
     /// <summary>Permission → (group, description) in display order; used by the role editor.</summary>
     public static readonly IReadOnlyList<PermissionInfo> Catalogue = new[]
     {
-        new PermissionInfo(MailUse, "Mail", "Use the web mail client, IMAP and SMTP"),
+        new PermissionInfo(MailUse, "Mail", "Use mail here and in mail programs"),
         new PermissionInfo(UnassignedManage, "Mail", "Open and assign mail that has no mailbox"),
         new PermissionInfo(UsersManage, "Administration", "Manage people"),
         new PermissionInfo(RolesManage, "Administration", "Manage roles and permissions"),

@@ -15,7 +15,7 @@
                 <span class="mm-state"><mm-icon name="check-circle" /><strong>@string.Format(L["Connected with {0}."].Value, Model.IdentityName)</strong></span>
                 <form method="post" asp-page-handler="Check"><mm-button variant="secondary" small="true" icon="refresh">@L["Check"]</mm-button></form>
             </div>
-            <p class="mat-m-0">@L["Everybody signs in with MatIdentity or with a password."]</p>
+            <p class="mat-m-0">@L["Everybody signs in with MatIdentity or with a password."] @L["MatIdentity can also set the roles."]</p>
             <div class="mm-step">
                 <span>@string.Format(L["Connected people: {0} of {1}"].Value, Model.View.Connected, Model.View.People)</span>
                 @if (Model.View.Connected > 0)
@@ -73,7 +73,6 @@
         </mm-form-section>
         <mm-button-row>
             <mm-button variant="primary" type="submit" icon="save">@L["Save"]</mm-button>
-            <mm-button variant="secondary" href="/Platform" icon="back">@L["Back"]</mm-button>
         </mm-button-row>
     </mm-form>
 }

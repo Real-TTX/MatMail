@@ -176,7 +176,7 @@ public class DomainTests : IAsyncLifetime
 
         // the right one works while the domain waits, once
         Assert.NotNull((await CreateSharedAsync(_boss, "Sales@Company-B.example")).Id);
-        Assert.Equal("This address is already in use.", (await CreateSharedAsync(_boss, "sales@company-b.example")).Error);
+        Assert.Equal("This address is already taken.", (await CreateSharedAsync(_boss, "sales@company-b.example")).Error);
     }
 
     [DbFact]
@@ -196,7 +196,7 @@ public class DomainTests : IAsyncLifetime
         // a changed address goes the same way; an unchanged one is not asked again
         MailboxAlias sales = await db.MailboxAliases.SingleAsync(a => a.IsPrimary);
         Assert.Equal("This domain belongs to another company.", await mailboxes.ChangeAddressAsync(box.Id, sales.Id, new AddressInput("sales@example.test", true, RegisterDomain: true)));
-        Assert.Equal("This address is already in use.", await mailboxes.ChangeAddressAsync(box.Id, sales.Id, new AddressInput("*@company-b.example", true)));
+        Assert.Equal("This address is already taken.", await mailboxes.ChangeAddressAsync(box.Id, sales.Id, new AddressInput("*@company-b.example", true)));
         Assert.Null(await mailboxes.ChangeAddressAsync(box.Id, sales.Id, new AddressInput("SALES@company-b.example", true, CanSend: false)));
         Assert.Null(await mailboxes.ChangeAddressAsync(box.Id, sales.Id, new AddressInput("office@company-b.example", true)));
         Assert.Equal("The mailbox does not exist.", await mailboxes.ChangeAddressAsync(_seed.AliceMailbox.Id, sales.Id, new AddressInput("x@company-b.example", true)));

@@ -28,6 +28,14 @@ public partial class EditModel(
     /// <summary>How many users sign in through this directory.</summary>
     public int LinkedUsers { get; private set; }
 
+    /// <summary>What is asked before the directory is deleted: its people stay, without a password.</summary>
+    public string DeleteQuestion => LinkedUsers switch
+    {
+        0 => l["Delete this directory?"].Value,
+        1 => l["Delete this directory? One person stays and needs a password to sign in."].Value,
+        _ => string.Format(l["Delete this directory? {0} people stay and need a password to sign in."].Value, LinkedUsers),
+    };
+
     /// <summary>A directory that signs in somebody with more rights is not changed here (<see cref="DirectoryProvisioner.FixedBecauseAsync"/>).</summary>
     public string? FixedBecause { get; private set; }
 
@@ -245,7 +253,7 @@ public partial class EditModel(
         }
         else if (!forTest && await db.DirectoryConnections.AnyAsync(d => d.Name == Input.Name.Trim() && d.Id != Id))
         {
-            ModelState.AddModelError("Input.Name", l["There is a directory of this name already."]);
+            ModelState.AddModelError("Input.Name", l["A directory with this name already exists."]);
         }
 
         if (string.IsNullOrWhiteSpace(Input.Host))

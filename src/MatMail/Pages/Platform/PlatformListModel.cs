@@ -41,11 +41,11 @@ public abstract class PlatformListModel(PlatformListService lists) : PageModel
 
 /// <summary>
 /// A button that switches the session into a tenant and then opens a page of its administration (a POST: a link must not change the
-/// tenant a session works in). With <paramref name="Icon"/> it is an icon button, without it the title of the row.
+/// tenant a session works in). It is the title of the row, and a click anywhere on the row does the same; the arrow at the end of the row says so.
 /// </summary>
 /// <param name="IsButton">A button with a text instead, at the end of a row that opens a page of the platform itself.</param>
-public sealed record OpenInTenant(long TenantId, string ReturnUrl, string Text, string? Icon = null, bool IsButton = false)
+public sealed record OpenInTenant(long TenantId, string ReturnUrl, string Text, bool IsButton = false)
 {
-    /// <summary>The icon of the button at the end of a row (a name that is a constant so that a test can look it up in the sprites).</summary>
+    /// <summary>The arrow at the end of such a row (a name that is a constant so that a test can look it up in the sprites).</summary>
     public const string OpenIcon = "arrow-right";
 }

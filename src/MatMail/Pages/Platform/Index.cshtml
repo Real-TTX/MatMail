@@ -2,10 +2,10 @@
 @model MatMail.Pages.Platform.IndexModel
 @{
     ViewData["Breadcrumb"] = "Platform";
-    ViewData["Title"] = L["Platform"].Value;
+    ViewData["Title"] = L["Dashboard"].Value;
 }
 
-<div class="mat-cols mm-overview">
+<div class="mat-cols">
     <div class="mat-col-12 mat-col-lg-8">
         <mm-table item-count="Model.Rows.Count" empty-text='@L["No companies match."]' empty-icon="building" caption='@L["Companies"]'>
             <thead>
@@ -22,13 +22,16 @@
                 @foreach (var company in Model.Rows)
                 {
                     <tr data-row-href="/Platform/Tenants/Edit?id=@company.Id">
-                        <td>
-                            <div class="mat-table__name mm-names"><span><a href="/Platform/Tenants/Edit?id=@company.Id">@company.Name</a> @if (!company.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</span></div>
+                        <td class="mat-table__primary">
+                            <div class="mat-table__name mm-named">
+                                <div><a href="/Platform/Tenants/Edit?id=@company.Id">@company.Name</a></div>
+                                @if (!company.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
+                            </div>
                         </td>
-                        <td class="mat-num">@company.People</td>
+                        <td class="mat-num mat-table__keep-label">@company.People</td>
                         <td class="mat-num mat-hide-sm">@company.Mailboxes</td>
                         <td class="mat-num mat-hide-sm">@company.Domains</td>
-                        <td class="mat-num">
+                        <td class="mat-num mat-table__keep-label">
                             @if (company.AccountErrors > 0) { <mm-badge kind="danger">@L["{0} failing", company.AccountErrors]</mm-badge> } else { @company.Accounts }
                         </td>
                         <td class="mat-table__cell-actions">

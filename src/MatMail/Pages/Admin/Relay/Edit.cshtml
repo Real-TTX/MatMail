@@ -9,15 +9,15 @@
 <mm-form>
     <input type="hidden" asp-for="Id" />
 
-    <mm-form-section title='@L["SMTP relay rule"]' icon="network">
-        <mm-field asp-for="Input.Name" label='@L["Name"]' placeholder='@L["e.g. Office printers"]' autofocus="autofocus" />
-        <mm-field asp-for="Input.Network" label='@L["Network or address"]' placeholder="192.168.1.0/24"
+    <mm-form-section>
+        <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" placeholder='@L["e.g. Office printers"]' autofocus="autofocus" />
+        <mm-field asp-for="Input.Network" label='@L["Network or address"]' required="true" placeholder="192.168.1.0/24"
                   help='@L["One device (192.168.1.20) or a whole network (192.168.1.0/24)."]' />
         <mm-field asp-for="Input.AllowedSenderDomains" kind="textarea" rows="2" label='@L["Sender domains"]' placeholder="example.com"
                   help='@L["One per line. Empty: all domains of the company."]' />
         <mm-picker asp-for="Input.SendAccountId" asp-items="Model.AccountItems" label='@L["Sent through"]' placeholder='@L["Automatic"]'
                    help='@L["Automatic: the account that belongs to the sender."]' />
-        <mm-field asp-for="Input.IsEnabled" kind="checkbox" label='@L["Enabled"]' />
+        <mm-field asp-for="Input.IsEnabled" kind="checkbox" label='@L["Active"]' />
         <mm-field asp-for="Input.Notes" kind="textarea" rows="2" label='@L["Notes"]' />
         <details class="mat-collapse">
             <summary>@L["More about this"]<mm-icon name="chevron-down" class="mat-accordion__chev" /></summary>

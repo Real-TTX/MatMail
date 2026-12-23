@@ -83,7 +83,7 @@ public class SetupModel(
 
         if (UploadEncrypted && string.IsNullOrEmpty(Restore.Passphrase))
         {
-            ModelState.AddModelError("Restore.Passphrase", l["The backup is encrypted: enter its passphrase."]);
+            ModelState.AddModelError("Restore.Passphrase", l["The backup is encrypted. Enter the passphrase."]);
             return Page();
         }
 
@@ -124,7 +124,7 @@ public class SetupModel(
 
         if (!Guid.TryParseExact(Upload, "N", out Guid id) || preparation.FindUpload(id) is not { } path)
         {
-            UploadError = l["The uploaded file is not there any more. Upload it again."].Value;
+            UploadError = l["The uploaded file is gone. Upload it again."].Value;
             return;
         }
 

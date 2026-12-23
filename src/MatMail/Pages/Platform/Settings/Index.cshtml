@@ -21,7 +21,7 @@
     <mm-tabs class="mm-tabs">
         <mm-tab-panel title='@L["Server"]' icon="server">
             <mm-form-section title='@L["Address and web interface"]' icon="globe" columns="2">
-                <mm-field asp-for="Input.Hostname" label='@L["Public host name"]' placeholder="mail.example.com" full="true"
+                <mm-field asp-for="Input.Hostname" label='@L["Public host name"]' required="true" placeholder="mail.example.com" full="true"
                           help='@L["Mail programs and other mail servers reach this server under this name."]' />
                 <mm-field asp-for="Input.MaxUploadMb" kind="number" label='@L["Largest message / attachment upload"]' suffix="MB" />
             </mm-form-section>
@@ -79,7 +79,7 @@
             </mm-form-section>
             <mm-form-section title='@L["External accounts"]' icon="refresh" columns="2">
                 <mm-field asp-for="Input.SyncEnabled" kind="checkbox" label='@L["Fetch mail from external accounts"]' full="true" />
-                <mm-field asp-for="Input.SyncMaxParallel" kind="number" label='@L["Accounts synchronised at the same time"]' />
+                <mm-field asp-for="Input.SyncMaxParallel" kind="number" label='@L["Accounts fetched from at the same time"]' />
             </mm-form-section>
             <mm-form-section title='@L["Notifications"]' icon="bell">
                 <mm-field asp-for="Input.PushEnabled" kind="checkbox" label='@L["Notify devices about new mail"]' help='@L["Everybody turns it on for each device in their account."]' />
@@ -92,7 +92,7 @@
                 <mm-field asp-for="Input.TrashDays" kind="number" label='@L["Trash"]' suffix='@L["days"]' help='@L["Older messages in the trash are deleted. 0 = keep."]' />
                 <mm-field asp-for="Input.JunkDays" kind="number" label='@L["Spam"]' suffix='@L["days"]' help='@L["0 = keep."]' />
                 <mm-field asp-for="Input.SentQueueDays" kind="number" label='@L["Delivered entries of the queue"]' suffix='@L["days"]' />
-                <mm-field asp-for="Input.TransferLogDays" kind="number" label='@L["Mail transfer log"]' suffix='@L["days"]' help='@L["What came in and went out, one line per message. 0 = no transfer log."]' />
+                <mm-field asp-for="Input.TransferLogDays" kind="number" label='@L["Mail transfer log"]' suffix='@L["days"]' help='@L["One line per message that came in or went out. 0 = no log."]' />
                 <mm-field asp-for="Input.TransferLogSubjects" kind="checkbox" label='@L["Show the subject of a message in the mail transfer log"]' full="true"
                           help='@L["Switch this off if administrators are to see who wrote to whom, but not what about."]' />
             </mm-form-section>
@@ -110,6 +110,5 @@
 
     <mm-button-row>
         <mm-button variant="primary" type="submit" icon="save">@L["Save"]</mm-button>
-        <mm-button variant="secondary" href="/Platform" icon="back">@L["Back"]</mm-button>
     </mm-button-row>
 </mm-form>

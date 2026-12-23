@@ -7,7 +7,7 @@
         <span>@L[PeopleElsewhere.Sentence]</span>
         @foreach (var person in Model.Shown)
         {
-            <partial name="/Pages/Platform/_OpenInTenant.cshtml" model='new OpenInTenant(person.TenantId, $"/Admin/Users/Edit?id={person.UserId}", PeopleElsewhere.NameOf(person))' />
+            <partial name="_OpenInTenant" model='new OpenInTenant(person.TenantId, $"/Admin/Users/Edit?id={person.UserId}", PeopleElsewhere.NameOf(person))' />
         }
         @Model.More
     </div>

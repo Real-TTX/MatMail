@@ -813,7 +813,7 @@ public static class MailApi
     }
 
     /// <summary>
-    /// "Synchronise now" for everybody: fetches the connected accounts that feed the mailboxes of the user and reports what came in.
+    /// "Fetch mail now" for everybody: fetches the connected accounts that feed the mailboxes of the user and reports what came in.
     /// Waits a good while for the result; what takes longer goes on in the background.
     /// </summary>
     private static async Task<IResult> SyncNow(MailAccessService access, UserSyncService sync, CurrentUser current, CancellationToken cancel)
@@ -826,7 +826,7 @@ public static class MailApi
 
         if (!sync.IsEnabled)
         {
-            return new Failure("The synchronisation is switched off on this server.");
+            return new Failure("Fetching is switched off on this server.");
         }
 
         UserSyncResult result = await sync.SyncAsync(user, TimeSpan.FromSeconds(25), current.Can(Permissions.AccountsManage), cancel);

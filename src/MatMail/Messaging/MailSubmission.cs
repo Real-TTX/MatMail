@@ -308,7 +308,7 @@ public sealed class MailSubmission
             MailAccount? account = await _routing.ResolveAccountAsync(request.TenantId, request.EnvelopeFrom, request.Rule, cancel);
             if (account is null && !_config.Queue.AllowDirectDelivery)
             {
-                return new SubmissionResult(false, "No sending account is configured for this sender and direct delivery is switched off.", localCopies, 0, external);
+                return new SubmissionResult(false, "No external account sends for this sender.", localCopies, 0, external);
             }
 
             await _queue.EnqueueAsync(

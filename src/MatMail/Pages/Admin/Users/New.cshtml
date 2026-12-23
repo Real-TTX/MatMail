@@ -67,7 +67,7 @@
     else
     {
         <mm-form-section>
-            <mm-field asp-for="Input.DisplayName" label='@L["Name"]' autocomplete="off" maxlength="@UserService.NameLength" autofocus="@(ViewData.ModelState.IsValid ? "autofocus" : null)" />
+            <mm-field asp-for="Input.DisplayName" label='@L["Name"]' required="true" autocomplete="off" maxlength="@UserService.NameLength" autofocus="@(ViewData.ModelState.IsValid ? "autofocus" : null)" />
             <mm-field asp-for="Input.Email" kind="email" label='@L["E-mail"]' autocomplete="off" help='@L["Somebody who has an account already gets an invitation."]' />
             @if (Model.KnownId is long known)
             {

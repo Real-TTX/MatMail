@@ -22,16 +22,16 @@
 <mm-form>
     <input type="hidden" asp-for="Id" />
 
-    <mm-form-section title='@L["Domain"]' icon="globe">
+    <mm-form-section>
         @if (Model.IsEdit)
         {
             <mm-field asp-for="Input.Name" kind="readonly" label='@L["Domain name"]' help='@L["For another name add another domain."]' />
         }
         else
         {
-            <mm-field asp-for="Input.Name" label='@L["Domain name"]' placeholder="example.com" autofocus="autofocus" help='@L["Only add domains that belong to you."]' />
+            <mm-field asp-for="Input.Name" label='@L["Domain name"]' required="true" placeholder="example.com" autofocus="autofocus" help='@L["Only add domains that belong to you."]' />
         }
-        <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Off: MatMail accepts no mail for this domain."]' />
+        <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Inactive: MatMail accepts no mail for this domain."]' />
         <mm-field asp-for="Input.Notes" kind="textarea" rows="2" label='@L["Notes"]' />
     </mm-form-section>
 

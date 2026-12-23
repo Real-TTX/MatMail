@@ -27,23 +27,21 @@
                 <th>@L["Domain"]</th>
                 <th class="mat-num mat-hide-sm">@L["Addresses"]</th>
                 <th class="mat-hide-sm">@L["Unknown addresses"]</th>
-                <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
             </tr>
         </thead>
         <tbody>
             @foreach (var domain in Model.Paged.Rows)
             {
                 <tr data-row-href="/Admin/Domains/Edit?id=@domain.Id">
-                    <td>
-                        <div class="mat-table__name mm-names"><span><a href="/Admin/Domains/Edit?id=@domain.Id">@domain.Name</a> @if (!domain.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> } @if (domain.Waits) { <mm-badge kind="warn">@L["Not confirmed"]</mm-badge> }@if (!string.IsNullOrEmpty(domain.Notes)) { <small>@domain.Notes</small> }</span></div>
+                    <td class="mat-table__primary">
+                        <div class="mat-table__name mm-named">
+                            <div><a href="/Admin/Domains/Edit?id=@domain.Id">@domain.Name</a>@if (!string.IsNullOrEmpty(domain.Notes)) { <small>@domain.Notes</small> }</div>
+                            @if (!domain.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
+                            @if (domain.Waits) { <mm-badge kind="warn">@L["Not confirmed"]</mm-badge> }
+                        </div>
                     </td>
                     <td class="mat-num mat-hide-sm">@domain.Addresses</td>
                     <td class="mat-hide-sm">@(domain.CatchAllMailbox is null ? L["Unassigned"].Value : domain.CatchAllMailbox)</td>
-                    <td class="mat-table__cell-actions">
-                        <div class="mat-table__actions">
-                            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Admin/Domains/Edit?id=@domain.Id" data-tip="@L["Edit"]" aria-label="@L["Edit"]"><mm-icon name="edit" /></a>
-                        </div>
-                    </td>
                 </tr>
             }
         </tbody>

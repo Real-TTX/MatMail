@@ -40,13 +40,16 @@
         {
             <tr data-row-href="/Platform/Backup/Plan?id=@plan.Id">
                 <td class="mat-table__primary">
-                    <div class="mat-table__name"><span><a href="/Platform/Backup/Plan?id=@plan.Id">@plan.Name</a> @if (!plan.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }@if (plan.Encrypt) { <span class="mat-muted" role="img" aria-label="@L["Encrypted"]" data-tip="@L["Encrypted"]"> <mm-icon name="lock" /></span> }</span></div>
+                    <div class="mat-table__name mm-named">
+                        <div><a href="/Platform/Backup/Plan?id=@plan.Id">@plan.Name</a>@if (plan.Encrypt) { <span class="mat-muted" role="img" aria-label="@L["Encrypted"]" data-tip="@L["Encrypted"]"> <mm-icon name="lock" /></span> }</div>
+                        @if (!plan.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
+                    </div>
                 </td>
                 <td>@Model.Schedule(plan)</td>
                 <td class="mat-hide-sm"><span class="mm-names">@plan.Target?.Name</span></td>
                 <td class="mat-hide-sm">@Model.Keeps(plan)</td>
                 <td class="mat-nowrap mat-table__keep-label@(plan.IsActive ? null : " mat-hide-sm")">@(plan.IsActive ? Fmt.DateTimeText(plan.NextRunDate) : "–")</td>
-                <td>
+                <td class="mat-table__keep-label">
                     <partial name="_CheckState" model="new CheckState(plan.LastStatus is null ? null : plan.LastStatus == BackupRunStatus.Succeeded, plan.LastRunDate)" />
                 </td>
             </tr>

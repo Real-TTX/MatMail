@@ -1,8 +1,8 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Xml.Linq;
 using MatMail.Data;
 using MatMail.Services;
+using MatMail.Tests.Support;
 using Microsoft.Extensions.Localization;
 
 namespace MatMail.Tests;
@@ -13,9 +13,9 @@ namespace MatMail.Tests;
 /// </summary>
 public partial class LogTextsTests
 {
-    private static readonly string Source = FindSource();
+    private static readonly string Source = AppSource.Folder;
 
-    private static readonly IStringLocalizer German = new Resource(ReadGerman());
+    private static readonly IStringLocalizer German = new Resource(AppSource.German());
     private static readonly IStringLocalizer English = new Resource(new Dictionary<string, string>());
 
     // ---- the list ----
@@ -68,7 +68,7 @@ public partial class LogTextsTests
     [Fact]
     public void Every_text_has_a_German_one_with_the_same_values()
     {
-        Dictionary<string, string> german = ReadGerman();
+        Dictionary<string, string> german = AppSource.German();
         foreach ((string stored, string key) in LogTexts.All)
         {
             Assert.True(german.TryGetValue(key, out string? text), $"no German text: {key}");
@@ -107,7 +107,7 @@ public partial class LogTextsTests
     [InlineData("Strato: imap.example.org: cannot connect (No such host is known.).", "Strato: imap.example.org ist nicht erreichbar.")]
     [InlineData("Strato: 3 new messages; 3 deleted at the provider; more follow in the next run", "Strato: 3 neue Nachrichten; 3 beim Anbieter gelöscht; weitere folgen beim nächsten Mal")]
     [InlineData("Strato: the synchronisation works again (No new messages)", "Strato: Das Abholen klappt wieder (Keine neuen Nachrichten)")]
-    [InlineData("folder Sent: over quota; folder Old does not exist at the provider (1 new message; 2 flag changes)", "Ordner Sent: over quota; den Ordner Old gibt es beim Anbieter nicht (1 neue Nachricht; 2 Markierungen geändert)")]
+    [InlineData("folder Sent: over quota; folder Old does not exist at the provider (1 new message; 2 flag changes)", "Ordner Sent: over quota; den Ordner Old gibt es beim Anbieter nicht (1 neue Nachricht; 2 Kennzeichen geändert)")]
     [InlineData("Delivered to Info (already there), Sales, Lena Sommer (2 rule(s) applied). Unknown recipients: x@example.org.", "Zugestellt an Info (schon vorhanden), Sales, Lena Sommer (angewendete Regeln: 2). Unbekannte Empfänger: x@example.org.")]
     [InlineData("Sent 'Angebot' from a@example.org to b@example.net, c@example.net and 3 more via account 'Strato'.", "„Angebot“ von a@example.org wurde an b@example.net, c@example.net und 3 weitere gesendet (über Strato).")]
     [InlineData("Given up after 48 hours. b@example.net: mx.example.net: the server did not answer in time.", "Nach 48 Stunden aufgegeben. b@example.net: mx.example.net: Der Server hat nicht rechtzeitig geantwortet.")]
@@ -371,21 +371,6 @@ public partial class LogTextsTests
 
         return code.Length;
     }
-
-    private static string FindSource()
-    {
-        string root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "MatMail.slnx")))
-        {
-            root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("The repository root was not found.");
-        }
-
-        return Path.Combine(root, "src", "MatMail");
-    }
-
-    private static Dictionary<string, string> ReadGerman()
-        => XDocument.Load(Path.Combine(Source, "Resources", "SharedResource.de.resx")).Root!.Elements("data")
-            .ToDictionary(d => d.Attribute("name")!.Value, d => d.Element("value")!.Value, StringComparer.Ordinal);
 
     private sealed class Resource(Dictionary<string, string> texts) : IStringLocalizer
     {

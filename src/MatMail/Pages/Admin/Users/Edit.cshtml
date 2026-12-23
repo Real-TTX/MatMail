@@ -1,7 +1,7 @@
 @page "/Admin/Users/Edit"
 @model MatMail.Pages.Admin.Users.EditModel
 @{
-    ViewData["Breadcrumb"] = "Administration / People / Edit person";
+    ViewData["Breadcrumb"] = "Administration / People / Person";
     ViewData["Title"] = Model.Account.DisplayName;
     ViewData["Width"] = "narrow";
 
@@ -43,7 +43,7 @@
             }
 
             <mm-form-section>
-                <mm-field asp-for="Input.DisplayName" label='@L["Name"]' autocomplete="off" maxlength="@UserService.NameLength" help='@(Model.InDirectory ? L["Comes from the directory."].Value : null)' />
+                <mm-field asp-for="Input.DisplayName" label='@L["Name"]' required="true" autocomplete="off" maxlength="@UserService.NameLength" help='@(Model.InDirectory ? L["Comes from the directory."].Value : null)' />
                 <mm-field asp-for="Input.Email" kind="email" label='@L["E-mail"]' autocomplete="off"
                           help='@(Model.Account.Email is null && Model.Person.Mailbox?.Address is not null ? L["Suggested: the address of the mailbox."].Value : null)' />
                 @if (Model.Account.Email is { } email && email == Model.Input.Email && !Model.Person.EmailIsProven)
@@ -126,7 +126,7 @@
                 }
                 @if (!Model.IsSelf)
                 {
-                    <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Off: the person cannot sign in."]' />
+                    <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Inactive: the person cannot sign in."]' />
                 }
             </mm-form-section>
 
@@ -176,7 +176,8 @@
         <p><strong>@L["This cannot be undone."]</strong></p>
         <mm-dialog-foot>
             <mm-button variant="secondary" type="button" data-dialog-close="data-dialog-close">@L["Cancel"]</mm-button>
-            <mm-button variant="danger" handler="Delete">@L["Delete"]</mm-button>
+            <mm-button-spacer />
+            <mm-button variant="danger" class="mat-btn--solid" handler="Delete">@L["Delete"]</mm-button>
         </mm-dialog-foot>
     </mm-dialog>
 </mm-form>

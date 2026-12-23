@@ -11,7 +11,7 @@
 
 <mm-card title='@L["Install the app"]' icon="download">
     <p class="mat-muted" id="app-install-text">@L["One moment …"]</p>
-    <mm-button variant="primary" type="button" icon="download" id="app-install-button" class="mat-self-start" hidden="hidden">@L["Install app"]</mm-button>
+    <mm-button variant="primary" type="button" icon="download" id="app-install-button" class="mat-self-start" hidden="hidden">@L["Install the app"]</mm-button>
 </mm-card>
 
 @if (Model.CanUseMail)
@@ -61,18 +61,15 @@
                     @foreach (var device in Model.Devices)
                     {
                         <tr>
-                            <td><div class="mat-table__name"><span>@device.DeviceName</span></div></td>
+                            <td class="mat-table__primary"><div class="mat-table__name mm-named"><div>@device.DeviceName</div></div></td>
                             <td class="mat-hide-sm">@(device.OwnMailboxOnly ? L["Only my own mailbox"] : L["Also mailboxes I was given access to"])</td>
-                            <td>@(device.LastSuccessDate is null ? "–" : Fmt.Ago(device.LastSuccessDate))</td>
+                            <td class="mat-nowrap mat-table__keep-label">@(device.LastSuccessDate is null ? L["Never"].Value : Fmt.Ago(device.LastSuccessDate))</td>
                             <td class="mat-hide-sm">@Fmt.DateTimeText(device.CreateDate)</td>
                             <td class="mat-table__cell-actions">
                                 <div class="mat-table__actions">
                                     <form method="post" asp-page-handler="Remove" data-no-busy>
                                         <input type="hidden" name="id" value="@device.Id" />
-                                        <button type="submit" class="mat-btn mat-btn--danger mat-btn--icon mat-btn--sm" data-tip="@L["Remove"]" aria-label="@L["Remove"]"
-                                                data-confirm="@string.Format(L["Remove the device “{0}”? It gets no more notifications."].Value, device.DeviceName)" data-confirm-ok="@L["Remove"]">
-                                            <mm-icon name="trash" />
-                                        </button>
+                                        <mm-button variant="secondary" type="submit" small="true" confirm='@string.Format(L["Remove the device “{0}”? It gets no more notifications."].Value, device.DeviceName)' confirm-ok='@L["Remove"]' data-confirm-danger="true">@L["Remove"]</mm-button>
                                     </form>
                                 </div>
                             </td>

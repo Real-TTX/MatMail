@@ -21,7 +21,7 @@
             <tr>
                 <th>@L["Role"]</th>
                 <th class="mat-num mat-hide-sm">@L["Permissions"]</th>
-                <th class="mat-num mat-hide-sm">@L["People"]</th>
+                <th class="mat-num">@L["People"]</th>
             </tr>
         </thead>
         <tbody>
@@ -29,10 +29,10 @@
             {
                 <tr data-row-href="/Admin/Roles/Edit?id=@role.Id">
                     <td class="mat-table__primary">
-                        <div class="mat-table__name"><span><a href="/Admin/Roles/Edit?id=@role.Id">@role.Name</a>@if (role.About is { } about) { <small>@about</small> }</span></div>
+                        <div class="mat-table__name mm-named"><div><a href="/Admin/Roles/Edit?id=@role.Id">@role.Name</a>@if (role.About is { } about) { <small>@about</small> }</div></div>
                     </td>
                     <td class="mat-num mat-hide-sm">@role.PermissionCount / @Permissions.All.Count</td>
-                    <td class="mat-num mat-hide-sm">@role.Users</td>
+                    <td class="mat-num mat-table__keep-label">@role.Users</td>
                 </tr>
             }
         </tbody>
@@ -41,6 +41,6 @@
     <mm-pagination current-page="Model.Paged.PageNumber" total-pages="Model.Paged.TotalPages" total-count="Model.Paged.Total" page-size="Model.Paged.PageSize" />
 
     <mm-list-actions>
-        <mm-button variant="primary" href="/Admin/Roles/Edit" icon="plus">@L["New role"]</mm-button>
+        <mm-button variant="primary" href="/Admin/Roles/Edit" icon="plus">@L["Create role"]</mm-button>
     </mm-list-actions>
 </mm-list>

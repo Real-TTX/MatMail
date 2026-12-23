@@ -535,7 +535,7 @@ public sealed class TwoFactorService
 
         if (_current.UserId == userId)
         {
-            return "You cannot reset your own two-factor authentication here. Turn it off under Security in your account.";
+            return "Turn off your own two-factor authentication under Security in your account.";
         }
 
         if (await UserService.HasMoreRightsAsync(_db, _current, userId, user.TenantId, cancel))

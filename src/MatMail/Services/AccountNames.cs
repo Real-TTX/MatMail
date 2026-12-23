@@ -32,7 +32,7 @@ public sealed class AccountNames(MatMailDbContext db)
     /// <summary>One sentence for every reason: it must not tell whether somebody has the address, or where.</summary>
     public const string EmailTaken = "This e-mail address is taken or belongs to another company.";
 
-    public const string UsernameTaken = "This username is already in use.";
+    public const string UsernameTaken = "This username is already taken.";
     public const string UsernameInvalid = "A username has only letters, digits, dots, dashes and underscores.";
     public const string AddressSignsIn = "Somebody signs in with this address.";
     public const string TextTooLong = "The text is too long.";

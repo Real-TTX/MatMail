@@ -11,8 +11,8 @@
     <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search name, server or base…"]' />
     <mm-toolbar-select name="Status" label='@L["Status"]' value="@Model.Status">
         <option value="">@L["All"]</option>
-        <option value="active">@L["Enabled"]</option>
-        <option value="inactive">@L["Disabled"]</option>
+        <option value="active">@L["Active"]</option>
+        <option value="inactive">@L["Inactive"]</option>
     </mm-toolbar-select>
     <mm-toolbar-select name="Sort" label='@L["Sort"]' value="@Model.Sort">
         <option value="name_asc">@L["Name (A–Z)"]</option>
@@ -22,13 +22,13 @@
     </mm-toolbar-select>
 </mm-toolbar>
 
-<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No directories yet."]' empty-icon="server" caption='@L["Directories"]'>
+<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L[Model.IsFiltered ? "No directories match." : "No directories yet."]' empty-icon="server" caption='@L["Directories"]'>
     <thead>
         <tr>
             <th>@L["Directory"]</th>
             <th class="mat-hide-sm">@L["Server"]</th>
             <th class="mat-num">@L["People"]</th>
-            <th class="mat-hide-sm">@L["Last comparison"]</th>
+            <th>@L["Last comparison"]</th>
             <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
         </tr>
     </thead>
@@ -38,23 +38,23 @@
             DirectoryConnection dir = row.Directory;
             <tr data-row-href="/Admin/Directories/Edit?id=@dir.Id">
                 <td class="mat-table__primary">
-                    <div class="mat-table__name"><span><a href="/Admin/Directories/Edit?id=@dir.Id">@dir.Name</a> @if (!dir.IsActive) { <mm-badge kind="muted">@L["Disabled"]</mm-badge> }<small>@dir.BaseDn</small></span></div>
+                    <div class="mat-table__name mm-named">
+                        <div><a href="/Admin/Directories/Edit?id=@dir.Id">@dir.Name</a><small>@dir.BaseDn</small></div>
+                        @if (!dir.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
+                    </div>
                 </td>
                 <td class="mat-hide-sm">
-                    <span class="mat-mono">@dir.Host:@dir.Port</span>
-                    <mm-badge kind="@(dir.Security == DirectorySecurity.None ? "warn" : "muted")">@Model.SecurityLabel(dir.Security)</mm-badge>
+                    <span class="mm-names">@dir.Host:@dir.Port</span>
+                    @if (dir.Security == DirectorySecurity.None) { <mm-badge kind="warn">@Model.SecurityLabel(dir.Security)</mm-badge> }
+                    else { <small class="mat-muted mat-d-block">@Model.SecurityLabel(dir.Security)</small> }
                 </td>
                 <td class="mat-num mat-table__keep-label">
                     @row.Users
                     @if (row.Blocked > 0) { <mm-badge kind="warn">@string.Format(L["{0} blocked"].Value, row.Blocked)</mm-badge> }
                 </td>
-                <td class="mat-hide-sm">
-                    <div>
-                        @if (dir.LastSyncDate is null) { <mm-badge kind="muted">@L["Never"]</mm-badge> }
-                        else if (dir.LastSyncOk == false) { <mm-badge kind="danger">@Fmt.Ago(dir.LastSyncDate)</mm-badge> }
-                        else { <mm-badge kind="ok">@Fmt.Ago(dir.LastSyncDate)</mm-badge> }
-                        @if (!string.IsNullOrEmpty(dir.LastSyncMessage)) { <small class="mat-muted mat-d-block" title="@LogTexts.ShowAll(dir.LastSyncMessage, L)">@LogTexts.Show(dir.LastSyncMessage, L)</small> }
-                    </div>
+                <td class="mat-table__keep-label">
+                    <partial name="_CheckState" model="new CheckState(dir.LastSyncDate is null ? null : dir.LastSyncOk != false, dir.LastSyncDate)" />
+                    @if (!string.IsNullOrEmpty(dir.LastSyncMessage)) { <small class="mat-muted mat-d-block" title="@LogTexts.ShowAll(dir.LastSyncMessage, L)">@LogTexts.Show(dir.LastSyncMessage, L)</small> }
                 </td>
                 <td class="mat-table__cell-actions">
                     <div class="mat-table__actions">
@@ -62,7 +62,7 @@
                         {
                             <form method="post" asp-page-handler="Compare" data-no-busy>
                                 <input type="hidden" name="id" value="@dir.Id" />
-                                <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" data-tip="@L["Compare now"]" aria-label="@L["Compare now"]"><mm-icon name="refresh" /></button>
+                                <mm-button variant="ghost" type="submit" icon="refresh" icon-only="true" small="true">@L["Compare now"]</mm-button>
                             </form>
                         }
                     </div>

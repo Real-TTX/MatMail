@@ -1,8 +1,8 @@
 @page "/Account/Rules/Edit"
 @model MatMail.Pages.Account.Rules.EditModel
 @{
-    ViewData["Breadcrumb"] = Model.IsEdit ? "My account / Mail rules / Edit rule" : "My account / Mail rules / New rule";
-    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["New rule"].Value;
+    ViewData["Breadcrumb"] = Model.IsEdit ? "My account / Mail rules / Rule" : "My account / Mail rules / Add rule";
+    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["Add rule"].Value;
     ViewData["Width"] = "narrow";
     var blankCondition = new MatMail.Pages.Account.Rules.EditModel.ConditionInput();
     var blankAction = new MatMail.Pages.Account.Rules.EditModel.ActionInput { FolderId = Model.FolderItems.Select(f => (long?)long.Parse(f.Value!)).FirstOrDefault() };
@@ -13,9 +13,9 @@
     <input type="hidden" asp-for="MailboxId" />
     <script type="application/json" id="rule-operators">@Html.Raw(Model.OperatorConfigJson)</script>
 
-    <mm-form-section title='@L["Rule"]' icon="filter" description='@string.Format(L["For the mailbox “{0}”."].Value, Model.MailboxName)'>
+    <mm-form-section description='@string.Format(L["For the mailbox “{0}”."].Value, Model.MailboxName)'>
         <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" placeholder='@L["e.g. Newsletters"]' autofocus="autofocus" />
-        <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["The rule is on"]' />
+        <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Inactive: the rule does nothing."]' />
     </mm-form-section>
 
     <mm-form-section title='@L["When a message arrives"]' icon="mail">

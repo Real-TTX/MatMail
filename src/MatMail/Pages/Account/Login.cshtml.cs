@@ -66,6 +66,9 @@ public class LoginModel(
     /// <summary>A person of MatIdentity waits for an account here to be linked by its own sign-in (null: none, or it expired).</summary>
     public MatIdentityPendingLink? PendingLink { get; private set; }
 
+    /// <summary>What the person becomes here with the role MatIdentity has for them; null: nothing changes.</summary>
+    public string? RoleThen => RoleText.OfPlatform(PendingLink?.Role, l);
+
     /// <summary><c>?link=1</c> without a pending link: the ten minutes are over.</summary>
     public bool LinkExpired { get; private set; }
 

@@ -48,7 +48,7 @@
                 {
                     <li class="@(entry.Level == ActivityLevel.Error ? "mat-timeline__error" : entry.Level == ActivityLevel.Warning ? "mat-timeline__warn" : null)">
                         <span class="mat-timeline__time">@Fmt.Ago(entry.CreateDate)</span>
-                        <strong>@Model.CategoryOf(entry)</strong> @entry.Message
+                        <strong>@Model.CategoryOf(entry)</strong> @LogTexts.Show(entry.Message, L)
                     </li>
                 }
             </ol>

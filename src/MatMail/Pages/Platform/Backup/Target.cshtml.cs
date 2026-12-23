@@ -228,7 +228,7 @@ public class TargetModel(MatMailDbContext db, BackupService backups, SecretProte
             }
             else if (db.BackupTargets.Any(t => t.Name == Input.Name.Trim() && t.Id != Id))
             {
-                ModelState.AddModelError("Input.Name", l["There is a target of that name already."]);
+                ModelState.AddModelError("Input.Name", l["A target with this name already exists."]);
             }
         }
 
@@ -262,7 +262,7 @@ public class TargetModel(MatMailDbContext db, BackupService backups, SecretProte
             LocalTargetProblem.Missing => l["The folder is missing."].Value,
             LocalTargetProblem.NotAbsolute => l["The folder must be a full path, e.g. /backups."].Value,
             LocalTargetProblem.Dots => l["The folder must not contain “..”."].Value,
-            LocalTargetProblem.InsideDataVolume => string.Format(l["Inside the data folder of MatMail only {0} can be used."].Value, DataBackupFolder),
+            LocalTargetProblem.InsideDataVolume => string.Format(l["Inside the data folder, only {0} works."].Value, DataBackupFolder),
             _ => null,
         };
         if (problem is not null)

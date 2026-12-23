@@ -254,11 +254,12 @@
             <a class="mat-menu__item" role="menuitem" href="/Account/Rules">@Toolkit.Icon("filter")<span>@L["Mail rules"]</span></a>
             @* Fetches every external account that feeds the mailboxes of this user (matmail.js). *@
             <button type="button" class="mat-menu__item" role="menuitem" data-sync-now
-                    data-t-busy='@L["Synchronising…"]' data-t-none='@L["No connected account delivers into your mailboxes."]'
-                    data-t-done='@L["Synchronised: {0} new message(s)."]' data-t-nonew='@L["Synchronised: no new messages."]'
-                    data-t-running='@L["{0} account(s) are still being fetched; the mail appears as soon as they are done."]'
-                    data-t-failed='@L["{0} account(s) could not be synchronised."]' data-t-error='@L["The synchronisation could not be started."]'>
-                @Toolkit.Icon("refresh")<span class="mm-sync-label">@L["Synchronise now"]</span>
+                    data-t-busy='@L["Fetching mail…"]' data-t-none='@L["No external account delivers into your mailboxes."]'
+                    data-t-new='@L["{0} new messages."]' data-t-new-one='@L["1 new message."]' data-t-nonew='@L["No new messages."]'
+                    data-t-running='@L["{0} accounts are still being fetched."]' data-t-running-one='@L["One account is still being fetched."]'
+                    data-t-failed='@L["Mail could not be fetched from {0} accounts."]' data-t-failed-one='@L["Mail could not be fetched from one account."]'
+                    data-t-error='@L["Fetching could not be started."]'>
+                @Toolkit.Icon("refresh")<span class="mm-sync-label">@L["Fetch mail now"]</span>
             </button>
         }
         <div class="mat-menu__sep" role="separator"></div>

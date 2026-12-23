@@ -2,9 +2,9 @@
 @model MatMail.Pages.Admin.Mailboxes.AddressModel
 @{
     // Four parts, so that no part links by itself: "Addresses" needs the mailbox in its address.
-    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Mailboxes / Addresses / Edit address" : "Administration / Mailboxes / Addresses / Add address";
+    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Mailboxes / Addresses / Address" : "Administration / Mailboxes / Addresses / Add address";
     ViewData["Parent"] = $"/Admin/Mailboxes/Addresses?id={Model.MailboxId}";
-    ViewData["Title"] = Model.IsEdit ? L["Edit address"].Value : string.Format(L["Add an address to “{0}”"].Value, Model.MailboxName);
+    ViewData["Title"] = Model.IsEdit ? Model.Input.Address : string.Format(L["Add an address to “{0}”"].Value, Model.MailboxName);
     ViewData["Width"] = "narrow";
 
     // An optional choice: its first row is "nothing" (the text of the placeholder), so that an account that was chosen can be taken away again.
@@ -16,7 +16,7 @@
     <input type="hidden" asp-for="Id" />
 
     <mm-form-section>
-        <mm-field asp-for="Input.Address" kind="email" label='@L["E-mail address"]' placeholder="name@example.com" autocomplete="off"
+        <mm-field asp-for="Input.Address" kind="email" label='@L["E-mail address"]' required="true" placeholder="name@example.com" autocomplete="off"
                   help='@L["*@example.com catches every address of the domain that has no mailbox."]' />
         @if (Model.Holder is { } holder && Model.CanOpenHolder)
         {

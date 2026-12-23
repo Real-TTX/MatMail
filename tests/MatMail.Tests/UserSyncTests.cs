@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace MatMail.Tests;
 
-/// <summary>"Synchronise now" for ordinary users: which accounts are theirs, and the run itself.</summary>
+/// <summary>"Fetch mail now" for ordinary users: which accounts are theirs, and the run itself.</summary>
 public class UserSyncTests : IAsyncLifetime
 {
     private TestHost _host = null!;
@@ -157,7 +157,7 @@ public class UserSyncTests : IAsyncLifetime
     }
 }
 
-/// <summary>"Synchronise now" against a real provider, and the rules that run on what it brings in.</summary>
+/// <summary>"Fetch mail now" against a real provider, and the rules that run on what it brings in.</summary>
 public class UserSyncProviderTests : IAsyncLifetime
 {
     private TestHost _host = null!;

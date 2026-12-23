@@ -21,7 +21,7 @@
     <mm-form>
         <input type="hidden" asp-for="Id" />
         <mm-form-section title='@L["Where does it belong?"]' icon="folder-input">
-            <mm-picker asp-for="Input.MailboxId" asp-items="Model.MailboxItems" label='@L["Mailbox"]' placeholder='@L["Choose a mailbox…"]' />
+            <mm-picker asp-for="Input.MailboxId" required="true" asp-items="Model.MailboxItems" label='@L["Mailbox"]' placeholder='@L["Choose a mailbox…"]' />
             @if (Model.Addresses.Count > 0)
             {
                 <mm-field asp-for="Input.AddAddresses" kind="checkbox" label='@string.Format(L["Give the mailbox this address: {0}"].Value, string.Join(", ", Model.Addresses))' />

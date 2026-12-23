@@ -201,6 +201,9 @@ public sealed class FormSectionTagHelper(Toolkit toolkit) : TagHelper
 [HtmlTargetElement("mm-field", Attributes = "asp-for")]
 public sealed class FieldTagHelper(IHtmlGenerator generator, IStringLocalizer<SharedResource> l, Toolkit toolkit) : TagHelper
 {
+    /// <summary>The star behind the label of a required field, the same for every control.</summary>
+    internal const string Star = " <span class=\"mat-req\" aria-hidden=\"true\">*</span>";
+
     [HtmlAttributeName("asp-for")]
     public ModelExpression For { get; set; } = default!;
 
@@ -301,7 +304,7 @@ public sealed class FieldTagHelper(IHtmlGenerator generator, IStringLocalizer<Sh
 
         string labelText = Label ?? For.Metadata.DisplayName ?? For.Name;
         string errorId = id + "-err";
-        string star = Required ? " <span class=\"mat-req\" aria-hidden=\"true\">*</span>" : string.Empty;
+        string star = Required ? Star : string.Empty;
         string errorHtml = $"<span class=\"mat-error\" id=\"{enc.Encode(errorId)}\" aria-live=\"polite\">{enc.Encode(error ?? string.Empty)}</span>";
 
         if (isCheckbox)
@@ -505,6 +508,10 @@ public sealed class PickerTagHelper(IStringLocalizer<SharedResource> l) : TagHel
     [HtmlAttributeName("multiple")]
     public bool Multiple { get; set; }
 
+    /// <summary>One value has to be chosen: the label has the star and the choice cannot be taken away again.</summary>
+    [HtmlAttributeName("required")]
+    public bool Required { get; set; }
+
     [HtmlAttributeName("placeholder")]
     public string? Placeholder { get; set; }
 
@@ -556,9 +563,9 @@ public sealed class PickerTagHelper(IStringLocalizer<SharedResource> l) : TagHel
         else
         {
             string placeholder = Placeholder ?? l["— None —"].Value;
-            output.Content.AppendHtml($"<label class=\"mat-label\" for=\"{enc.Encode(id)}\">{enc.Encode(labelText)}</label>");
-            output.Content.AppendHtml($"<div class=\"mat-picker\" data-picker=\"select\" data-placeholder=\"{enc.Encode(placeholder)}\" data-clearable{(items.Count > 8 ? " data-search" : string.Empty)}>");
-            output.Content.AppendHtml($"<input class=\"mat-picker__input\" id=\"{enc.Encode(id)}\" name=\"{enc.Encode(fullName)}\" value=\"{enc.Encode(selected.FirstOrDefault() ?? string.Empty)}\" />");
+            output.Content.AppendHtml($"<label class=\"mat-label\" for=\"{enc.Encode(id)}\">{enc.Encode(labelText)}{(Required ? FieldTagHelper.Star : string.Empty)}</label>");
+            output.Content.AppendHtml($"<div class=\"mat-picker\" data-picker=\"select\" data-placeholder=\"{enc.Encode(placeholder)}\"{(Required ? string.Empty : " data-clearable")}{(items.Count > 8 ? " data-search" : string.Empty)}>");
+            output.Content.AppendHtml($"<input class=\"mat-picker__input\" id=\"{enc.Encode(id)}\" name=\"{enc.Encode(fullName)}\" value=\"{enc.Encode(selected.FirstOrDefault() ?? string.Empty)}\"{(Required ? $" required data-msg-required=\"{enc.Encode(l["Please fill in this field."].Value)}\"" : string.Empty)} />");
             output.Content.AppendHtml("<div class=\"mat-picker__options\" hidden>");
             foreach (SelectListItem item in items)
             {

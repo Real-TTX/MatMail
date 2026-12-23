@@ -17,23 +17,22 @@
 
     @if (Model.IsEdit && Model.Account is { } account && account.Role != MailAccountRole.SendOnly)
     {
-        <mm-card title='@L["Last synchronisation"]' icon="refresh">
+        <mm-card title='@L["Last fetched"]' icon="refresh">
             <div class="mm-next">
                 <div class="mm-next__text">
                     <partial name="_SyncState" model="account" />
-                    @if (account.LastSyncState == SyncState.Error && account.LastSyncDate is not null) { <span class="mat-muted">@Fmt.Ago(account.LastSyncDate)</span> }
                     @if (!string.IsNullOrEmpty(account.LastSyncMessage)) { <div><partial name="_StoredText" model="new StoredText(account.LastSyncMessage)" /></div> }
                     @if (account.NextSyncDate is not null && account.IsEnabled) { <small class="mat-muted mat-d-block">@string.Format(L["Next time: {0}"].Value, Fmt.DateTimeText(account.NextSyncDate))</small> }
                 </div>
-                <mm-button variant="secondary" type="submit" handler="SyncNow" icon="refresh">@L["Synchronise now"]</mm-button>
+                <mm-button variant="secondary" type="submit" handler="SyncNow" icon="refresh">@L["Fetch mail now"]</mm-button>
             </div>
         </mm-card>
     }
 
-    <mm-form-section title='@L["Account"]' icon="plug">
+    <mm-form-section>
         <div class="mat-form__grid">
-            <mm-field asp-for="Input.Name" label='@L["Name"]' placeholder='@L["e.g. Strato"]' autofocus="autofocus" />
-            <mm-field asp-for="Input.Address" kind="email" label='@L["E-mail address"]' placeholder="info@example.com" />
+            <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" placeholder='@L["e.g. Strato"]' autofocus="autofocus" />
+            <mm-field asp-for="Input.Address" kind="email" label='@L["E-mail address"]' required="true" placeholder="info@example.com" />
         </div>
         <div class="mm-hints">
             <mm-field asp-for="Input.Role" kind="select" label='@L["Used for"]' asp-items="Model.RoleItems" />
@@ -42,16 +41,16 @@
             <p class="mat-hint" data-show-if="Input.Role" data-show-value="Migration">@L["Moves an old account with all its folders into a mailbox."]</p>
             <p class="mat-hint" data-show-if="Input.Role" data-show-value="SendOnly">@L["Nothing is fetched. Mail only leaves through this server."]</p>
         </div>
-        <mm-field asp-for="Input.IsEnabled" kind="checkbox" label='@L["Enabled"]' help='@L["Off: this account neither fetches nor sends."]' />
+        <mm-field asp-for="Input.IsEnabled" kind="checkbox" label='@L["Active"]' help='@L["Inactive: this account neither fetches nor sends."]' />
     </mm-form-section>
 
     <mm-form-section title='@L["Receiving"]' icon="inbox" columns="2" show-when-field="Input.Role" show-when-value="Mail,Backup,Migration">
-        <mm-field asp-for="Input.ReceiveHost" label='@L["Server"]' placeholder="imap.example.com" />
+        <mm-field asp-for="Input.ReceiveHost" label='@L["Server"]' required="true" placeholder="imap.example.com" />
         <mm-field asp-for="Input.ReceiveProtocol" kind="select" label='@L["Protocol"]' asp-items="Model.ProtocolItems" />
         <mm-field asp-for="Input.ReceiveSecurity" kind="select" label='@L["Encryption"]' asp-items="Model.SecurityItems" />
         <mm-field asp-for="Input.ReceivePort" kind="number" label='@L["Port"]' />
-        <mm-field asp-for="Input.ReceiveUsername" label='@L["User name"]' autocomplete="off" />
-        <mm-field asp-for="Input.ReceivePassword" kind="password" label='@L["Password"]' autocomplete="new-password" reveal="true" help="@passwordHelp" />
+        <mm-field asp-for="Input.ReceiveUsername" label='@L["User name"]' required="true" autocomplete="off" />
+        <mm-field asp-for="Input.ReceivePassword" kind="password" label='@L["Password"]' required="@(!Model.IsEdit)" autocomplete="new-password" reveal="true" help="@passwordHelp" />
     </mm-form-section>
 
     <mm-form-section title='@L["Fetched mail"]' icon="folder-input" show-when-field="Input.Role" show-when-value="Mail,Backup,Migration">

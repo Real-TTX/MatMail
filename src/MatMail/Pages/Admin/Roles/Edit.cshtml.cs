@@ -87,7 +87,7 @@ public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser curr
         }
         else if ((await db.Roles.AsNoTracking().Where(r => r.Id != Id).ToListAsync()).Exists(r => IsCalled(r, name)))
         {
-            ModelState.AddModelError("Input.Name", l["A role with that name already exists."]);
+            ModelState.AddModelError("Input.Name", l["A role with this name already exists."]);
         }
 
         if (!ModelState.IsValid)

@@ -70,7 +70,7 @@ public class IndexModel(LogListService logs, CurrentUser currentUser, IStringLoc
         nameof(ActivityCategory.Admin) => l["Administration"].Value,
         nameof(ActivityCategory.Smtp) => "SMTP",
         nameof(ActivityCategory.Imap) => "IMAP",
-        nameof(ActivityCategory.Sync) => l["Synchronisation"].Value,
+        nameof(ActivityCategory.Sync) => l["Fetching mail"].Value,
         nameof(ActivityCategory.Queue) => l["Delivery"].Value,
         nameof(ActivityCategory.Backup) => l["Backups"].Value,
         _ => l["System"].Value,

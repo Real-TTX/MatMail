@@ -45,7 +45,7 @@ public sealed class MailboxService
     public const string NoMailbox = "The mailbox does not exist.";
     public const string NameMissing = "Name is required.";
     public const string NameTooLong = "The name is too long.";
-    public const string AddressTaken = "This address is already in use.";
+    public const string AddressTaken = "This address is already taken.";
     public const string NoDomainYet = "Add a domain first.";
     public const string NotOurDomain = "The mailbox needs an address of your company.";
     public const string ForeignDomain = "This domain belongs to another company.";
@@ -81,11 +81,11 @@ public sealed class MailboxService
     /// <summary>Creates a mailbox with its default folders (and optionally its primary address). Saves.</summary>
     public async Task<Mailbox> CreateMailboxAsync(string name, MailboxType type, long? ownerUserId, long? tenantId = null)
     {
-        long tenant = tenantId ?? _current.TenantId ?? throw new InvalidOperationException("No tenant to create the mailbox in.");
+        long tenant = tenantId ?? _current.TenantId ?? throw new InvalidOperationException("There is no company to create the mailbox in.");
 
         if (ownerUserId is long owner && !await BelongsToTenantAsync(owner, tenant))
         {
-            throw new InvalidOperationException("The owner of a mailbox has to belong to its tenant.");
+            throw new InvalidOperationException("The owner of a mailbox has to belong to its company.");
         }
 
         var mailbox = new Mailbox { TenantId = tenant, Name = name.Trim(), Type = type, OwnerUserId = ownerUserId };

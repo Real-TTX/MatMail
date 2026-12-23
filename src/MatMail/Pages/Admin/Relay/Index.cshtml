@@ -34,8 +34,13 @@
         @foreach (var rule in Model.Paged.Rows)
         {
             <tr data-row-href="/Admin/Relay/Edit?id=@rule.Id">
-                <td class="mat-table__primary"><div class="mat-table__name"><span><a href="/Admin/Relay/Edit?id=@rule.Id">@rule.Name</a> @if (!rule.IsEnabled) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</span></div></td>
-                <td><span class="mm-names">@rule.Network</span></td>
+                <td class="mat-table__primary">
+                    <div class="mat-table__name mm-named">
+                        <div><a href="/Admin/Relay/Edit?id=@rule.Id">@rule.Name</a></div>
+                        @if (!rule.IsEnabled) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
+                    </div>
+                </td>
+                <td class="mat-table__keep-label"><span class="mm-names">@rule.Network</span></td>
                 <td class="mat-hide-sm">@(rule.AllowedSenderDomains.Length == 0 ? L["All domains of the company"].Value : string.Join(", ", rule.AllowedSenderDomains))</td>
                 <td class="mat-hide-sm">@(rule.SendAccount?.Name ?? L["Automatic"].Value)</td>
             </tr>

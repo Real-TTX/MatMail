@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MatMail.MailSync;
 
-/// <summary>What "Synchronise now" of a user did, summed up over the accounts that feed their mailboxes.</summary>
+/// <summary>What "Fetch mail now" of a user did, summed up over the accounts that feed their mailboxes.</summary>
 /// <param name="Accounts">The accounts that are relevant for the user.</param>
 /// <param name="Synced">Runs that ended without an error.</param>
 /// <param name="Downloaded">New messages stored by those runs.</param>
@@ -19,7 +19,7 @@ public sealed record UserSyncResult(int Accounts, int Synced, int Downloaded, in
 }
 
 /// <summary>
-/// "Synchronise now" for everybody, not just for administrators: finds the connected accounts that feed the mailboxes of a user and runs
+/// "Fetch mail now" for everybody, not just for administrators: finds the connected accounts that feed the mailboxes of a user and runs
 /// them right away. An account is relevant when mail for the user's mailboxes comes through it: it delivers into one of them, its own
 /// address is an address of one of them, it collects a domain the mailboxes have addresses in, or it has delivered into one of them
 /// before. Accounts that only send, are switched off, or belong to another tenant are left out.

@@ -36,10 +36,15 @@
         @foreach (var item in Model.Paged.Rows)
         {
             <tr data-row-href="/Admin/Templates/Edit?id=@item.Id">
-                <td class="mat-table__primary"><div class="mat-table__name"><span><a href="/Admin/Templates/Edit?id=@item.Id">@item.Name</a> @if (!item.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }</span></div></td>
-                <td>@Model.Target(item)</td>
+                <td class="mat-table__primary">
+                    <div class="mat-table__name mm-named">
+                        <div><a href="/Admin/Templates/Edit?id=@item.Id">@item.Name</a></div>
+                        @if (!item.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
+                    </div>
+                </td>
+                <td class="mat-text-break mat-table__keep-label">@Model.Target(item)</td>
                 <td class="mat-hide-sm">@Model.Sources(item)</td>
-                <td>@(item.Mode == TemplateMode.AllMessages ? L["All messages"] : L["Plain text only"])</td>
+                <td class="mat-table__keep-label">@(item.Mode == TemplateMode.AllMessages ? L["All messages"] : L["Plain text only"])</td>
             </tr>
         }
     </tbody>

@@ -70,7 +70,7 @@ public class EditModel(DomainService domains, AppConfig config, IStringLocalizer
             return Page();
         }
 
-        this.Notify(l[IsEdit ? "The domain was saved." : "The domain was created."].Value);
+        this.Notify(l[IsEdit ? "The domain was saved." : "The domain was added."].Value);
         return RedirectToPage("Index");
     }
 

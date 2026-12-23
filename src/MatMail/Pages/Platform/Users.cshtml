@@ -38,7 +38,7 @@
             <th>@L["Companies"]</th>
             <th>@L["Sign-in"]</th>
             <th class="mat-hide-sm">@L["Last sign-in"]</th>
-            <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
+            <th scope="col"><span class="mat-sr-only">@openLabel</span></th>
         </tr>
     </thead>
     <tbody>
@@ -46,25 +46,20 @@
         {
             string target = "/Admin/Users/Edit?id=" + person.Id;
             <tr data-row-submit>
-                <td>
-                    <div class="mat-table__name mm-names">
-                        <span>
-                            <partial name="_OpenInTenant" model="new OpenInTenant(person.TenantId, target, person.DisplayName)" />
-                            @if (person.IsSystemAdmin) { <mm-badge kind="info" icon="shield">@L["Platform administrator"]</mm-badge> }
-                            @if (!person.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
-                            else if (person.BlockedByDirectory) { <mm-badge kind="warn">@L["Locked by the directory"]</mm-badge> }
-                            else if (person.LockedUntilDate > DateTime.UtcNow) { <mm-badge kind="warn">@L["Locked"]</mm-badge> }
-                            @if (person.Unconfirmed) { <mm-badge kind="warn">@L["E-mail not confirmed"]</mm-badge> }
-                            <small>@person.AccountName</small>
-                        </span>
+                <td class="mat-table__primary">
+                    <div class="mat-table__name mm-named">
+                        <div><partial name="_OpenInTenant" model="new OpenInTenant(person.TenantId, target, person.DisplayName)" /><small>@person.AccountName</small></div>
+                        @if (person.IsSystemAdmin) { <mm-badge icon="shield">@L["Platform administrator"]</mm-badge> }
+                        @if (!person.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
+                        else if (person.BlockedByDirectory) { <mm-badge kind="warn">@L["Locked by the directory"]</mm-badge> }
+                        else if (person.LockedUntilDate > DateTime.UtcNow) { <mm-badge kind="warn">@L["Locked"]</mm-badge> }
+                        @if (person.Unconfirmed) { <mm-badge kind="warn">@L["E-mail not confirmed"]</mm-badge> }
                     </div>
                 </td>
-                <td><span class="mm-names">@string.Join(", ", person.Companies)</span></td>
-                <td>@Model.SignInOf(person)</td>
-                <td class="mat-hide-sm mat-nowrap">@(person.LastLoginDate is null ? L["Never"].Value : Fmt.Ago(person.LastLoginDate))</td>
-                <td class="mat-table__cell-actions">
-                    <div class="mat-table__actions"><partial name="_OpenInTenant" model='new OpenInTenant(person.TenantId, target, openLabel, OpenInTenant.OpenIcon)' /></div>
-                </td>
+                <td class="mat-table__keep-label"><span class="mm-names">@string.Join(", ", person.Companies)</span></td>
+                <td class="mat-table__keep-label">@Model.SignInOf(person)</td>
+                <td class="mat-hide-sm mat-nowrap" title="@Fmt.DateTimeText(person.LastLoginDate)">@(person.LastLoginDate is null ? L["Never"].Value : Fmt.Ago(person.LastLoginDate))</td>
+                <td class="mm-opens" title="@openLabel"><mm-icon name="@OpenInTenant.OpenIcon" /></td>
             </tr>
         }
     </tbody>

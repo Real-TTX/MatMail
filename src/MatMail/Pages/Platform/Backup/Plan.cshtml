@@ -25,8 +25,7 @@
         <mm-card title='@L["Last run"]' icon="clock">
             <div class="mm-next">
                 <div class="mm-next__text">
-                    @if (plan.LastStatus is null) { <span class="mat-muted">@L["Never"]</span> }
-                    else { <partial name="_CheckState" model="new CheckState(plan.LastStatus == BackupRunStatus.Succeeded, plan.LastRunDate)" /> }
+                    <partial name="_CheckState" model="new CheckState(plan.LastStatus is null ? null : plan.LastStatus == BackupRunStatus.Succeeded, plan.LastRunDate)" />
                     @if (Model.LastMessage is not null) { <div><partial name="_StoredText" model="new StoredText(Model.LastMessage)" /></div> }
                     @if (plan.IsActive && plan.NextRunDate is not null) { <small class="mat-muted mat-d-block">@string.Format(L["Next time: {0}"].Value, Fmt.DateTimeText(plan.NextRunDate))</small> }
                 </div>
@@ -35,9 +34,9 @@
         </mm-card>
     }
 
-    <mm-form-section title='@L["Schedule"]' icon="calendar" columns="2">
-        <mm-field asp-for="Input.Name" label='@L["Name"]' placeholder='@L["e.g. Every night to the NAS"]' autofocus="autofocus" />
-        <mm-picker asp-for="Input.TargetId" asp-items="Model.TargetItems" label='@L["Target"]' placeholder='@L["Choose a target…"]' />
+    <mm-form-section columns="2">
+        <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" placeholder='@L["e.g. Every night to the NAS"]' autofocus="autofocus" />
+        <mm-picker asp-for="Input.TargetId" asp-items="Model.TargetItems" label='@L["Target"]' required="true" placeholder='@L["Choose a target…"]' />
         <mm-field asp-for="Input.Frequency" kind="select" label='@L["How often"]' asp-items="Model.FrequencyItems" />
         <mm-field asp-for="Input.EveryHours" kind="number" label='@L["Every"]' suffix='@L["hours"]' min="1" max="12"
                   show-when-field="Input.Frequency" show-when-value="Hourly" />
@@ -51,7 +50,7 @@
             <p class="mat-hint" data-show-if="Input.Frequency" data-show-value="Hourly">@L["Only the minute counts."]</p>
             <p class="mat-hint" data-show-if="Input.Frequency" data-show-value="Daily,Weekly,Monthly">@L["In the time zone of this server."]</p>
         </div>
-        <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Enabled"]' full="true" />
+        <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' full="true" />
     </mm-form-section>
 
     <mm-form-section title='@L["What is kept"]' icon="archive" columns="2" description='@L["A backup stays as long as one of these rules keeps it."]'>

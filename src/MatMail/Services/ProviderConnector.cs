@@ -126,7 +126,7 @@ public sealed class ProviderConnector
                 IMailFolder inbox = client.Inbox;
                 await inbox.OpenAsync(FolderAccess.ReadOnly, cancel);
                 int folders = (await client.GetFoldersAsync(client.PersonalNamespaces[0], cancellationToken: cancel)).Count;
-                string text = _l["IMAP: signed in at {0}; {1} folders; the inbox holds {2} messages ({3} unread).", account.ReceiveHost!, folders, inbox.Count, inbox.Unread];
+                string text = _l["IMAP: signed in at {0}. Folders: {1}, messages in the inbox: {2}, unread: {3}.", account.ReceiveHost!, folders, inbox.Count, inbox.Unread];
                 await client.DisconnectAsync(true, cancel);
                 return new ConnectionTestResult(true, text);
             }
@@ -134,7 +134,7 @@ public sealed class ProviderConnector
             using Pop3Client pop = await ConnectPop3Async(account, cancel);
             int count = pop.Count;
             await pop.DisconnectAsync(true, cancel);
-            return new ConnectionTestResult(true, _l["POP3: signed in at {0}; {1} messages are waiting.", account.ReceiveHost!, count]);
+            return new ConnectionTestResult(true, _l["POP3: signed in at {0}. Messages in the inbox: {1}.", account.ReceiveHost!, count]);
         }
         catch (Exception ex)
         {

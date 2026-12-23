@@ -30,8 +30,8 @@
                     <td class="mat-table__primary">
                         <div class="mat-table__name mm-named">
                             <div><a href="@target">@address.Address</a></div>
-                            @if (address.IsPrimary) { <mm-badge kind="info">@L["Primary"]</mm-badge> }
-                            @if (address.IsCatchAll) { <mm-badge kind="warn">@L["Catch-all"]</mm-badge> }
+                            @if (address.IsPrimary) { <mm-badge icon="star">@L["Primary"]</mm-badge> }
+                            @if (address.IsCatchAll) { <mm-badge icon="globe">@L["Catch-all"]</mm-badge> }
                         </div>
                     </td>
                     <td class="mat-hide-sm">@(!address.CanSend ? L["Receives only"] : address.SendAccount is null ? L["May send"] : string.Format(L["Through {0}"].Value, address.SendAccount))</td>
@@ -41,7 +41,7 @@
                             <form method="post" asp-page-handler="MakePrimary" data-no-busy>
                                 <input type="hidden" name="aliasId" value="@address.Id" />
                                 <input type="hidden" name="id" value="@Model.Id" />
-                                <mm-button variant="ghost" small="true" icon="star">@L["Make primary"]</mm-button>
+                                <mm-button variant="secondary" small="true">@L["Make primary"]</mm-button>
                             </form>
                         }
                     </td>

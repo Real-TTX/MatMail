@@ -1,7 +1,7 @@
 @page "/Admin/Mailboxes/Edit"
 @model MatMail.Pages.Admin.Mailboxes.EditModel
 @{
-    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Mailboxes / Edit mailbox" : "Administration / Mailboxes / Create a mailbox";
+    ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / Mailboxes / Mailbox" : "Administration / Mailboxes / Create a mailbox";
     ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["Create a mailbox"].Value;
     ViewData["Description"] = Model.IsEdit ? MailboxText.Line(Model.Type, Model.Address, L) : null;
     ViewData["Width"] = "narrow";
@@ -25,17 +25,17 @@
     <mm-form-section>
         @if (Model.IsEdit)
         {
-            <mm-field asp-for="Input.Name" label='@L["Name"]' maxlength="@UserService.NameLength" />
+            <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" maxlength="@UserService.NameLength" />
             @if (Model.Type == MailboxType.Personal)
             {
-                <mm-picker asp-for="Input.OwnerUserId" asp-items="Model.OwnerItems" label='@L["Owner"]' placeholder='@L["Choose a person…"]' />
+                <mm-picker asp-for="Input.OwnerUserId" asp-items="Model.OwnerItems" label='@L["Owner"]' required="true" placeholder='@L["Choose a person…"]' />
                 @if (Model.Holder is { } holder && Model.CanOpenHolder)
                 {
                     <div><mm-button variant="secondary" small="true" href="@($"/Admin/Users/Edit?id={holder.Id}")">@string.Format(L["Open {0}"].Value, holder.Name)</mm-button></div>
                 }
             }
             <mm-field asp-for="Input.Description" kind="textarea" rows="2" label='@L["Description"]' />
-            <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Off: nobody can open it."]' />
+            <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Inactive: nobody can open it."]' />
         }
         else
         {
@@ -61,14 +61,14 @@
                         </label>
                     </div>
                 </fieldset>
-                <mm-picker asp-for="Input.OwnerUserId" asp-items="Model.OwnerItems" label='@L["Person"]' placeholder='@L["Choose a person…"]'
+                <mm-picker asp-for="Input.OwnerUserId" asp-items="Model.OwnerItems" label='@L["Person"]' required="true" placeholder='@L["Choose a person…"]'
                            show-when-field="Input.Type" show-when-value="Personal" />
             }
 
-            <mm-field asp-for="Input.Name" label='@L["Name"]' autocomplete="off" maxlength="@UserService.NameLength" />
+            <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" autocomplete="off" maxlength="@UserService.NameLength" />
             @if (Model.Domains.Count > 0)
             {
-                <mm-field asp-for="Input.Address" kind="email" label='@L["Address"]' autocomplete="off" placeholder="@($"name@{Model.Domains[0]}")" />
+                <mm-field asp-for="Input.Address" kind="email" label='@L["Address"]' required="true" autocomplete="off" placeholder="@($"name@{Model.Domains[0]}")" />
                 @if (Model.Holder is { } holder && Model.CanOpenHolder)
                 {
                     <div><mm-button variant="secondary" small="true" href="@($"/Admin/Users/Edit?id={holder.Id}")">@string.Format(L["Open {0}"].Value, holder.Name)</mm-button></div>

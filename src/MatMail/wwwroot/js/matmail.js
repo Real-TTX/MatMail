@@ -1,7 +1,7 @@
 /* ==========================================================================
    MatMail · what the app adds to the toolkit
    matui.js does the menu, the dialogs, the tabs, the toasts, the forms, the pickers and the theme. What is left here is what only MatMail does:
-   rows that open their page, a busy button after a submit, "Synchronise now", the labels of the theme button in the language of the page, the colour of
+   rows that open their page, a busy button after a submit, "Fetch mail now", the labels of the theme button in the language of the page, the colour of
    the bar of the browser, and a tab that opens by itself when a field in it has an error.
    ========================================================================== */
 (function () {
@@ -68,13 +68,14 @@
     });
   }
 
-  // ---- "Synchronise now": fetches the connected accounts that feed the user's mailboxes -------------------
+  // ---- "Fetch mail now": fetches the external accounts that feed the user's mailboxes -------------------
   // <button data-sync-now data-t-…="texts">: asks the server, tells what came in and lets the mail client refresh itself.
   function initSyncNow() {
     doc.addEventListener("click", function (e) {
       var button = e.target.closest("[data-sync-now]");
       if (!button || button.disabled) { return; }
       var t = function (key) { return button.getAttribute("data-t-" + key) || ""; };
+      var count = function (key, n) { return n === 1 ? t(key + "-one") : t(key).replace("{0}", n); };
       var label = $(".mm-sync-label", button);
       var original = label ? label.textContent : "";
       var say = function (message, error) { if (window.MatUi) { window.MatUi.toast(message, { tone: error ? "danger" : "info", timeout: error ? 9000 : 6000 }); } };
@@ -96,9 +97,9 @@
           if (!result.ok) { say((result.data && result.data.error) || t("error"), !elsewhere); return; }
           var r = result.data, parts = [];
           if (r.accounts === 0) { say(t("none")); return; }
-          if (r.synced > 0 || (r.failed === 0 && r.stillRunning === 0)) { parts.push(r.downloaded > 0 ? t("done").replace("{0}", r.downloaded) : t("nonew")); }
-          if (r.stillRunning > 0) { parts.push(t("running").replace("{0}", r.stillRunning)); }
-          if (r.failed > 0) { parts.push(t("failed").replace("{0}", r.failed) + (r.firstProblem ? " " + r.firstProblem : "")); }
+          if (r.synced > 0 || (r.failed === 0 && r.stillRunning === 0)) { parts.push(r.downloaded > 0 ? count("new", r.downloaded) : t("nonew")); }
+          if (r.stillRunning > 0) { parts.push(count("running", r.stillRunning)); }
+          if (r.failed > 0) { parts.push(count("failed", r.failed) + (r.firstProblem ? " " + r.firstProblem : "")); }
           say(parts.join(" "), r.failed > 0);
           window.dispatchEvent(new CustomEvent("matmail:synced", { detail: r }));
         })
@@ -167,6 +168,16 @@
     if (tab) { tab.click(); }
   }
 
+  // The toolkit stops a form with an empty required field and goes to the field: in a closed tab nobody would see why nothing happens.
+  function initTabWithError() {
+    doc.addEventListener("submit", function (e) {
+      if (!e.defaultPrevented || $(".mat-tabpanel:not([hidden]) .is-invalid", e.target)) { return; }
+      openTabWithError();
+      var field = $(".mat-tabpanel:not([hidden]) .is-invalid :is(input, select, textarea)", e.target);
+      if (field) { field.focus(); }
+    }, true);
+  }
+
   ready(function () {
     initRowLinks();
     initBusy();
@@ -175,6 +186,7 @@
     initKeepHash();
     labelThemeButton();
     openTabWithError();
+    initTabWithError();
     showOpenTab();
     root.addEventListener("mat:theme", labelThemeButton);
   });

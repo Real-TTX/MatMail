@@ -22,7 +22,7 @@
     </select>
     @* An address is typed as text with the e-mail keyboard: the server says what is wrong with it, where the browser would block the form without a word. *@
     <input class="mat-input mm-rule-row__value" type="text" id="@(id)-value" name="@(prefix).Value" value="@a.Value" maxlength="320" data-role="action-value" hidden="@(!showValue)" disabled="@(!showValue)"
-           placeholder="@(a.Type == RuleActionType.ForwardTo ? L["name@example.com"].Value : L["Label"].Value)" aria-label="@L["Value"]" inputmode="@(a.Type == RuleActionType.ForwardTo ? "email" : null)"
-           data-placeholder-forward="@L["name@example.com"]" data-placeholder-label="@L["Label"]" />
+           placeholder="@(a.Type == RuleActionType.ForwardTo ? "name@example.com" : L["Label"].Value)" aria-label="@L["Value"]" inputmode="@(a.Type == RuleActionType.ForwardTo ? "email" : null)"
+           data-placeholder-forward="name@example.com" data-placeholder-label="@L["Label"]" />
     <mm-button variant="ghost" type="button" icon="x" icon-only="true" small="true" class="mm-rule-row__remove" data-rule-remove="data-rule-remove">@L["Remove"]</mm-button>
 </div>

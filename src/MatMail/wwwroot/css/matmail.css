@@ -16,7 +16,7 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 .mm-brand-logo { display: block; max-width: 100%; max-height: 40px; width: auto; height: auto; object-fit: contain; }
 .mm-brand-logo--auth { max-height: 56px; }
 
-/* A button that looks like the link of a row title (the platform lists switch the tenant by a POST before they open a page). */
+/* A button that looks like the link of a row title (the platform lists switch the company by a POST before they open a page). */
 .mm-open-form { display: inline; margin: 0; }
 .mm-linkbutton { background: none; border: 0; padding: 0; font: inherit; color: var(--mat-accent-text); cursor: pointer; text-align: left; }
 .mm-linkbutton:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -86,28 +86,20 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
   .mm-company-card .mat-table { table-layout: fixed; }
   .mm-company-card th:nth-child(1) { width: 32%; }
   .mm-company-card th:nth-child(2) { width: 30%; }
+  .mm-company-card th:nth-child(4) { width: 3.5rem; }
   .mm-company-card :is(th, td):first-child { padding-left: var(--mat-card-pad, var(--mat-space-6)); }
   .mm-company-card :is(th, td):last-child { padding-right: var(--mat-card-pad, var(--mat-space-6)); }
 }
-@media (max-width: 720px) {
-  .mm-company-card { --mat-table-pad-x: var(--mat-card-pad, var(--mat-space-5)); }
-  .mm-company-card .mat-table td { flex: 1 1 100%; }   /* what one may do and why: a line each, in every card alike */
-  /* A mailbox of another company is a button that posts; its row is tapped like the row of a link. */
-  .mm-company-card .mm-linkbutton::before { content: ""; position: absolute; inset: 0; }
-  .mm-company-card .mm-linkbutton::after {
-    content: ""; position: absolute; top: 50%; right: var(--mat-table-pad-x); width: .5rem; height: .5rem;
-    border-right: 2px solid var(--mat-text-faint); border-bottom: 2px solid var(--mat-text-faint); translate: 0 -50%; rotate: -45deg; pointer-events: none;
-  }
-  .mm-company-card .mm-linkbutton { color: inherit; }
-}
+@media (max-width: 720px) { .mm-company-card { --mat-table-pad-x: var(--mat-card-pad, var(--mat-space-5)); } }
 /* A long entry of the menu stays on one line beside its number. */
 .mat-app:not([data-area="mail"]) .mat-nav__item:has(> .mat-nav__badge) { column-gap: var(--mat-space-1); }
 .mat-app:not([data-area="mail"]) .mat-nav__item:has(> .mat-nav__badge) > .mat-icon { margin-right: var(--mat-space-2); }
 .mat-app:not([data-area="mail"]) .mat-nav__item > .mat-nav__badge { padding-inline: var(--mat-space-1); }
 /* Tabs on a phone need the room for their words. */
 @media (max-width: 720px) { .mat-tab > .mat-icon { display: none; } }
-/* News and questions name companies, people and files: one long word of theirs breaks before it runs out of the box. */
-.mm-company-bar, .mat-toast, .mat-alert__body, .mat-dialog__body { overflow-wrap: anywhere; }
+/* Companies, people, files and addresses may be one long word: it breaks instead of running out of its box. */
+.mat-main { overflow-wrap: break-word; }
+.mm-company-bar, .mat-toast, .mat-alert__body, .mat-dialog__body, .mat-main h1, .mat-page__sub, .mat-listgroup__text, .mat-timeline, .mat-check__text { overflow-wrap: anywhere; }
 
 /* A sentence and what to do about it: an invitation, a step that is still open. On a phone the buttons stand below. */
 .mm-next, .mm-step { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mat-space-2) var(--mat-space-4); }
@@ -129,8 +121,42 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 .mm-lang-switch { display: flex; justify-content: center; margin: 0; }
 .mm-auth-version { text-align: center; color: var(--mat-text-muted); font-family: var(--mat-mono); font-size: var(--mat-fs-xs); }
 
-/* ---- Rows that open their page ---- */
-.mat-table tr[data-row-href] { cursor: pointer; }
+/* ---- Lists: every row is built alike (Pages/Admin/Users/Index is the pattern) --------------------------------------------
+   The name opens the row, its badges stand beside it, and a value that does not explain itself has its label (mat-table__keep-label). */
+.mat-table tr:is([data-row-href], [data-row-submit]) { cursor: pointer; }
+/* The name with its badges: beside each other, and the badges below it where there is no room. */
+.mm-named { flex-wrap: wrap; gap: var(--mat-space-1) var(--mat-space-3); }
+.mm-named > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.mm-named form, .mm-named .mm-linkbutton { max-width: 100%; }
+/* Other names in a row (a company, a server, recipients): only what is longer than an ordinary one breaks. */
+.mm-names { min-width: 0; overflow-wrap: anywhere; }
+/* A row that opens another company says so with an arrow at its end; one that opens its entry has the chevron of the toolkit on a phone. */
+.mat-table .mm-opens { width: 1%; color: var(--mat-text-faint); white-space: nowrap; }
+.mat-table tr[data-row-submit]:hover > .mm-opens { color: var(--mat-accent-text); }
+/* People of other companies below a name: each opens the person there. */
+.mm-elsewhere { display: flex; flex-wrap: wrap; gap: 0 var(--mat-space-3); font-size: var(--mat-fs-sm); font-weight: 400; overflow-wrap: anywhere; }
+@media (min-width: 721px) {
+  .mat-table td.mat-table__primary { min-width: 12.5rem; }
+  .mm-names { display: block; max-width: 15rem; overflow-wrap: break-word; }
+}
+@media (min-width: 1100px) { .mm-names { max-width: 20rem; } }
+/* Six columns move closer together where there is little room. */
+@media (min-width: 721px) and (max-width: 1100px) { .mat-table:has(th:nth-child(6)) { --mat-table-pad-x: var(--mat-space-3); } }
+@media (max-width: 720px) {
+  /* A value with its label has a line of its own: "Company: Sonnental GmbH". */
+  .mat-table tr:has(> .mat-table__primary) > .mat-table__keep-label { flex: 1 1 100%; }
+  .mat-table tr:has(> .mat-table__primary) > .mat-table__keep-label::before { content: attr(data-label) ":"; }
+  /* Only the name is strong in the title of a card, not what stands below it. */
+  .mat-table__primary :is(small, .mm-answer) { font-weight: 400; }
+  /* A name that is a button (it opens another company) is tapped like a link: anywhere on the card. */
+  .mat-table tr[data-row-submit] > .mat-table__primary .mat-table__name .mm-linkbutton { color: inherit; }
+  .mat-table tr[data-row-submit] > .mat-table__primary .mat-table__name .mm-linkbutton::before { content: ""; position: absolute; inset: 0; }
+  .mat-table__primary .mm-elsewhere .mm-linkbutton { position: relative; z-index: 1; }
+  .mat-table > tbody > tr:has(> .mat-table__primary):has(> .mm-opens) { padding-right: calc(var(--mat-table-pad-x, var(--mat-space-4)) + var(--mat-space-6)); }
+  .mat-table > tbody > tr:has(> .mat-table__primary) > .mm-opens { position: absolute; top: 50%; right: var(--mat-table-pad-x, var(--mat-space-4)); translate: 0 -50%; line-height: 0; pointer-events: none; }
+  /* Buttons with a frame stand below the name and not left of it (the toolkit pulls those without one to the edge). */
+  .mat-table tr:has(> .mat-table__primary) .mat-table__actions.mat-table__actions:has(> .mat-btn--secondary:first-child, > form:first-child > .mat-btn--secondary) { margin-left: 0; }
+}
 
 /* ---- The preview of a signature or a template: the mail as it will look, so it stays white in the dark theme (COLOR-07) ---- */
 .mm-signature-preview { display: block; width: 100%; min-height: 12rem; border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius); background: var(--mat-thumb); }
@@ -168,18 +194,13 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 .mm-qr svg { display: block; width: 100%; height: auto; }
 .mm-secret { margin: 0; padding: var(--mat-space-3) var(--mat-space-4); background: var(--mat-surface-3); border: 1px solid var(--mat-border); border-radius: var(--mat-radius); font-family: var(--mat-mono); font-size: var(--mat-fs-lg); letter-spacing: .06em; overflow-wrap: anywhere; user-select: all; }
 
-/* ---- Account: the rule editor (a row is one condition or one action) and the order buttons of the rule list ---- */
+/* ---- Account: the rule editor (a row is one condition or one action) ---- */
 .mm-rule-rows { display: flex; flex-direction: column; gap: var(--mat-space-2); }
 .mm-rule-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-2); padding: var(--mat-space-2); border: 1px solid var(--mat-border); border-radius: var(--mat-radius); background: var(--mat-surface-2); }
 .mm-rule-row > .mat-select, .mm-rule-row > .mat-input { flex: 1 1 9rem; width: auto; min-width: 0; }
 .mm-rule-row > .mm-rule-row__value { flex: 3 1 12rem; }
 .mm-rule-row__unit { color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
 .mm-rule-row__remove { margin-left: auto; }
-.mm-rule-order { width: 1%; white-space: nowrap; }
-.mm-rule-order__buttons { display: inline-flex; flex-direction: column; }
-
-/* ---- Administration: a form in tabs whose panels hold several cards (the directory, the server settings): the cards stand under each other like those of a page ---- */
-.mm-tabs > .mat-tabpanel { display: flex; flex-direction: column; gap: var(--mat-space-4); }
 
 /* ---- Administration: Branding (the logo of a tenant beside the field that replaces it, and the preview of its colour) ---- */
 /* The current logo stays on white like every preview (COLOR-07). */
@@ -190,83 +211,39 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 .mm-brand-preview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mat-space-4); padding: var(--mat-space-3) var(--mat-space-4); border: 1px dashed var(--mat-border-strong); border-radius: var(--mat-radius); background: var(--mat-surface-2); }
 .mm-brand-preview__bar { display: flex; align-items: center; gap: var(--mat-space-3); font-size: var(--mat-fs-lg); }
 
-/* ---- Administration: logs, transfers, queue ---- */
-/* A text of the log that keeps its line breaks and breaks a long word instead of widening the page (details of an entry, the last error of a message). */
-.mm-pre-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
-
-/* ---- Tab panels: the cards inside stand under each other like the cards of a page ---- */
+/* ==== Forms ==== */
+/* What the page is for stands first, also when it is a dangerous step: "Disconnect", "Restore" (the toolkit moves a danger button to the end). */
+.mat-btn-row > .mm-first { order: 0; }
+/* The panels of tabs hold cards: they stand under each other like the cards of a page. */
 .mat-tabpanel { display: flex; flex-direction: column; gap: var(--mat-gap); }
-
-/* ==== Account pages ==== */
-/* Sign-in: whose page it is below the logo, the ways in as a choice of equal width, one quiet line at the end. */
-.mm-auth-company { margin: 0; color: var(--mat-text-muted); overflow-wrap: anywhere; }
-.mm-auth-choice { display: flex; flex-direction: column; gap: var(--mat-space-2); }
-.mm-auth-choice > .mat-btn, .mat-auth__card .mat-btn-row--plain > .mat-btn { flex-grow: 1; justify-content: center; }
-.mm-auth-hint { margin: 0; }
-
-/* Facts of the own account, one per row: what it is, its value, and at the right what can be done with it. */
-.mm-account { grid-template-columns: 12.5rem minmax(0, 1fr); gap: 0; }
-.mm-account > dt, .mm-account > dd { display: flex; align-items: center; min-height: 2.75rem; padding: var(--mat-space-1) 0; border-top: 1px solid var(--mat-border); }
-.mm-account > dt { padding-right: var(--mat-space-5); }
-.mm-account > dt:first-of-type, .mm-account > dd:first-of-type { border-top: 0; }
-.mm-account > dd { flex-wrap: wrap; gap: var(--mat-space-1) var(--mat-space-2); }
-.mm-account > dd:has(> .mat-btn--icon) { flex-wrap: nowrap; }   /* the small button to copy stays beside its value, however long that is */
-.mm-account__value { display: flex; flex: 1 1 12rem; flex-wrap: wrap; align-items: center; gap: var(--mat-space-1) var(--mat-space-2); min-width: 0; overflow-wrap: anywhere; }
-.mm-account__line { flex: 1 0 100%; color: var(--mat-text-muted); }
-@media (max-width: 700px) {
-  .mm-account { grid-template-columns: minmax(0, 1fr); }
-  .mm-account > dt { min-height: 0; padding: var(--mat-space-3) 0 0; }
-  .mm-account > dt:first-of-type { padding-top: 0; }
-  .mm-account > dd { min-height: 0; border-top: 0; margin-bottom: var(--mat-space-3); }
-  .mm-account__value { flex-basis: auto; }   /* a long address goes above its button instead of breaking beside it */
-}
-
-/* What is good to know at the end of a page, one quiet line each. */
-.mm-notes { display: grid; gap: var(--mat-space-1); margin: 0; padding: 0; list-style: none; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
-
-/* What a page asks before it does something. */
-.mm-question { margin: 0; font-size: var(--mat-fs-md); font-weight: 600; overflow-wrap: anywhere; }
-
-/* Invitations somebody chooses from, one block each. */
-.mm-join { display: flex; flex-direction: column; gap: var(--mat-space-3); }
-.mm-join__offer { display: flex; flex-direction: column; gap: var(--mat-space-4); }
-.mm-join__offer:not(:only-child) { padding: var(--mat-space-3); border: 1px solid var(--mat-border); border-radius: var(--mat-radius); }
-.mm-join__offer p, .mm-join__offer h2 { margin: 0; }
-.mm-join__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mat-space-2); overflow-wrap: anywhere; }
-
-/* ==== People and mailboxes ==== */
-/* The name in a list with its badges (they are for exceptions only): beside each other, and the badges below it where there is no room. */
-.mm-named { flex-wrap: wrap; gap: var(--mat-space-1) var(--mat-space-3); }
 /* The state of what a field holds, close below it. */
 .mm-field-state { margin-top: calc(-1 * var(--mat-space-2)); }
-/* What to pass on to a new person takes the room beside its button: an address in two lines looks like two. */
-.mm-next > .mat-kv { flex: 1 1 18rem; }
+/* A sentence below a field that changes with its value stands where the help of a field stands (the line of a missing error is behind it). */
+.mm-hints { min-width: 0; padding-bottom: calc(1.2 * var(--mat-fs-xs) + var(--mat-space-1)); }
+.mm-hints > .mat-hint { margin: 0; }
+.mm-hints > .mat-field:not(.is-invalid) ~ .mat-hint { margin-top: -1.2em; }
 /* Facts above the fields of the same card. */
 .mm-facts { margin-bottom: var(--mat-space-4); }
+/* Short values stay beside their names on a phone, too. */
+@media (max-width: 600px) {
+  .mat-kv.mm-kv-short { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: var(--mat-space-2) var(--mat-space-5); align-items: center; }
+  .mat-kv.mm-kv-short > :is(dt, dd) { margin: 0; padding-block: 0; }
+}
+/* What is longer than its field ends in "…": a chosen text (not below the button that takes the choice away), an option, what a search field asks for. */
+.mat-picker__value > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+select.mat-input, .mat-toolbar__search input:placeholder-shown { text-overflow: ellipsis; }
+/* What to pass on to a new person takes the room beside its button: an address in two lines looks like two. A long state breaks, its button stays at the end. */
+.mm-next > :is(.mat-kv, .mm-next__text) { flex: 1 1 18rem; min-width: 0; }
+/* The line below an upload is only there when it says something. */
+[data-upload-text]:empty { display: none; }
+
+/* ==== People ==== */
 /* Add person: the address of the mailbox is not asked for while the e-mail is one of the company (matmail.js); nothing is left of it, no gap either. */
 .mm-mailbox-address:has(> .mat-field[hidden]) { display: none; }
-/* The tabs of a person on a phone: words without icons, so that "Mailboxes" is not cut off. */
+/* The tabs of a person and the four of the backups fit beside each other on a phone. */
 @media (max-width: 600px) {
   .mm-person-tabs > .mat-tabs { --mat-tabs-pad-x: var(--mat-space-3); }
-  .mm-person-tabs > .mat-tabs .mat-icon { display: none; }
-}
-/* Who opens a mailbox: where the table is a list no heading of a column says what the names are. */
-.mm-who > .mat-icon { display: none; }
-@media (max-width: 720px) {
-  .mm-who > .mat-icon { display: inline-block; margin-right: var(--mat-space-2); vertical-align: text-bottom; }
-}
-/* What a search field asks for ends in "…" on a phone and not in the middle of a letter. */
-.mat-toolbar__search input:placeholder-shown { text-overflow: ellipsis; }
-/* A chosen text that is longer than its field ends in "…" and not below the button that takes the choice away. */
-.mat-picker__value > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* A name or an address that is one long word breaks instead of running out of the page. */
-.mat-main h1, .mat-check__text, .mm-who, .mat-table td:has(> .mat-table__name) { min-width: 0; overflow-wrap: anywhere; }
-/* Beside other columns the ordinary address keeps its line; six columns move closer together for it where there is little room. */
-@media (min-width: 721px) {
-  .mat-table td:has(> .mat-table__name) { min-width: 12.5rem; }
-}
-@media (min-width: 721px) and (max-width: 1100px) {
-  .mat-table:has(th:nth-child(6)) { --mat-table-pad-x: var(--mat-space-3); }
+  .mm-backup-tabs > .mat-tabs { --mat-tabs-pad-x: var(--mat-space-2); }
 }
 
 /* ==== Platform ==== */
@@ -277,51 +254,22 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 .mm-step.is-problem > span { display: inline-flex; align-items: center; gap: var(--mat-space-2); }
 .mm-step.is-problem .mat-icon { flex: none; color: var(--mat-warning-text); }
 .mm-all-done { display: flex; align-items: center; gap: var(--mat-space-2); margin: 0; padding: var(--mat-space-4) var(--mat-space-6); }
-@media (max-width: 600px) { .mm-steps > .mm-step, .mm-all-done { padding-inline: var(--mat-space-5); } }
-.mm-server-step { margin-bottom: var(--mat-space-4); padding-bottom: var(--mat-space-4); border-bottom: 1px solid var(--mat-border); }
 .mm-all-done .mat-icon, .mm-state .mat-icon { flex: none; color: var(--mat-success-text); }
+@media (max-width: 600px) { .mm-steps > .mm-step, .mm-all-done { padding-inline: var(--mat-space-5); } }
 /* A long name of a figure breaks instead of being cut; the figures stay on one line. */
 .mm-numbers > .mat-stat { justify-content: space-between; }
 .mm-numbers > .mat-stat > .mat-stat__label { overflow: visible; white-space: normal; }
-/* Short values stay beside their names on a phone, too. */
-@media (max-width: 600px) {
-  .mat-kv.mm-kv-short { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: var(--mat-space-2) var(--mat-space-5); align-items: center; }
-  .mat-kv.mm-kv-short > dt, .mat-kv.mm-kv-short > dd { margin: 0; padding-block: 0; }
-}
+.mm-server-step { margin-bottom: var(--mat-space-4); padding-bottom: var(--mat-space-4); border-bottom: 1px solid var(--mat-border); }
 /* Connections: the state in one line, and what has to be copied to the other side. */
 .mm-state { display: inline-flex; align-items: center; gap: var(--mat-space-2); min-width: 0; overflow-wrap: anywhere; }
 .mat-collapse > .mm-guide { display: flex; flex-direction: column; gap: var(--mat-space-5); margin: 0; padding-inline-start: var(--mat-space-5); }
 .mm-copy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-2) var(--mat-space-3); margin-top: var(--mat-space-2); }
 .mm-copy > .mat-code { display: block; flex: 1 1 18rem; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-/* A name, an address or a domain may be one long word: it breaks instead of pushing the page or the buttons beside it away. In a table only what is
-   longer than an ordinary one does: up to that width the column takes the room it needs. */
-.mat-main h1, .mat-listgroup__text, .mm-names { overflow-wrap: anywhere; }
-.mm-names { display: block; min-width: 0; }
-.mat-table__name.mm-names { display: flex; }
-.mat-table__name.mm-names > span { min-width: 0; }
-.mm-names form, .mm-names button { max-width: 100%; }   /* a name that opens its company is a button */
-.mm-elsewhere { display: flex; flex-wrap: wrap; gap: 0 var(--mat-space-3); font-size: var(--mat-fs-sm); font-weight: 400; overflow-wrap: anywhere; }
-td > .mm-elsewhere { flex: 1 1 100%; }
-@media (max-width: 720px) { .mat-table td:has(> .mm-elsewhere) { flex-wrap: wrap; } }   /* under the name, not beside it */
-@media (min-width: 601px) { .mm-names { max-width: 15rem; overflow-wrap: break-word; } }
-@media (min-width: 1100px) { .mm-names { max-width: 20rem; } }
-/* A choice that is longer than its field ends in "…". */
-select.mat-input { text-overflow: ellipsis; }
 
-/* ==== Words and log ==== */
-/* A sentence below a field that changes with its value stands where the help of a field stands (the line of a missing error is behind it). */
-.mm-hints { min-width: 0; padding-bottom: calc(1.2 * var(--mat-fs-xs) + var(--mat-space-1)); }
-.mm-hints > .mat-hint { margin: 0; }
-.mm-hints > .mat-field:not(.is-invalid) ~ .mat-hint { margin-top: -1.2em; }
-/* The state and the button beside it: a long state breaks, the button stays at the end. */
-.mm-next > .mm-next__text { flex: 1 1 18rem; min-width: 0; }
-/* The line below an upload is only there when it says something. */
-[data-upload-text]:empty { display: none; }
+/* ==== Log, queue, transfers ==== */
+/* A text of the log that keeps its line breaks (details of an entry, the last error of a message). */
+.mm-pre-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* What the other side answered word by word, closed below the sentence that says it plainly (_StoredText). */
 .mm-answer { color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
 .mm-answer > summary { width: fit-content; min-height: var(--mat-control-h-sm); line-height: var(--mat-control-h-sm); cursor: pointer; }
 .mm-answer > summary:hover { color: var(--mat-text); }
-/* On a phone the first cell of a row is its title: only the title is strong, not what stands below it. */
-.mat-table__primary small, .mat-table__primary .mm-answer { font-weight: 400; }
-/* The four tabs of the backups fit beside each other on a phone. */
-@media (max-width: 600px) { .mm-backup-tabs > .mat-tabs { --mat-tabs-pad-x: var(--mat-space-2); } }

@@ -25,7 +25,7 @@ public interface IAccountSyncRunner
 internal sealed class UnavailableSyncRunner : IAccountSyncRunner
 {
     public Task<SyncOutcome> SyncNowAsync(long accountId, CancellationToken cancel = default)
-        => Task.FromResult(new SyncOutcome(false, "The synchronisation is not available in this installation."));
+        => Task.FromResult(new SyncOutcome(false, "Fetching is not available in this installation."));
 
     public void Request(long accountId)
     {

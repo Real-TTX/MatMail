@@ -424,7 +424,7 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
             page = await browser.ReadAsync(Programs);
             Assert.Contains($"Mail programs open your mailboxes in {company.Name} only.", page);
             Assert.Equal("An app password", Fact(page, "Password"));
-            Assert.Contains("Create an app password", page);
+            Assert.Contains("Create app password", page);
 
             // no mailbox: nothing to type over
             page = await (await site.SignedInAsync(without)).ReadAsync(Programs);

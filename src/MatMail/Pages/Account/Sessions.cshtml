@@ -22,17 +22,14 @@
             {
                 string device = UserAgentInfo.Describe(session.UserAgent);
                 <tr>
-                    <td>
-                        <div class="mat-table__name">
-                            <span>@device</span>
-                            @if (session.Token == Model.CurrentToken)
-                            {
-                                <mm-badge kind="ok">@L["This session"]</mm-badge>
-                            }
+                    <td class="mat-table__primary">
+                        <div class="mat-table__name mm-named">
+                            <div>@device</div>
+                            @if (session.Token == Model.CurrentToken) { <mm-badge icon="check">@L["This session"]</mm-badge> }
                         </div>
                     </td>
-                    <td class="mat-hide-sm mat-mono">@(session.IpAddress ?? "–")</td>
-                    <td>@Fmt.Ago(session.LastSeenDate)</td>
+                    <td class="mat-hide-sm"><span class="mm-names">@(session.IpAddress ?? "–")</span></td>
+                    <td class="mat-nowrap mat-table__keep-label" title="@Fmt.DateTimeText(session.LastSeenDate)">@Fmt.Ago(session.LastSeenDate)</td>
                     <td class="mat-hide-sm">@Fmt.DateTimeText(session.CreateDate)</td>
                     <td class="mat-table__cell-actions">
                         <div class="mat-table__actions">
@@ -40,10 +37,7 @@
                             {
                                 <form method="post" asp-page-handler="Revoke" data-no-busy>
                                     <input type="hidden" name="token" value="@session.Token" />
-                                    <button type="submit" class="mat-btn mat-btn--danger mat-btn--icon mat-btn--sm" data-tip="@L["Sign out"]" aria-label="@L["Sign out"]"
-                                            data-confirm="@string.Format(L["Sign out the session “{0}”?"].Value, device)" data-confirm-ok="@L["Sign out"]">
-                                        <mm-icon name="logout" />
-                                    </button>
+                                    <mm-button variant="secondary" type="submit" small="true" confirm='@string.Format(L["Sign out the session “{0}”?"].Value, device)' confirm-ok='@L["Sign out"]' data-confirm-danger="true">@L["Sign out"]</mm-button>
                                 </form>
                             }
                         </div>

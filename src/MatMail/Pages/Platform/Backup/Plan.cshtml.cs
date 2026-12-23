@@ -176,7 +176,7 @@ public class PlanModel(MatMailDbContext db, BackupService backups, SecretProtect
         }
         else if (db.BackupPlans.Any(p => p.Name == Input.Name.Trim() && p.Id != Id))
         {
-            ModelState.AddModelError("Input.Name", l["There is a schedule of that name already."]);
+            ModelState.AddModelError("Input.Name", l["A schedule with this name already exists."]);
         }
 
         if (Input.TargetId is not long targetId || !TargetItems.Any(t => t.Value == targetId.ToString()))

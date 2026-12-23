@@ -45,7 +45,7 @@
                 {
                     <tr data-row-href="@PageOf(row)">
                         <td class="mat-table__primary">
-                            <div class="mat-table__name">
+                            <div class="mat-table__name mm-named">
                                 <div>
                                     <a href="@PageOf(row)">@(row.Type == MailboxType.Unassigned ? L["Unassigned"].Value : row.Name)</a>
                                     @foreach (string address in row.Addresses)
@@ -55,8 +55,8 @@
                                 </div>
                             </div>
                         </td>
-                        <td>@L[MailboxAccessService.LevelText(row.Access)]</td>
-                        <td class="mat-text-break">@AccessText.Why(row, L, Fmt)</td>
+                        <td class="mat-table__keep-label">@L[MailboxAccessService.LevelText(row.Access)]</td>
+                        <td class="mat-text-break mat-table__keep-label">@AccessText.Why(row, L, Fmt)</td>
                     </tr>
                 }
             </tbody>

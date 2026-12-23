@@ -80,29 +80,24 @@
         {
             <tr>
                 <td class="mat-table__primary">
-                    <div>
-                        <span class="mat-nowrap">@Fmt.DateTimeText(run.StartedDate)</span>
-                        @if (run.Kind == BackupRunKind.Manual) { <small class="mat-muted mat-d-block mat-nowrap">@L["started by hand"]</small> }
-                    </div>
+                    <div class="mat-table__name mm-named"><div class="mat-nowrap">@Fmt.DateTimeText(run.StartedDate)@if (run.Kind == BackupRunKind.Manual) { <small>@L["started by hand"]</small> }</div></div>
                 </td>
-                <td><span class="mm-names">@run.PlanName</span></td>
+                <td class="mat-table__keep-label"><span class="mm-names">@run.PlanName</span></td>
                 <td class="mat-hide-sm"><span class="mm-names">@run.TargetName</span></td>
                 <td class="mat-hide-sm mat-num mat-nowrap">
                     <span>@(run.Bytes is null ? "–" : Fmt.Size(run.Bytes.Value))@if (run.Encrypted && run.Bytes is not null) { <span class="mat-muted" role="img" aria-label="@L["Encrypted"]" data-tip="@L["Encrypted"]"> <mm-icon name="lock" /></span> }</span>
                 </td>
                 <td class="mat-hide-sm mat-num mat-nowrap">@(run.FinishedDate is null ? "–" : (run.FinishedDate.Value - run.StartedDate).ToString(@"m\:ss"))</td>
                 <td>
-                    <div>
-                        @if (run.Status == BackupRunStatus.Succeeded) { <span>@L["Succeeded"]</span> } else { <mm-badge kind="danger">@L["Failed"]</mm-badge> }
-                        @if (!string.IsNullOrEmpty(run.Message)) { <div class="mat-muted"><partial name="_StoredText" model="new StoredText(run.Message)" /></div> }
-                    </div>
+                    @if (run.Status == BackupRunStatus.Succeeded) { <mm-badge kind="ok">@L["Succeeded"]</mm-badge> } else { <mm-badge kind="danger">@L["Failed"]</mm-badge> }
+                    @if (!string.IsNullOrEmpty(run.Message)) { <div class="mat-muted"><partial name="_StoredText" model="new StoredText(run.Message)" /></div> }
                 </td>
                 <td class="mat-table__cell-actions">
                     @if (run.Status == BackupRunStatus.Succeeded && run.FileName is not null && run.TargetId is not null)
                     {
                         <div class="mat-table__actions">
                             <mm-button variant="ghost" href='@($"/Platform/Backup/Restore?handler=File&target={run.TargetId}&file={Uri.EscapeDataString(run.FileName)}")' icon="download" icon-only="true" small="true">@L["Download"]</mm-button>
-                            <mm-button variant="ghost" href='@($"/Platform/Backup/RestoreConfirm?target={run.TargetId}&file={Uri.EscapeDataString(run.FileName)}")' icon="restore" icon-only="true" small="true">@L["Restore"]</mm-button>
+                            <mm-button variant="secondary" href='@($"/Platform/Backup/RestoreConfirm?target={run.TargetId}&file={Uri.EscapeDataString(run.FileName)}")' small="true">@L["Restore"]</mm-button>
                         </div>
                     }
                 </td>

@@ -25,7 +25,7 @@
     <mm-toolbar-select name="Sort" label='@L["Sort"]' value="@Model.Sort">
         <option value="name_asc">@L["Name (A–Z)"]</option>
         <option value="name_desc">@L["Name (Z–A)"]</option>
-        <option value="sync_desc">@L["Last synchronised"]</option>
+        <option value="sync_desc">@L["Last fetched"]</option>
         <option value="created_desc">@L["Newest first"]</option>
     </mm-toolbar-select>
 </mm-toolbar>
@@ -37,7 +37,7 @@
             <th>@L["Used for"]</th>
             <th class="mat-hide-sm">@L["Server"]</th>
             <th class="mat-hide-sm">@L["Mail at the provider"]</th>
-            <th>@L["Last synchronisation"]</th>
+            <th>@L["Last fetched"]</th>
             <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
         </tr>
     </thead>
@@ -47,28 +47,27 @@
             bool fetches = account.Role != MailAccountRole.SendOnly;
             <tr data-row-href="/Admin/Accounts/Edit?id=@account.Id">
                 <td class="mat-table__primary">
-                    <div class="mat-table__name"><span><a href="/Admin/Accounts/Edit?id=@account.Id">@account.Name</a> @if (!account.IsEnabled) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }<small>@account.Address</small></span></div>
-                </td>
-                <td>
-                    <div>
-                        <span>@Model.RoleLabel(account.Role)</span>
-                        @if (account.IsCatchAll) { <small class="mat-muted mat-d-block">@L["for a whole domain"]</small> }
+                    <div class="mat-table__name mm-named">
+                        <div><a href="/Admin/Accounts/Edit?id=@account.Id">@account.Name</a><small>@account.Address</small></div>
+                        @if (!account.IsEnabled) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
                     </div>
+                </td>
+                <td class="mat-table__keep-label">
+                    @Model.RoleLabel(account.Role)
+                    @if (account.IsCatchAll) { <small class="mat-muted mat-d-block">@L["for a whole domain"]</small> }
                 </td>
                 <td class="mat-hide-sm">
                     @if (fetches) { <span>@account.ReceiveProtocol.ToString().ToUpperInvariant() @account.ReceiveHost</span> }
                     else { <span>SMTP @account.SendHost</span> }
                 </td>
                 <td class="mat-hide-sm">@(fetches ? Model.RetentionLabel(account.Retention) : "–")</td>
-                <td>
+                <td class="mat-table__keep-label @(fetches ? null : "mat-hide-sm")">
                     @if (fetches)
                     {
-                        <div>
-                            <partial name="_SyncState" model="account" />
-                            @if (!string.IsNullOrEmpty(account.LastSyncMessage)) { <small class="mat-muted mat-d-block">@LogTexts.Show(account.LastSyncMessage, L)</small> }
-                        </div>
+                        <partial name="_SyncState" model="account" />
+                        @if (!string.IsNullOrEmpty(account.LastSyncMessage)) { <small class="mat-muted mat-d-block">@LogTexts.Show(account.LastSyncMessage, L)</small> }
                     }
-                    else { <span class="mat-muted">–</span> }
+                    else { @("–") }
                 </td>
                 <td class="mat-table__cell-actions">
                     <div class="mat-table__actions">
@@ -76,7 +75,7 @@
                         {
                             <form method="post" asp-page-handler="Sync" data-no-busy>
                                 <input type="hidden" name="id" value="@account.Id" />
-                                <mm-button variant="ghost" type="submit" icon="refresh" icon-only="true" small="true">@L["Synchronise now"]</mm-button>
+                                <mm-button variant="ghost" type="submit" icon="refresh" icon-only="true" small="true">@L["Fetch mail now"]</mm-button>
                             </form>
                         }
                     </div>

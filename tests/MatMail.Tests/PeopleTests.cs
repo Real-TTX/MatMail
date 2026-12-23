@@ -98,13 +98,13 @@ public class PeopleTests : IAsyncLifetime
             ("eva@example.test", null, null, " ", Password, "Name is required."),
             ("eva@", null, null, "Eva", Password, "The e-mail address is not valid."),
             ("eva@example.test", "eva b", null, "Eva", Password, "A username has only letters, digits, dots, dashes and underscores."),
-            ("eva@example.test", "alice", null, "Eva", Password, "This username is already in use."),
+            ("eva@example.test", "alice", null, "Eva", Password, "This username is already taken."),
             ("eva@example.test", null, null, "Eva", "short", SignInService.PasswordTooShortMessage),
             ("eva@example.org", null, null, "Eva", Password, "This e-mail address is taken or belongs to another company."),
             ($"alice@{TestHost.Domain}", null, null, "Eva", Password, "This e-mail address is taken or belongs to another company."),
             ("eva@outside.test", null, null, "Eva", Password, "The mailbox needs an address of your company."),
             ("eva@example.test", null, "eva@example.org", "Eva", Password, "The mailbox needs an address of your company."),   // not whose it is
-            ("eva@example.test", null, $"info@{TestHost.Domain}", "Eva", Password, "This address is already in use."),
+            ("eva@example.test", null, $"info@{TestHost.Domain}", "Eva", Password, "This address is already taken."),
         ];
         var before = await CountAsync();
         foreach ((string? email, string? username, string? address, string name, string password, string error) in tries)

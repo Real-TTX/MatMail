@@ -62,8 +62,8 @@
                     <p class="mat-card__sub">@role</p>
                 }
             </div>
-            @if (card.IsGuest) { <mm-badge kind="muted">@L["Guest"]</mm-badge> }
-            @if (card.IsOpen) { <mm-badge kind="info">@L["Current"]</mm-badge> }
+            @if (card.IsGuest) { <mm-badge icon="user">@L["Guest"]</mm-badge> }
+            @if (card.IsOpen) { <mm-badge icon="check">@L["Current"]</mm-badge> }
         </div>
 
         @if (card.Company.Mailboxes.Count == 0)
@@ -78,27 +78,24 @@
                         <th>@L["Mailbox"]</th>
                         <th>@L["Access"]</th>
                         <th>@L["Why"]</th>
+                        <th scope="col"><span class="mat-sr-only">@L["Open"]</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var box in card.Company.Mailboxes)
                     {
-                        <tr>
+                        string mail = "/Mail#mailbox=" + box.MailboxId;
+                        <tr data-row-href="@(card.IsOpen ? mail : null)" data-row-submit="@(card.IsOpen ? null : string.Empty)">
                             <td class="mat-table__primary">
-                                <div class="mat-table__name">
+                                <div class="mat-table__name mm-named">
                                     <div>
                                         @if (card.IsOpen)
                                         {
-                                            <a href="/Mail#mailbox=@box.MailboxId">@Model.NameOf(box)</a>
+                                            <a href="@mail">@Model.NameOf(box)</a>
                                         }
                                         else
                                         {
-                                            <form method="post" action="/Account/SwitchTenant" class="mm-open-form">
-                                                @Html.AntiForgeryToken()
-                                                <input type="hidden" name="tenantId" value="@card.Id" />
-                                                <input type="hidden" name="returnUrl" value="/Mail#mailbox=@box.MailboxId" />
-                                                <button type="submit" class="mm-linkbutton">@Model.NameOf(box)</button>
-                                            </form>
+                                            <partial name="_OpenInTenant" model="new MatMail.Pages.Platform.OpenInTenant(card.Id, mail, Model.NameOf(box))" />
                                         }
                                         @foreach (string address in box.Addresses)
                                         {
@@ -107,8 +104,10 @@
                                     </div>
                                 </div>
                             </td>
-                            <td>@L[MailboxAccessService.LevelText(box.Access)]</td>
-                            <td>@Model.WhyOf(box)</td>
+                            <td class="mat-table__keep-label">@L[MailboxAccessService.LevelText(box.Access)]</td>
+                            <td class="mat-text-break mat-table__keep-label">@Model.WhyOf(box)</td>
+                            @if (card.IsOpen) { <td></td> }
+                            else { <td class="mm-opens" title="@L["Open"]"><mm-icon name="@MatMail.Pages.Platform.OpenInTenant.OpenIcon" /></td> }
                         </tr>
                     }
                 </tbody>

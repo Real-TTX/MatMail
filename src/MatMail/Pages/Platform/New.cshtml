@@ -10,7 +10,7 @@
 <mm-form>
     <input type="hidden" asp-for="What" />
     <mm-form-section>
-        <mm-picker asp-for="TenantId" asp-items="Model.TenantItems" label='@L["Company"]' placeholder='@L["Choose a company…"]' />
+        <mm-picker asp-for="TenantId" required="true" asp-items="Model.TenantItems" label='@L["Company"]' placeholder='@L["Choose a company…"]' />
     </mm-form-section>
 
     <mm-button-row>

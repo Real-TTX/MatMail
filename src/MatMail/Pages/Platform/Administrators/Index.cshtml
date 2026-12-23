@@ -20,19 +20,15 @@
         @foreach (var admin in Model.Rows)
         {
             <tr>
-                <td>
-                    <div class="mat-table__name mm-names">
-                        <span>
-                            @admin.DisplayName
-                            @if (admin.UserId == Model.Self) { <mm-badge kind="info">@L["You"]</mm-badge> }
-                            @if (!admin.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
-                            <small>@admin.AccountName</small>
-                            @if (admin.IsDecided) { <small>@L["MatIdentity sets the role at every sign-in."]</small> }
-                        </span>
+                <td class="mat-table__primary">
+                    <div class="mat-table__name mm-named">
+                        <div>@admin.DisplayName<small>@admin.AccountName</small>@if (admin.IsDecided) { <small>@L["MatIdentity sets the role at every sign-in."]</small> }</div>
+                        @if (admin.UserId == Model.Self) { <mm-badge icon="user">@L["You"]</mm-badge> }
+                        @if (!admin.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
                     </div>
                 </td>
-                <td><span class="mm-names">@admin.Company</span></td>
-                <td class="mat-hide-sm mat-nowrap">@(admin.LastLoginDate is null ? L["Never"].Value : Fmt.Ago(admin.LastLoginDate))</td>
+                <td class="mat-table__keep-label"><span class="mm-names">@admin.Company</span></td>
+                <td class="mat-hide-sm mat-nowrap" title="@Fmt.DateTimeText(admin.LastLoginDate)">@(admin.LastLoginDate is null ? L["Never"].Value : Fmt.Ago(admin.LastLoginDate))</td>
                 <td class="mat-table__cell-actions">
                     @if (Model.CanRevoke(admin))
                     {

@@ -102,7 +102,7 @@ public class RestoreConfirmModel(
 
         if (Encrypted && string.IsNullOrEmpty(Input.Passphrase))
         {
-            ModelState.AddModelError("Input.Passphrase", l["The backup is encrypted: enter its passphrase."]);
+            ModelState.AddModelError("Input.Passphrase", l["The backup is encrypted. Enter the passphrase."]);
             return Page();
         }
 
@@ -137,7 +137,7 @@ public class RestoreConfirmModel(
         {
             if (!Guid.TryParseExact(Upload, "N", out Guid id) || preparation.FindUpload(id) is not { } path)
             {
-                Error = l["The uploaded file is not there any more. Upload it again."].Value;
+                Error = l["The uploaded file is gone. Upload it again."].Value;
                 return;
             }
 

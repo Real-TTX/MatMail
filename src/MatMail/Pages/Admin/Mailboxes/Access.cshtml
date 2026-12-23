@@ -51,12 +51,12 @@
                     <td class="mat-table__primary">
                         <div class="mat-table__name mm-named">
                             <div>@if (target is null) { @person.Name } else { <a href="@target">@person.Name</a> }<small>@person.AccountName</small></div>
-                            @if (person.IsGuest) { <mm-badge kind="muted">@L["Guest"]</mm-badge> }
+                            @if (person.IsGuest) { <mm-badge icon="user">@L["Guest"]</mm-badge> }
                             @if (person.IsOff) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
                         </div>
                     </td>
-                    <td>@L[MailboxAccessService.LevelText(person.Access)]</td>
-                    <td class="mat-text-break">@AccessText.Why(person, L, Fmt)</td>
+                    <td class="mat-table__keep-label">@L[MailboxAccessService.LevelText(person.Access)]</td>
+                    <td class="mat-text-break mat-table__keep-label">@AccessText.Why(person, L, Fmt)</td>
                 </tr>
             }
         </tbody>

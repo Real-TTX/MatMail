@@ -167,7 +167,7 @@ public class EditModel(MatMailDbContext db, MailAccessService access, IStringLoc
         }
 
         await db.SaveChangesAsync();
-        this.Notify(l[IsEdit ? "The rule was saved." : "The rule was created."].Value);
+        this.Notify(l[IsEdit ? "The rule was saved." : "The rule was added."].Value);
         return RedirectToPage("Index", new { MailboxId });
     }
 

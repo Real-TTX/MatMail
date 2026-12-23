@@ -22,6 +22,9 @@ public class IndexModel(MatMailDbContext db, DirectoryProvisioner provisioner, I
     [BindProperty(SupportsGet = true)]
     public int PageNumber { get; set; } = 1;
 
+    /// <summary>Whether a search or a filter is active: an empty list then says so instead of "No directories yet.".</summary>
+    public bool IsFiltered => !string.IsNullOrWhiteSpace(Search) || !string.IsNullOrEmpty(Status);
+
     public sealed record DirectoryRow(DirectoryConnection Directory, int Users, int Blocked);
 
     public PageResult<DirectoryRow> Paged { get; private set; } = new(Array.Empty<DirectoryRow>(), 0, 1, 1, Pager.DefaultPageSize);

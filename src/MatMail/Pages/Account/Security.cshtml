@@ -170,32 +170,19 @@ else
                     @foreach (AppPassword appPassword in Model.AppPasswords)
                     {
                         <tr>
-                            <td>
-                                <div class="mat-table__name"><span>@appPassword.Name<small class="mat-mono">@appPassword.Prefix …</small></span></div>
+                            <td class="mat-table__primary">
+                                <div class="mat-table__name mm-named"><div>@appPassword.Name<small class="mat-mono">@appPassword.Prefix …</small></div></div>
                             </td>
                             <td class="mat-hide-sm">@Fmt.DateText(appPassword.CreateDate)</td>
-                            <td>
-                                @if (appPassword.LastUsedDate is { } lastUsed)
-                                {
-                                    <span>@Fmt.Ago(lastUsed)</span>
-                                    @if (!string.IsNullOrEmpty(appPassword.LastUsedIp))
-                                    {
-                                        <span class="mat-muted mat-mono mat-d-block">@appPassword.LastUsedIp</span>
-                                    }
-                                }
-                                else
-                                {
-                                    <span class="mat-muted">@L["Never"]</span>
-                                }
+                            <td class="mat-table__keep-label">
+                                @(appPassword.LastUsedDate is { } lastUsed ? Fmt.Ago(lastUsed) : L["Never"].Value)
+                                @if (!string.IsNullOrEmpty(appPassword.LastUsedIp)) { <small class="mat-muted mat-d-block">@appPassword.LastUsedIp</small> }
                             </td>
                             <td class="mat-table__cell-actions">
                                 <div class="mat-table__actions">
                                     <form method="post" asp-page-handler="RevokeAppPassword" data-no-busy>
                                         <input type="hidden" name="token" value="@appPassword.Token" />
-                                        <button type="submit" class="mat-btn mat-btn--danger mat-btn--icon mat-btn--sm" data-tip="@L["Revoke"]" aria-label="@L["Revoke"]"
-                                                data-confirm="@string.Format(L["Revoke the app password “{0}”? Mail programs that use it stop working."].Value, appPassword.Name)" data-confirm-ok="@L["Revoke"]">
-                                            <mm-icon name="trash" />
-                                        </button>
+                                        <mm-button variant="secondary" type="submit" small="true" confirm='@string.Format(L["Revoke the app password “{0}”? Mail programs that use it stop working."].Value, appPassword.Name)' confirm-ok='@L["Revoke"]' data-confirm-danger="true">@L["Revoke"]</mm-button>
                                     </form>
                                 </div>
                             </td>
@@ -207,7 +194,7 @@ else
             @if (!Model.MustSignInAgain)
             {
                 <mm-list-actions>
-                    <mm-button variant="primary" type="button" icon="plus" data-dialog-open="new-app-password">@L["New app password"]</mm-button>
+                    <mm-button variant="primary" type="button" icon="plus" data-dialog-open="new-app-password">@L["Create app password"]</mm-button>
                 </mm-list-actions>
             }
         </mm-list>
@@ -215,7 +202,7 @@ else
 
     @if (!Model.MustSignInAgain)
     {
-        <mm-dialog id="new-app-password" title='@L["New app password"]' icon="key" size="sm">
+        <mm-dialog id="new-app-password" title='@L["Create app password"]' icon="key" size="sm">
             <form id="new-app-password-form" class="mat-form" method="post" asp-page-handler="CreateAppPassword" novalidate>
                 <mm-field asp-for="NewAppPassword.Name" label='@L["Name"]' placeholder='@L["Thunderbird on my laptop"]' autocomplete="off" required="true" />
                 <partial name="_ConfirmIdentity" for="AppPasswordProof" />

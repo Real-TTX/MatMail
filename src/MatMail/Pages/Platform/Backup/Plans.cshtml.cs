@@ -81,20 +81,20 @@ public static class BackupDescriptions
 
     public static string Keeps(BackupPlan plan, IStringLocalizer<SharedResource> l)
     {
-        var parts = new List<string> { string.Format(l["the last {0}"].Value, plan.KeepLast) };
+        var parts = new List<string> { string.Format(l["newest: {0}"].Value, plan.KeepLast) };
         if (plan.KeepDaily > 0)
         {
-            parts.Add(string.Format(l["one per day for {0} days"].Value, plan.KeepDaily));
+            parts.Add(string.Format(l["daily: {0}"].Value, plan.KeepDaily));
         }
 
         if (plan.KeepWeekly > 0)
         {
-            parts.Add(string.Format(l["one per week for {0} weeks"].Value, plan.KeepWeekly));
+            parts.Add(string.Format(l["weekly: {0}"].Value, plan.KeepWeekly));
         }
 
         if (plan.KeepMonthly > 0)
         {
-            parts.Add(string.Format(l["one per month for {0} months"].Value, plan.KeepMonthly));
+            parts.Add(string.Format(l["monthly: {0}"].Value, plan.KeepMonthly));
         }
 
         return string.Join(", ", parts);

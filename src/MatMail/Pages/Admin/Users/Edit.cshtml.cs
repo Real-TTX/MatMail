@@ -34,6 +34,12 @@ public class EditModel(
     [BindProperty]
     public string? Kept { get; set; }
 
+    /// <summary>"Is it really you?", before somebody changes their own way in.</summary>
+    [BindProperty]
+    public IdentityInput Proof { get; set; } = new();
+
+    public bool AsksWhoItIs { get; private set; }
+
     [BindProperty]
     public bool DeleteMailbox { get; set; }
 
@@ -148,9 +154,16 @@ public class EditModel(
 
         string wanted = $"{AccountNames.Normalize(input.Email)} {AccountNames.Normalize(input.Username)}";
         NamesLost = NamesAgreed == wanted ? null : await LostNamesAsync(input);
+        AsksWhoItIs = IsSelf && (!string.IsNullOrEmpty(password) || typed != (Account.Email ?? string.Empty)) && await AsksForProofAsync();
         if (NamesLost is not null)
         {
             (NamesAgreed, Kept, Tab) = (wanted, kept.Keep(password), "person");   // the question stands there
+            return Page();
+        }
+
+        if (AsksWhoItIs && !await IsReallyThemAsync())
+        {
+            Kept = kept.Keep(password);
             return Page();
         }
 
@@ -167,6 +180,34 @@ public class EditModel(
         string? still = string.IsNullOrEmpty(password) ? null : await appPasswords.StillWorkingAsync(Id, l, HttpContext.RequestAborted);
         this.Notify(string.Format((before == now ? l["{0} was saved."] : l["{0} signs in with {1} now."]).Value, Account.DisplayName, now) + (still is null ? null : " " + still));
         return RedirectToPage("Index");
+    }
+
+    /// <summary>
+    /// Whoever sits at the open browser of an administrator must not make the account their own with a new password or address: the account page asks
+    /// before that, so this page does, too. False: somebody without a password has just signed in through MatIdentity, there is nothing left to ask.
+    /// </summary>
+    private async Task<bool> AsksForProofAsync()
+    {
+        Proof.Question = await twoFactor.AskIdentityAsync(Id, OwnSession(), HttpContext.RequestAborted);
+        Proof.Back = Url.Page("Edit", new { Id });
+        return Proof.Question.Password || Proof.Question.Code || Proof.Question.SignInAgain;
+    }
+
+    /// <summary>False: the page has not asked yet, or the answer was wrong and the page says so.</summary>
+    private async Task<bool> IsReallyThemAsync()
+    {
+        if (Proof is { Password: null, Code: null })
+        {
+            return false;
+        }
+
+        string? error = await twoFactor.ConfirmIdentityAsync(Id, Proof.Answer(HttpContext), HttpContext.RequestAborted);
+        if (error is not null && !Proof.TakeError(ModelState, nameof(Proof), error, l[error]))
+        {
+            ModelState.AddModelError(string.Empty, l[error]);
+        }
+
+        return error is null;
     }
 
     /// <summary>
@@ -199,8 +240,9 @@ public class EditModel(
     public async Task<IActionResult> OnPostResetTwoFactorAsync()
         => Tell(await twoFactor.ResetAsync(Id), Texts.TextKey("Two-factor authentication was reset. The person is signed out everywhere."));
 
+    /// <summary>Oneself is disconnected on the account page, which asks who it is.</summary>
     public async Task<IActionResult> OnPostDisconnectAsync()
-        => Tell(
+        => IsSelf ? RedirectToPage("/Account/Connect") : Tell(
             await external.DisconnectAsync(Id, byAdministrator: true, OwnSession(), HttpContext.Connection.RemoteIpAddress?.ToString(), HttpContext.RequestAborted),
             Texts.TextKey("The person is disconnected from MatIdentity."));
 

@@ -15,6 +15,10 @@ public sealed class IdentityInput
     [BindNever]
     public IdentityQuestion Question { get; set; } = new(Password: true, Code: false, SignInAgain: false);
 
+    /// <summary>Where a new sign-in comes back to, for a page that is not found by its path alone.</summary>
+    [BindNever]
+    public string? Back { get; set; }
+
     public Reauthentication Answer(HttpContext http) => new(Password, Code, http.User.SessionToken(), http.ClientAddress());
 
     /// <summary>Puts an error of the check to the field it is about; false: it is about something else.</summary>

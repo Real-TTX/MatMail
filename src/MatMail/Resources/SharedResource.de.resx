@@ -849,6 +849,7 @@
   <data name="Is being sent" xml:space="preserve"><value>Wird gesendet</value></data>
   <data name="Is deleted" xml:space="preserve"><value>Werden gelöscht</value></data>
   <data name="Is deleted once it is stored here" xml:space="preserve"><value>Werden dort gelöscht, sobald sie hier gespeichert sind</value></data>
+  <data name="Is it really you?" xml:space="preserve"><value>Sind Sie es wirklich?</value></data>
   <data name="is larger than" xml:space="preserve"><value>ist größer als</value></data>
   <data name="Is offered when a mail is written." xml:space="preserve"><value>Wird beim Schreiben einer E-Mail angeboten.</value></data>
   <data name="Is read there" xml:space="preserve"><value>Werden dort gelesen</value></data>

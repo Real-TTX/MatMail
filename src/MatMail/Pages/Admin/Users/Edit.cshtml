@@ -35,6 +35,13 @@
     <input type="hidden" name="Kept" value="@Model.Kept" />
     <input type="hidden" name="NamesAgreed" value="@Model.NamesAgreed" />
 
+    @if (Model.AsksWhoItIs)
+    {
+        <mm-form-section title='@L["Is it really you?"]' icon="shield">
+            <partial name="_ConfirmIdentity" for="Proof" />
+        </mm-form-section>
+    }
+
     <mm-tabs active="@Model.Tab" class="mm-person-tabs">
         <mm-tab-panel title='@L["Person"]' icon="user" key="person">
             @if (Model.NamesLost is { } lost)
@@ -103,6 +110,10 @@
                                     @if (!Model.Account.HasPassword && !Model.InDirectory)
                                     {
                                         <span class="mat-muted">@L["Set a password first."]</span>
+                                    }
+                                    else if (Model.IsSelf)
+                                    {
+                                        <mm-button variant="secondary" small="true" href="/Account/Connect">@L["Disconnect"]</mm-button>
                                     }
                                     else if (!Model.IsFixed)
                                     {

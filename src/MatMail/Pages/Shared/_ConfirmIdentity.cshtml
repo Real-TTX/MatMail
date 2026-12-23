@@ -9,7 +9,7 @@
             @if (Platform.IdentityEnabled)
             {
                 <span>@L[TwoFactorService.SignInAgainMessage]</span>
-                <mm-button variant="secondary" small="true" icon="login" href="@SignInPage.Address(SignInPage.Again, null, Context.Request.Path)">@L["Sign in again"]</mm-button>
+                <mm-button variant="secondary" small="true" icon="login" href="@SignInPage.Address(SignInPage.Again, null, Model.Back ?? Context.Request.Path)">@L["Sign in again"]</mm-button>
             }
             else
             {

@@ -399,6 +399,39 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
             m => m == $"The roles of '{company.Ada.Email}' were changed.");
     }
 
+    /// <summary>Whoever sits down at the open browser of an administrator must not make the account their own: the account page asks, and this page is no way round it.</summary>
+    [DbFact]
+    public async Task Ones_own_password_and_address_need_more_than_an_open_browser()
+    {
+        Company company = await CompanyAsync();
+        (string page, string address) = ($"/Admin/Users/Edit?id={company.Ada.Id}", $"ada.new@{company.Domain}");
+        Task<User> AdaAsync() => ReadAsync(db => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Id == company.Ada.Id));
+
+        foreach ((string field, string value) in new[] { ("Email", address), ("Password", "Another-Passw0rd!") })
+        {
+            User before = await AdaAsync();
+            string asks = await PageAsync(await (await FormAsync(company.Browser, page)).With("Input." + field, value).SendAsync(company.Browser));
+            Assert.Contains("name=\"Proof.Password\"", asks);
+            Assert.DoesNotContain(SignInService.WrongPasswordMessage, Text(asks));   // nothing was wrong yet
+            Assert.DoesNotContain("Another-Passw0rd!", asks);
+
+            string wrong = await PageAsync(await new PageForm(asks).With("Proof.Password", "Not-my-Passw0rd").SendAsync(company.Browser));
+            Assert.Contains(SignInService.WrongPasswordMessage, Text(wrong));
+            User still = await AdaAsync();
+            Assert.Equal((before.Email, before.PasswordHash), (still.Email, still.PasswordHash));
+
+            Assert.Equal("/Admin/Users", Target(await new PageForm(wrong).With("Proof.Password", Password).SendAsync(company.Browser)));
+        }
+
+        await SignedInAsync(address, "Another-Passw0rd!");
+
+        // the rest of the page asks for nothing, and disconnecting oneself is a matter of the account page
+        Assert.Equal("/Admin/Users", Target(await (await FormAsync(company.Browser, page)).With("Input.JobTitle", "Boss").SendAsync(company.Browser)));
+        await ReadAsync(db => db.Users.IgnoreQueryFilters().Where(u => u.Id == company.Ada.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.ExternalSubject, "sub-ada-" + company.Id)));
+        Assert.Equal("/Account/Connect", Target(await (await FormAsync(company.Browser, page)).SendAsync(company.Browser, "Disconnect")));
+        Assert.NotNull((await AdaAsync()).ExternalSubject);
+    }
+
     [DbFact]
     public async Task Nobody_gets_at_the_account_of_somebody_who_has_more_rights()
     {

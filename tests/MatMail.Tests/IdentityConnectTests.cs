@@ -218,6 +218,35 @@ public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassF
         Assert.DoesNotContain(TwoFactorService.SignInAgainMessage, await browser.Client.ReadAsync("/Account/Email"));
     }
 
+    /// <summary>The administration asks like the account page does, and the way back from MatIdentity leads to the page of the person.</summary>
+    [DbFact]
+    public async Task An_administrator_without_a_password_here_signs_in_again_before_they_set_one()
+    {
+        IdentityBrowser browser = new(site);
+        User person = await site.PersonAsync(await site.CompanyAsync("boss"), "boss");
+        await site.WorkAsync(async (_, db) =>
+        {
+            long role = await db.Roles.IgnoreQueryFilters().Where(r => r.TenantId == person.TenantId && r.Name == TenantService.AdministratorRoleName).Select(r => r.Id).SingleAsync();
+            db.UserRoles.Add(new UserRole { UserId = person.Id, RoleId = role });
+            return await db.SaveChangesAsync();
+        });
+        await site.ChangeAsync(person, u => (u.ExternalSubject, u.PasswordHash) = ("sub-boss", string.Empty));
+        await browser.SignInThroughIdentityAsync(Person("sub-boss", person.Email!));
+
+        string address = $"/Admin/Users/Edit?id={person.Id}";
+        async Task<HttpResponseMessage> SaveAsync()
+            => await new PageForm(await browser.Client.ReadAsync(address), page: address).With("Input.Password", "Another-Passw0rd!").SendAsync(browser.Client);
+        string page = WebUtility.HtmlDecode(await (await SaveAsync()).Content.ReadAsStringAsync());
+        Assert.Contains($"href=\"/Account/Login?again=1&returnUrl={Uri.EscapeDataString(address)}\"", page, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Proof.Password", page);
+        Assert.False((await site.ReloadAsync(person)).HasPassword);
+
+        await site.WorkAsync((_, db) => db.UserSessions.Where(s => s.UserId == person.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.IdentityToken, IdentityToken(DateTimeOffset.UtcNow))));
+        Assert.Equal(HttpStatusCode.Redirect, (await SaveAsync()).StatusCode);
+        Assert.True((await site.ReloadAsync(person)).HasPassword);
+    }
+
     /// <summary>A new person has "must change the password" set; with MatIdentity alone there is none to change, and the gate would never open.</summary>
     [DbFact]
     public async Task Nobody_is_held_before_a_password_they_do_not_have()

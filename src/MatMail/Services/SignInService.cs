@@ -126,7 +126,10 @@ public sealed class SignInService
     /// and by the IMAP and SMTP servers (<see cref="SignInPurpose.Protocol"/>: an app password, or the password while two-factor
     /// authentication is neither on nor required). App passwords are never accepted for the web.
     /// </summary>
-    /// <param name="companyId">The company whose sign-in page it is: somebody new is looked for in its directories only (<see cref="DirectoryProvisioner.SignInNewAsync"/>).</param>
+    /// <param name="companyId">
+    /// The company whose sign-in page it is: somebody new is looked for in its directories only (<see cref="DirectoryProvisioner.SignInNewAsync"/>), and an address
+    /// nobody has confirmed means nobody of the directory of another company.
+    /// </param>
     public async Task<SignInOutcome> ValidateCredentialsAsync(
         string? loginName, string? password, string? remoteIp = null, SignInPurpose purpose = SignInPurpose.Web, long? companyId = null)
     {
@@ -134,7 +137,7 @@ public sealed class SignInService
         password ??= string.Empty;
         DateTime now = DateTime.UtcNow;
 
-        NameHit? hit = await _names.FindAsync(name);
+        NameHit? hit = await _names.FindAsync(name, companyId);
         User? user = hit?.User;
 
         // Nobody of this name here: a directory may know them (and then lets them in with their password, which is checked right there).

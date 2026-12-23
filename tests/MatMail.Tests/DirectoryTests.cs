@@ -214,6 +214,12 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         return await scope.ServiceProvider.GetRequiredService<SignInService>().ValidateCredentialsAsync(login, password, ip, purpose);
     }
 
+    private async Task<SignInOutcome> SignInOnPageAsync(string login, string password, long? companyId)
+    {
+        using IServiceScope scope = _host.Scope();
+        return await scope.ServiceProvider.GetRequiredService<SignInService>().ValidateCredentialsAsync(login, password, "192.0.2.5", companyId: companyId);
+    }
+
     private Task<User?> UserAsync(string login)
         => _host.ReadAsync(db => db.Users.IgnoreQueryFilters().AsNoTracking().Include(u => u.UserRoles).FirstOrDefaultAsync(u => u.Username == login));
 
@@ -812,6 +818,92 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         Assert.Empty(await AskedAsync("somebody@example.org", purpose));
         Assert.Empty(await AskedAsync("somebody", purpose, other));
         Assert.Equal([home], await AskedAsync("somebody", purpose));
+    }
+
+    private async Task<Mailbox> AddMailboxAsync(long tenantId, long ownerId, string address)
+    {
+        using IServiceScope scope = _host.Scope();
+        var mailboxes = scope.ServiceProvider.GetRequiredService<MailboxService>();
+        Mailbox mailbox = await mailboxes.CreateMailboxAsync(address, MailboxType.Personal, ownerId, tenantId);
+        Assert.Null(await mailboxes.AddAddressAsync(mailbox, address, isPrimary: true));
+        return mailbox;
+    }
+
+    /// <summary>
+    /// A company gives somebody of its own directory the address of a person of another company (while nobody has confirmed the domain there, nothing keeps it
+    /// from doing so): the password that person types must not arrive at its directory.
+    /// </summary>
+    [DbFact]
+    public async Task A_company_that_writes_down_somebody_elses_address_does_not_get_their_password()
+    {
+        const string jana = "jana@company-b.test", home = "ldap.example.test", theirs = "ldap.example.org";
+        long other = await AddCompanyAsync("Company B", new Domain { Name = "company-b.test" });
+        await AddConnectionAsync(d => { d.TenantId = other; d.Host = theirs; });
+        await _host.WriteAsync(async db => (await db.DirectoryConnections.SingleAsync(d => d.Id == _connectionId)).CreateMailbox = false);
+        _directory.AddPerson("puppet", "Puppet Doe", password: "Password-of-Puppet");
+        Assert.True((await SignInOnPageAsync("puppet", "Password-of-Puppet", _seed.Tenant.Id)).Succeeded);
+        User puppet = (await UserAsync("puppet"))!;
+        Assert.Equal(_seed.Tenant.Id, puppet.TenantId);
+        using (IServiceScope scope = _host.ScopeAs(_seed.Bob, [.. Permissions.All]))
+        {
+            Assert.Null(await scope.ServiceProvider.GetRequiredService<UserService>().UpdateAsync(puppet.Id, new UserInput { Username = "puppet", Email = jana, DisplayName = "Puppet" }));
+        }
+
+        // Nobody has confirmed the domain yet: it may be the puppet's own address, but not on the page of a company they have nothing to do with.
+        Assert.Equal(puppet.Id, (await SignInAsync(jana, "Password-of-Puppet")).User?.Id);
+        Assert.Equal([theirs], await AskedAsync(jana, SignInPurpose.Web, other));
+
+        await _host.WriteAsync(async db => (await db.Domains.SingleAsync(d => d.Name == "company-b.test")).VerifiedDate = DateTime.UtcNow);
+
+        foreach (long? page in new long?[] { null, other, _seed.Tenant.Id })
+        {
+            Assert.DoesNotContain(home, await AskedAsync(jana, SignInPurpose.Web, page));
+        }
+
+        Assert.Equal([theirs], await AskedAsync(jana, SignInPurpose.Protocol));
+        Assert.Equal(puppet.Id, (await SignInAsync("puppet", "Password-of-Puppet")).User?.Id);
+
+        // A mailbox that company B has given them there is another matter: whose address it is says the company of the domain.
+        await _host.WriteAsync(async db =>
+        {
+            (await db.Users.SingleAsync(u => u.Id == puppet.Id)).SetEmail(null, null);
+            db.TenantMemberships.Add(new TenantMembership { TenantId = other, UserId = puppet.Id });
+        });
+        await AddMailboxAsync(other, puppet.Id, "guest@company-b.test");
+        foreach (long? page in new long?[] { null, other })
+        {
+            Assert.Equal(puppet.Id, (await SignInOnPageAsync("guest@company-b.test", "Password-of-Puppet", page)).User?.Id);
+        }
+    }
+
+    [DbFact]
+    public async Task Whoever_owns_the_mailbox_of_an_address_comes_before_somebody_of_a_directory_it_is_only_written_down_for()
+    {
+        const string address = "max@company-b.test";
+        long other = await AddCompanyAsync("Company B", new Domain { Name = "company-b.test" });
+        User max = await _host.CreateUserAsync(other, "max");
+        await AddMailboxAsync(other, max.Id, address);
+        _directory.AddPerson("puppet", "Puppet Doe");
+        Assert.True((await SignInAsync("puppet", "puppet")).Succeeded);
+        await _host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Username == "puppet")).SetEmail(address, null));
+        await _host.WriteAsync(async db => (await db.Domains.SingleAsync(d => d.Name == "company-b.test")).VerifiedDate = DateTime.UtcNow);
+
+        foreach (SignInPurpose purpose in Enum.GetValues<SignInPurpose>())
+        {
+            Assert.Empty(await AskedAsync(address, purpose));
+            await _host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Id == max.Id)).FailedLoginCount = 0);
+            Assert.Equal(max.Id, (await SignInAsync(address, TwoFactorTestExtensions.Password, purpose)).User?.Id);
+        }
+
+        // Within one company as well: a login of the directory that is the address of somebody else's mailbox.
+        const string alice = $"alice@{TestHost.Domain}";
+        await _host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Username == "puppet")).Username = alice);
+        Assert.Empty(await AskedAsync(alice, SignInPurpose.Web));
+        Assert.Equal(_seed.Alice.Id, (await SignInAsync(alice, TwoFactorTestExtensions.Password)).User?.Id);
+
+        // Somebody with a password here is found by their old name as before: it is checked here and goes nowhere.
+        await _host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Id == _seed.Bob.Id)).Username = "bob@company-b.test");
+        Assert.Equal(_seed.Bob.Id, (await SignInOnPageAsync("bob@company-b.test", TwoFactorTestExtensions.Password, other)).User?.Id);
     }
 
     [DbFact]

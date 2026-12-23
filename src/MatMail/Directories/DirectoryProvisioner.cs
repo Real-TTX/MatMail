@@ -114,7 +114,8 @@ public sealed class DirectoryProvisioner
         await using IDbContextTransaction? own = await _names.BeginAsync(cancel);
         List<long> people = await _db.Users.Where(u => u.DirectoryId == directoryId).Select(u => u.Id).ToListAsync(cancel);
         await _db.Users.Where(u => u.DirectoryId == directoryId).ExecuteUpdateAsync(set => set.SetProperty(u => u.PasswordHash, string.Empty), cancel);
-        if (await _db.DirectoryConnections.Where(d => d.Id == directoryId).ExecuteDeleteAsync(cancel) == 0)
+        var directory = await _db.DirectoryConnections.Where(d => d.Id == directoryId).Select(d => new { d.Name, d.TenantId }).FirstOrDefaultAsync(cancel);
+        if (directory is null || await _db.DirectoryConnections.Where(d => d.Id == directoryId).ExecuteDeleteAsync(cancel) == 0)
         {
             return false;
         }
@@ -125,8 +126,14 @@ public sealed class DirectoryProvisioner
         }
 
         people.ForEach(Forget);
+        await _log.InfoAsync(ActivityCategory.Admin, $"The directory '{directory.Name}' was deleted.", tenantId: directory.TenantId, userId: _current.UserId);
         return true;
     }
+
+    /// <summary>Says in the log of the company who made or changed a directory: it decides who signs in there, and which roles they get.</summary>
+    public Task LogSavedAsync(DirectoryConnection dir, bool isNew)
+        => _log.InfoAsync(
+            ActivityCategory.Admin, isNew ? $"The directory '{dir.Name}' was created." : $"The directory '{dir.Name}' was changed.", tenantId: dir.TenantId, userId: _current.UserId);
 
     /// <summary>Whether the person at the page holds what these roles of the open company give: a directory is no way to rights that nobody gave them.</summary>
     /// <param name="already">A directory that gives new people its roles anyway: those are no question any more, somebody who holds them has decided it.</param>

@@ -110,6 +110,7 @@
   <data name="{0} cannot be reached. Is the server on and port 445 open?" xml:space="preserve"><value>{0} ist nicht erreichbar. Ist der Server an und Port 445 offen?</value></data>
   <data name="{0} cannot sign in any more." xml:space="preserve"><value>{0} kann sich nicht mehr anmelden.</value></data>
   <data name="{0} changed server settings: {1}. They apply after a restart." xml:space="preserve"><value>{0} hat Servereinstellungen geändert: {1}. Sie gelten nach einem Neustart.</value></data>
+  <data name="{0} changed the password." xml:space="preserve"><value>{0} hat das Passwort geändert.</value></data>
   <data name="{0} could not be deleted from {1}." xml:space="preserve"><value>{0} ließ sich nicht aus {1} löschen.</value></data>
   <data name="{0} created new recovery codes." xml:space="preserve"><value>{0} hat neue Wiederherstellungscodes erstellt.</value></data>
   <data name="{0} created the app password “{1}”." xml:space="preserve"><value>{0} hat das App-Passwort „{1}“ erstellt.</value></data>
@@ -2009,6 +2010,9 @@
   <data name="The device gets no more notifications." xml:space="preserve"><value>Das Gerät bekommt keine Benachrichtigungen mehr.</value></data>
   <data name="The directory {0} could not check the password of {1}." xml:space="preserve"><value>Das Verzeichnis {0} konnte das Passwort von {1} nicht prüfen.</value></data>
   <data name="The directory {0} did not answer at a sign-in." xml:space="preserve"><value>Das Verzeichnis {0} hat bei einer Anmeldung nicht geantwortet.</value></data>
+  <data name="The directory {0} was changed." xml:space="preserve"><value>Das Verzeichnis {0} wurde geändert.</value></data>
+  <data name="The directory {0} was created." xml:space="preserve"><value>Das Verzeichnis {0} wurde angelegt.</value></data>
+  <data name="The directory {0} was deleted." xml:space="preserve"><value>Das Verzeichnis {0} wurde gelöscht.</value></data>
   <data name="The directory could not check the password." xml:space="preserve"><value>Das Verzeichnis konnte das Passwort nicht prüfen.</value></data>
   <data name="The directory does not accept the account {0}: the name or the password is wrong." xml:space="preserve"><value>Das Verzeichnis nimmt das Konto {0} nicht an: Name oder Passwort ist falsch.</value></data>
   <data name="The directory has no usable name for this entry." xml:space="preserve"><value>Das Verzeichnis hat für diesen Eintrag keinen brauchbaren Namen.</value></data>
@@ -2171,6 +2175,9 @@
   <data name="The restore is being prepared" xml:space="preserve"><value>Die Wiederherstellung wird vorbereitet</value></data>
   <data name="The right was given." xml:space="preserve"><value>Das Recht wurde vergeben.</value></data>
   <data name="The right was removed." xml:space="preserve"><value>Das Recht wurde entzogen.</value></data>
+  <data name="The role {0} was changed." xml:space="preserve"><value>Die Rolle {0} wurde geändert.</value></data>
+  <data name="The role {0} was created." xml:space="preserve"><value>Die Rolle {0} wurde angelegt.</value></data>
+  <data name="The role {0} was deleted." xml:space="preserve"><value>Die Rolle {0} wurde gelöscht.</value></data>
   <data name="The role does not exist." xml:space="preserve"><value>Die Rolle gibt es nicht.</value></data>
   <data name="The role was created." xml:space="preserve"><value>Die Rolle wurde angelegt.</value></data>
   <data name="The role was deleted." xml:space="preserve"><value>Die Rolle wurde gelöscht.</value></data>

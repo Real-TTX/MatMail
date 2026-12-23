@@ -537,6 +537,8 @@ public partial class AccountServiceTests : IAsyncLifetime
         Assert.True((await _host.SignInAsync("alice", next, SignInPurpose.Web)).Succeeded);
         Assert.False((await _host.SignInAsync("alice", Password, SignInPurpose.Web)).Succeeded);
         Assert.Equal(bobs, await _host.ReadAsync(db => db.UserSessions.Select(s => s.Token).SingleAsync()));
+        ActivityLog line = await _host.ReadAsync(db => db.ActivityLogs.IgnoreQueryFilters().SingleAsync(a => a.Message == "'alice' changed the password."));
+        Assert.Equal((_home, _seed.Alice.Id), (line.TenantId, line.UserId));   // also while another company is open
 
         // and the address
         Assert.Equal(EmailRequestStatus.LinkSent, (await AsAsync(_seed.Alice, account => account.RequestEmailAsync(Jana, new Reauthentication(next, null, null, null)), _other)).Status);

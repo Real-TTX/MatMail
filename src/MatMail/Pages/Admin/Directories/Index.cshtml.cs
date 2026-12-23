@@ -65,11 +65,11 @@ public class IndexModel(MatMailDbContext db, DirectoryProvisioner provisioner, I
         DirectoryConnection? dir = await db.DirectoryConnections.FirstOrDefaultAsync(d => d.Id == id);
         if (dir is null)
         {
-            return NotFound();
+            return this.Gone(l);
         }
 
         DirectorySyncResult result = await provisioner.SyncAsync(dir, HttpContext.RequestAborted);
-        this.Notify(result.Ok, result.Message);
+        this.Notify(result.Ok, LogTexts.ShowAll(result.Message, l));
         return RedirectToPage();
     }
 

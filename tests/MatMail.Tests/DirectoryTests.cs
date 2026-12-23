@@ -1546,6 +1546,27 @@ public class DirectoryProvisioningTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task Every_change_of_a_directory_leaves_a_line_in_the_log_of_the_company()
+    {
+        async Task ActAsync(long id, string name, Func<EditModel, Task<IActionResult>> act)
+        {
+            using IServiceScope scope = _host.ScopeAs(_seed.Bob, [.. Permissions.All]);
+            EditModel page = EditOf(scope, "ldap2.example.test");
+            (page.Id, page.Input.Name) = (id, name);
+            Assert.Equal("Index", Assert.IsType<RedirectToPageResult>(await act(page)).PageName);
+        }
+
+        await ActAsync(0, "Branch", p => p.OnPostAsync());
+        long branch = await _host.ReadAsync(db => db.DirectoryConnections.Where(d => d.Name == "Branch").Select(d => d.Id).SingleAsync());
+        await ActAsync(branch, "Branch office", p => p.OnPostAsync());
+        await ActAsync(branch, "Branch office", p => p.OnPostDeleteAsync());
+
+        List<ActivityLog> lines = await _host.ReadAsync(db => db.ActivityLogs.IgnoreQueryFilters().AsNoTracking().Where(a => a.Message.StartsWith("The directory ")).OrderBy(a => a.Id).ToListAsync());
+        Assert.Equal(["The directory 'Branch' was created.", "The directory 'Branch office' was changed.", "The directory 'Branch office' was deleted."], lines.Select(a => a.Message));
+        Assert.All(lines, a => Assert.Equal((_seed.Tenant.Id, _seed.Bob.Id, ActivityCategory.Admin), (a.TenantId, a.UserId, a.Category)));
+    }
+
+    [DbFact]
     public async Task After_a_move_to_a_new_directory_server_everybody_is_still_the_same_person()
     {
         DirectoryEntry old = _directory.AddPerson("fry", "Philip Fry", "fry@example.test");
@@ -1890,6 +1911,17 @@ public sealed class DirectoryPagesTests(PlatformFactory site) : IClassFixture<Pl
             Assert.Contains("Der Abgleich hat nicht geklappt", html);
             Assert.DoesNotContain("Not compared", html);
         }
+
+        // from the list as well, and what is gone meanwhile is said there, not on an empty page
+        async Task<string> CompareInListAsync(long directory)
+        {
+            await SignIn.PostAsync(browser, "/Admin/Directories", "/Admin/Directories?handler=Compare", new() { ["id"] = directory.ToString() });
+            return WebUtility.HtmlDecode(await browser.GetStringAsync("/Admin/Directories"));
+        }
+
+        Assert.Contains("Der Abgleich hat nicht geklappt: ldap.works.test ist nicht erreichbar (Connection refused).", await CompareInListAsync(id));
+        Assert.DoesNotContain("Not compared", await CompareInListAsync(id));
+        Assert.Contains("Diesen Eintrag gibt es nicht mehr.", await CompareInListAsync(id + 1000));
     }
 }
 

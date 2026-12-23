@@ -7,7 +7,7 @@ using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Admin.Roles;
 
-public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser currentUser, IStringLocalizer<SharedResource> l) : PageModel
+public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser currentUser, ActivityLogger log, IStringLocalizer<SharedResource> l) : PageModel
 {
     public const int NameLength = 100;
 
@@ -114,6 +114,7 @@ public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser curr
 
         await db.SaveChangesAsync();
         cache.Clear();
+        await LogAsync(IsEdit ? $"The role '{role.Name}' was changed." : $"The role '{role.Name}' was created.");
 
         this.Notify(l[IsEdit ? "The role was saved." : "The role was created."].Value);
         return RedirectToPage("Index");
@@ -142,9 +143,13 @@ public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser curr
         db.Roles.Remove(role);
         await db.SaveChangesAsync();
         cache.Clear();
+        await LogAsync($"The role '{role.Name}' was deleted.");
         this.Notify(l["The role was deleted."].Value);
         return RedirectToPage("Index");
     }
+
+    /// <summary>Everybody who has the role gets or loses what it gives: the log of the company says who has changed it.</summary>
+    private Task LogAsync(string what) => log.InfoAsync(ActivityCategory.Admin, what, tenantId: currentUser.TenantId, userId: currentUser.UserId);
 
     private string[] LockedIn(Role role)
         => currentUser.IsSystemAdmin ? []

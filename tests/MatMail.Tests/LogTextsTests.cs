@@ -101,6 +101,7 @@ public partial class LogTextsTests
     [InlineData("'peter.holzmann@example.org' signed in through MatIdentity.", "peter.holzmann@example.org hat sich über MatIdentity angemeldet.")]
     [InlineData("'Lena Sommer' got access to the mailbox 'Info': Read, edit and send.", "Lena Sommer hat Zugriff auf das Postfach „Info“ bekommen: Lesen, bearbeiten und senden.")]
     [InlineData("Sign-in through MatIdentity refused: there is no company for a@example.org.", "Anmeldung über MatIdentity abgelehnt: a@example.org gehört hier zu keiner Firma.")]
+    [InlineData("MatIdentity set the role of 'Lena Sommer': Mail only.", "MatIdentity hat die Rolle von Lena Sommer gesetzt: Nur E-Mail.")]
     [InlineData("The tenant of the account is deactivated.", "Die Firma dieses Kontos ist ausgeschaltet.")]
     [InlineData("imap.example.org: cannot connect (No such host is known.).", "imap.example.org ist nicht erreichbar.")]
     [InlineData("Strato: imap.example.org: cannot connect (No such host is known.).", "Strato: imap.example.org ist nicht erreichbar.")]

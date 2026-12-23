@@ -446,6 +446,7 @@ public sealed class UserService
         await EndSessionsAsync(userId, keepSession);
         await transaction.CommitAsync();
         _cache.InvalidateUser(userId);
+        await _log.InfoAsync(ActivityCategory.Auth, $"'{user.AccountName}' changed the password.", tenantId: user.TenantId, userId: userId);
         return null;
     }
 

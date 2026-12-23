@@ -547,6 +547,30 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
         Assert.Equal(new[] { Permissions.MailUse, Permissions.RolesManage, Permissions.UsersManage }, (await HeldAsync(administrator)).Order(StringComparer.Ordinal));
     }
 
+    /// <summary>What a role gives, everybody who has it gets: the log of the company says who changed one.</summary>
+    [DbFact]
+    public async Task Every_change_of_a_role_leaves_a_line_in_the_log_of_the_company()
+    {
+        Company company = await CompanyAsync();
+        company.Browser.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", "de-DE");
+        async Task ChangeAsync(long? id, string? name, string? handler = null)
+        {
+            PageForm form = await FormAsync(company.Browser, "/Admin/Roles/Edit" + (id is null ? "" : $"?id={id}"));
+            Assert.Equal("/Admin/Roles", Target(await (name is null ? form : form.With("Input.Name", name)).SendAsync(company.Browser, handler)));
+        }
+
+        await ChangeAsync(null, "Office");
+        long office = await ReadAsync(db => RoleAsync(db, company.Id, "Office"));
+        await ChangeAsync(office, "Front office");
+        await ChangeAsync(await ReadAsync(db => RoleAsync(db, company.Id, TenantService.UserRoleName)), null);
+        await ChangeAsync(office, null, "Delete");
+
+        List<ActivityLog> lines = await ReadAsync(db => db.ActivityLogs.IgnoreQueryFilters().AsNoTracking().Where(a => a.TenantId == company.Id && a.Message.StartsWith("The role ")).OrderBy(a => a.Id).ToListAsync());
+        Assert.Equal(["The role 'Office' was created.", "The role 'Front office' was changed.", "The role 'User' was changed.", "The role 'Front office' was deleted."], lines.Select(a => a.Message));
+        Assert.All(lines, a => Assert.Equal((company.Ada.Id, ActivityCategory.Admin), (a.UserId, a.Category)));
+        Assert.Contains("Die Rolle Front office wurde geändert.", WebUtility.HtmlDecode(await company.Browser.GetStringAsync("/Admin/Logs")));
+    }
+
     [DbFact]
     public async Task A_built_in_role_keeps_its_name_and_a_role_is_found_by_what_one_reads()
     {

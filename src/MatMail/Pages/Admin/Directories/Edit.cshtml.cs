@@ -144,6 +144,7 @@ public partial class EditModel(
         }
 
         await db.SaveChangesAsync();
+        await provisioner.LogSavedAsync(dir, isNew: !IsEdit);
 
         // saved: say at once whether it works
         DirectoryCheck check = await directories.TestAsync(dir, string.IsNullOrEmpty(Input.BindPassword) ? null : Input.BindPassword, HttpContext.RequestAborted);

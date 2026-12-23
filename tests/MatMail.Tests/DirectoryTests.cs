@@ -900,6 +900,20 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         Assert.Equal([theirs], await AskedAsync(jana, SignInPurpose.Protocol));
         Assert.Equal(puppet.Id, (await SignInAsync("puppet", "Password-of-Puppet")).User?.Id);
 
+        // Without a directory in company B nobody there could mean it, and it is a login name of before the domain was confirmed – not on the page of B, though,
+        // and not when somebody of B calls it their own.
+        await _host.WriteAsync(async db => (await db.DirectoryConnections.SingleAsync(d => d.TenantId == other)).IsActive = false);
+        foreach (long? page in new long?[] { null, _seed.Tenant.Id })
+        {
+            Assert.Equal(puppet.Id, (await SignInOnPageAsync(jana, "Password-of-Puppet", page)).User?.Id);
+        }
+
+        Assert.Empty(await AskedAsync(jana, SignInPurpose.Web, other));
+        User real = await _host.CreateUserAsync(other, "jana");
+        await _host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Id == real.Id)).ContactEmail = " Jana@company-b.test");
+        Assert.Empty(await AskedAsync(jana, SignInPurpose.Web));
+        Assert.Empty(await AskedAsync(jana, SignInPurpose.Protocol));
+
         // A mailbox that company B has given them there is another matter: whose address it is says the company of the domain.
         await _host.WriteAsync(async db =>
         {

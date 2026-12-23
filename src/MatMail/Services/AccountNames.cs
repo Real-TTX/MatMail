@@ -146,28 +146,43 @@ public sealed class AccountNames(MatMailDbContext db)
         foreach (User user in named)
         {
             bool confirmed = user.Email == name && user.EmailConfirmedDate is not null;
-            if (confirmed || user.DirectoryId is null || ((provenOwner ?? user.Id) == user.Id && await MayMeanAsync(user, user.TenantId, domainOf, companyId, cancel)))
+            if (confirmed || user.DirectoryId is null || ((provenOwner ?? user.Id) == user.Id && await MayMeanAsync(user, name, user.TenantId, domainOf, companyId, cancel)))
             {
                 return new NameHit(user, mailbox?.Owner.Id == user.Id ? mailbox.TenantId : null);
             }
         }
 
-        return mailbox is not null && (mailbox.Owner.DirectoryId is null || await MayMeanAsync(mailbox.Owner, mailbox.TenantId, domainOf, companyId, cancel))
+        return mailbox is not null && (mailbox.Owner.DirectoryId is null || await MayMeanAsync(mailbox.Owner, name, mailbox.TenantId, domainOf, companyId, cancel))
             ? new NameHit(mailbox.Owner, mailbox.TenantId)
             : null;
     }
 
     /// <summary>
-    /// Whether an address nobody has confirmed may mean somebody of a directory. The tenant the domain is confirmed for says whose address it is. While
-    /// nobody has confirmed the domain, the page of a tenant is for its own people and guests; anywhere else there is nothing that speaks against it.
+    /// Whether an address nobody has confirmed may mean somebody of a directory. The tenant the domain is confirmed for says whose address it is. When that is
+    /// another one, or none, the page of a tenant is for its own people and guests, and nobody of the other one may have a password by this name: a directory of
+    /// its own, a mailbox or a contact address with it. Without all that it is a login name of before the domain was confirmed, and goes on working.
     /// </summary>
     /// <param name="givenBy">The tenant that has given them the address: their home, or the one their mailbox is in.</param>
     /// <param name="domainOf">The tenant the domain of the address is confirmed for.</param>
     /// <param name="companyId">The tenant whose sign-in page it is.</param>
-    private async Task<bool> MayMeanAsync(User user, long givenBy, long? domainOf, long? companyId, CancellationToken cancel)
-        => domainOf is not null
-            ? domainOf == givenBy
-            : companyId is null || companyId == user.TenantId || await db.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => m.TenantId == companyId && m.UserId == user.Id, cancel);
+    private async Task<bool> MayMeanAsync(User user, string name, long givenBy, long? domainOf, long? companyId, CancellationToken cancel)
+    {
+        if (domainOf == givenBy)
+        {
+            return true;
+        }
+
+        if (companyId is not null && companyId != user.TenantId && !await db.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => m.TenantId == companyId && m.UserId == user.Id, cancel))
+        {
+            return false;
+        }
+
+        return domainOf is null || !await db.Tenants.IgnoreQueryFilters().AnyAsync(
+            t => t.Id == domainOf && (db.DirectoryConnections.IgnoreQueryFilters().Any(d => d.TenantId == t.Id && d.IsActive)
+                || db.MailboxAliases.IgnoreQueryFilters().Any(a => a.TenantId == t.Id && a.Address == name)
+                || db.Users.IgnoreQueryFilters().Any(u => u.TenantId == t.Id && u.ContactEmail != null && u.ContactEmail.Trim().ToLower() == name)),
+            cancel);
+    }
 
     /// <summary>
     /// Every account an address could mean, for somebody MatIdentity vouches for. An own mailbox counts only at home and in a confirmed domain:

@@ -52,6 +52,11 @@ public class AccountEmailMigrationTests : IAsyncLifetime
 
         await MigrateAsync();
 
+        // One name changes hands on purpose. The login of a directory of A is the address of a mailbox somebody has in B, and the domain is confirmed for B:
+        // whoever typed it there sent the password of B to the directory of A. Now it means the owner of the mailbox.
+        Assert.Equal(IdOf("mia: directory UPN = address of B"), before["boss@example.net"]);
+        before["boss@example.net"] = IdOf("boss of B");
+
         foreach ((string name, long? person) in before.Where(n => !n.Key.StartsWith('*')))
         {
             foreach (SignInPurpose purpose in Enum.GetValues<SignInPurpose>())

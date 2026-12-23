@@ -33,7 +33,7 @@
                     @foreach (var permission in group)
                     {
                         <label class="mat-check">
-                            <input type="checkbox" id="Input_Permissions_@(box++)" name="Input.Permissions" value="@permission.Key" checked="@Model.Input.Permissions.Contains(permission.Key)" />
+                            <input type="checkbox" id="Input_Permissions_@(box++)" name="Input.Permissions" value="@permission.Key" checked="@Model.Input.Permissions.Contains(permission.Key)" disabled="@Model.Locked.Contains(permission.Key)" />
                             <span class="mat-check__text">@L[permission.Description]</span>
                         </label>
                     }

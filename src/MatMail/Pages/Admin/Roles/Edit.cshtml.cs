@@ -23,6 +23,12 @@ public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser curr
     /// <summary>The two built-in roles are found by their name: for a new person, for an invitation and by MatIdentity. It stays as it is.</summary>
     public bool HasFixedName { get; private set; }
 
+    /// <summary>
+    /// The permissions that stay as they are. Nobody puts one into a role that they do not hold themselves, it could be their own role; and the
+    /// administrators of a tenant keep the people and the roles, or nobody there could give anything back.
+    /// </summary>
+    public IReadOnlyList<string> Locked { get; private set; } = [];
+
     /// <summary>Binding a role to two-factor authentication is a security rule: whoever manages roles but not security sees the box and cannot change it.</summary>
     public bool CanSetTwoFactor => currentUser.Can(Services.Permissions.SecurityManage);
 
@@ -39,7 +45,8 @@ public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser curr
     {
         if (!IsEdit)
         {
-            Input.Permissions = Services.Permissions.UserDefaults.ToArray();
+            Locked = LockedIn(new Role());
+            Input.Permissions = Services.Permissions.UserDefaults.Except(Locked).ToArray();
             return Page();
         }
 
@@ -49,7 +56,7 @@ public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser curr
             return this.Gone(l);
         }
 
-        (IsBuiltIn, HasFixedName) = (role.IsBuiltIn, IsFixed(role));
+        (IsBuiltIn, HasFixedName, Locked) = (role.IsBuiltIn, IsFixed(role), LockedIn(role));
         Input = new InputModel { Name = NameOf(role), Description = AboutOf(role), Permissions = role.Permissions, RequiresTwoFactor = role.RequiresTwoFactor };
         return Page();
     }
@@ -62,7 +69,8 @@ public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser curr
             return this.Gone(l);
         }
 
-        (IsBuiltIn, HasFixedName) = (role.IsBuiltIn, IsFixed(role));
+        (IsBuiltIn, HasFixedName, Locked) = (role.IsBuiltIn, IsFixed(role), LockedIn(role));
+        Input.Permissions = Services.Permissions.All.Where(p => (Locked.Contains(p) ? role.Permissions : Input.Permissions ?? []).Contains(p)).ToArray();
         if (HasFixedName)
         {
             (Input.Name, Input.Description) = (NameOf(role), AboutOf(role));
@@ -98,7 +106,7 @@ public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser curr
             db.Roles.Add(role);
         }
 
-        role.Permissions = (Input.Permissions ?? []).Where(Services.Permissions.IsKnown).Distinct().ToArray();
+        role.Permissions = Input.Permissions;
         if (CanSetTwoFactor)
         {
             role.RequiresTwoFactor = Input.RequiresTwoFactor;
@@ -137,6 +145,11 @@ public class EditModel(MatMailDbContext db, SessionCache cache, CurrentUser curr
         this.Notify(l["The role was deleted."].Value);
         return RedirectToPage("Index");
     }
+
+    private string[] LockedIn(Role role)
+        => currentUser.IsSystemAdmin ? []
+            : Services.Permissions.All.Where(p => !currentUser.Can(p)
+                || (role is { IsBuiltIn: true, Name: TenantService.AdministratorRoleName } && p is Services.Permissions.UsersManage or Services.Permissions.RolesManage)).ToArray();
 
     private static bool IsFixed(Role role) => role is { IsBuiltIn: true, Name: TenantService.AdministratorRoleName or TenantService.UserRoleName };
 

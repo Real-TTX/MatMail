@@ -519,6 +519,35 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
     }
 
     [DbFact]
+    public async Task Nobody_puts_a_permission_into_a_role_that_they_do_not_hold()
+    {
+        Company company = await CompanyAsync();
+        async Task<long> MakeAsync(string name, params string[] permissions) => await WorkAsync(async (_, db) =>
+        {
+            var role = new Role { TenantId = company.Id, Name = name, Permissions = permissions };
+            db.Roles.Add(role);
+            await db.SaveChangesAsync();
+            return role.Id;
+        });
+        async Task<string[]> HeldAsync(long id) => await ReadAsync(db => db.Roles.IgnoreQueryFilters().AsNoTracking().Where(r => r.Id == id).Select(r => r.Permissions).SingleAsync());
+        long own = await MakeAsync("Roles only", Permissions.RolesManage, Permissions.MailUse);
+        long other = await MakeAsync("Others", Permissions.DomainsManage, Permissions.MailUse);
+        User helper = await PersonAsync(company.Id, $"helper@{company.Domain}", "Helper", "Roles only");
+        HttpClient browser = await SignedInAsync(helper.Email!, Password);
+
+        // what somebody else gave stays, what one holds can go, and no role grows by what one does not hold: it could be the own one
+        Assert.Equal("/Admin/Roles", Target(await (await FormAsync(browser, $"/Admin/Roles/Edit?id={other}")).With("Input.Permissions", Permissions.SecurityManage).SendAsync(browser)));
+        Assert.Equal([Permissions.DomainsManage], await HeldAsync(other));
+        Assert.Equal("/Admin/Roles", Target(await (await FormAsync(browser, $"/Admin/Roles/Edit?id={own}")).With("Input.Permissions", Permissions.UsersManage).SendAsync(browser)));
+        Assert.DoesNotContain(Permissions.UsersManage, await HeldAsync(own));
+
+        // the administrators of a company cannot give up the people and the roles, everything else they can
+        long administrator = await ReadAsync(db => RoleAsync(db, company.Id, TenantService.AdministratorRoleName));
+        Assert.Equal("/Admin/Roles", Target(await (await FormAsync(company.Browser, $"/Admin/Roles/Edit?id={administrator}")).With("Input.Permissions", Permissions.MailUse).SendAsync(company.Browser)));
+        Assert.Equal(new[] { Permissions.MailUse, Permissions.RolesManage, Permissions.UsersManage }, (await HeldAsync(administrator)).Order(StringComparer.Ordinal));
+    }
+
+    [DbFact]
     public async Task A_built_in_role_keeps_its_name_and_a_role_is_found_by_what_one_reads()
     {
         Company company = await CompanyAsync();

@@ -16,6 +16,9 @@ public sealed record MailUser(
     /// <summary>The app password this session signed in with (null: the account password).</summary>
     public long? AppPasswordId { get; init; }
 
+    /// <summary>Which account password it signed in with (<see cref="SignInService.MarkOf"/>); null: an app password.</summary>
+    public string? PasswordMark { get; init; }
+
     public bool Can(string permission) => IsSystemAdmin || Permissions.Contains(permission);
 }
 
@@ -58,7 +61,7 @@ public sealed class MailAccessService
         }
 
         // Mail programs work in the home tenant only (a membership elsewhere gives nothing here).
-        MailUser user = (await LoadUserAsync(outcome.User, outcome.User.TenantId)) with { AppPasswordId = outcome.AppPasswordId };
+        MailUser user = (await LoadUserAsync(outcome.User, outcome.User.TenantId)) with { AppPasswordId = outcome.AppPasswordId, PasswordMark = outcome.PasswordMark };
         if (!user.Can(Permissions.MailUse))
         {
             return null;
@@ -86,13 +89,14 @@ public sealed class MailAccessService
             return null;
         }
 
-        MailUser fresh = (await LoadUserAsync(row, row.TenantId, cancel)) with { AppPasswordId = user.AppPasswordId };
+        MailUser fresh = (await LoadUserAsync(row, row.TenantId, cancel)) with { AppPasswordId = user.AppPasswordId, PasswordMark = user.PasswordMark };
         return fresh.Can(Permissions.MailUse) && await SignInStillCountsAsync(fresh, row, cancel) ? fresh : null;
     }
 
     /// <summary>
     /// Whether the way an open session signed in still counts. A revoked app password ends the sessions that used it; a session that
-    /// used the account password ends once two-factor authentication is on or required (IMAP and SMTP then take app passwords only).
+    /// used the account password ends with a new password – whoever has the old one must not go on reading – and once two-factor
+    /// authentication is on or required (IMAP and SMTP then take app passwords only).
     /// </summary>
     public async Task<bool> SignInStillCountsAsync(MailUser user, CancellationToken cancel = default)
     {
@@ -107,7 +111,7 @@ public sealed class MailAccessService
             return await _db.AppPasswords.AnyAsync(a => a.Id == appPasswordId && a.UserId == row.Id, cancel);
         }
 
-        return !(await _twoFactor.GetStatusAsync(row, cancel)).ProtocolsNeedAppPassword;
+        return user.PasswordMark == SignInService.MarkOf(row.PasswordHash) && !(await _twoFactor.GetStatusAsync(row, cancel)).ProtocolsNeedAppPassword;
     }
 
     /// <summary>The signed-in web user (from the session principal), or null when nobody is signed in.</summary>

@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using MatMail.Data;
 using MatMail.Directories;
 using Microsoft.AspNetCore.Authentication;
@@ -36,6 +38,7 @@ public enum SignInMethod
 /// <param name="SecondFactorPending">Web sign-in only: the password was right, the session may only be created after a code.</param>
 /// <param name="AppPasswordId">The app password that was used (a protocol sign-in with <see cref="SignInMethod.AppPassword"/>).</param>
 /// <param name="CompanyId">The tenant of the person's own mailbox whose address was typed as the name, else null.</param>
+/// <param name="PasswordMark">Which password it was (<see cref="SignInService.MarkOf"/>), for a connection that stays open; null: an app password.</param>
 public sealed record SignInOutcome(
     SignInStatus Status,
     User? User,
@@ -43,7 +46,8 @@ public sealed record SignInOutcome(
     SignInMethod Method = SignInMethod.Password,
     bool SecondFactorPending = false,
     long? AppPasswordId = null,
-    long? CompanyId = null)
+    long? CompanyId = null,
+    string? PasswordMark = null)
 {
     public bool Succeeded => Status == SignInStatus.Success;
 }
@@ -110,6 +114,12 @@ public sealed class SignInService
     public Task<bool> AnyUsersExistAsync() => _db.Users.IgnoreQueryFilters().AnyAsync();
 
     public string HashPassword(User user, string password) => _hasher.HashPassword(user, password);
+
+    /// <summary>
+    /// Says which password an open connection signed in with, without holding its hash: another mark is another password. Somebody a directory signs in gets
+    /// another one when they are switched to it or it is deleted, not when the directory changes the password.
+    /// </summary>
+    public static string MarkOf(string passwordHash) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(passwordHash)));
 
     /// <summary>Fixed text (a localization key); keep the number in sync with <see cref="MinPasswordLength"/>.</summary>
     public const string PasswordTooShortMessage = "The password must have at least 10 characters.";
@@ -206,7 +216,8 @@ public sealed class SignInService
             await _appPasswords.RecordUseAsync(check.AppPassword, remoteIp, now);
         }
 
-        return new SignInOutcome(SignInStatus.Success, user, twoFactor, check.Method, secondFactorPending, check.AppPassword?.Id, hit?.MailboxCompanyId);
+        return new SignInOutcome(
+            SignInStatus.Success, user, twoFactor, check.Method, secondFactorPending, check.AppPassword?.Id, hit?.MailboxCompanyId, check.AppPassword is null ? MarkOf(newHash ?? user.PasswordHash) : null);
     }
 
     private async Task<SignInOutcome> RefuseLockedAsync(User user, string? remoteIp)

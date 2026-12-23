@@ -4,8 +4,10 @@ using MatMail.Data;
 using MatMail.Services;
 using MatMail.Tests.Support;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace MatMail.Tests;
 
@@ -19,6 +21,15 @@ internal static class OpenSessionSupport
         var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
         db.UserTotps.Add(new UserTotp { UserId = userId, Secret = "not-used", ConfirmedDate = DateTime.UtcNow });
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>An administrator gives the user a new password.</summary>
+    public static async Task SetPasswordAsync(TestHost host, User user)
+    {
+        using IServiceScope scope = host.Scope();
+        long[] roles = await scope.ServiceProvider.GetRequiredService<MatMailDbContext>().UserRoles.Where(r => r.UserId == user.Id).Select(r => r.RoleId).ToArrayAsync();
+        Assert.Null(await scope.ServiceProvider.GetRequiredService<UserService>().UpdateAsync(
+            user.Id, new UserInput { Username = user.Username, Email = user.Email, DisplayName = user.DisplayName, Password = "Another-Passw0rd!", RoleIds = roles }));
     }
 
     public static async Task RequireTwoFactorForEveryoneAsync(TestHost host, long tenantId)
@@ -85,6 +96,40 @@ public class OpenImapSessionTests : ImapTestBase
     }
 
     [DbFact]
+    public async Task A_new_password_ends_the_sessions_that_signed_in_with_the_old_one_also_one_that_waits_for_mail()
+    {
+        Imap.Server.AccessRecheckInterval = TimeSpan.Zero;
+        Imap.Server.IdlePollInterval = TimeSpan.FromMilliseconds(200);
+        await using RawImapClient raw = await LoginRawAsync("alice"), waiting = await LoginRawAsync("alice");
+        await using RawImapClient byAppPassword = await LoginWithAsync(await OpenSessionSupport.CreateAppPasswordAsync(Host, Seed.Alice));
+        Assert.StartsWith("a1 OK", (await raw.CommandAsync("a1", "NOOP"))[^1]);
+        await waiting.CommandAsync("a1", "SELECT INBOX");
+        await waiting.SendAsync("a2 IDLE\r\n");
+        Assert.StartsWith("+", await waiting.ReadLineAsync());
+
+        await OpenSessionSupport.SetPasswordAsync(Host, Seed.Alice);
+
+        await raw.SendAsync("a2 NOOP\r\n");
+        Assert.StartsWith("* BYE", await raw.ReadLineAsync());
+        Assert.True(await raw.IsClosedAsync());
+        Assert.StartsWith("* BYE", await waiting.ReadLineAsync());
+        Assert.StartsWith("a3 OK", (await byAppPassword.CommandAsync("a3", "NOOP"))[^1]);
+    }
+
+    [DbFact]
+    public async Task A_password_that_is_only_stored_anew_ends_no_session()
+    {
+        // a hash of the time before: the sign-in stores a better one of the same password
+        string old = new PasswordHasher<User>(Options.Create(new PasswordHasherOptions { IterationCount = 1000 })).HashPassword(Seed.Alice, TwoFactorTestExtensions.Password);
+        await Host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Id == Seed.Alice.Id)).PasswordHash = old);
+        Imap.Server.AccessRecheckInterval = TimeSpan.Zero;
+        await using RawImapClient raw = await LoginRawAsync("alice");
+        Assert.NotEqual(old, (await Host.ReloadAsync(Seed.Alice)).PasswordHash);
+
+        Assert.StartsWith("a1 OK", (await raw.CommandAsync("a1", "NOOP"))[^1]);
+    }
+
+    [DbFact]
     public async Task A_session_with_an_app_password_goes_on_when_two_factor_authentication_starts_and_ends_when_the_app_password_is_revoked()
     {
         string appPassword = await OpenSessionSupport.CreateAppPasswordAsync(Host, Seed.Alice);
@@ -145,6 +190,25 @@ public class OpenSmtpSessionTests : IAsyncLifetime
             await OpenSessionSupport.TurnOnTwoFactorAsync(_host, _seed.Alice.Id);
 
             Assert.Equal("530 5.7.0 Authentication required", (await client.CommandAsync("MAIL FROM:<alice@example.test>")).ToString());
+        }
+    }
+
+    [DbFact]
+    public async Task A_new_password_ends_a_session_that_signed_in_with_the_old_one_and_none_with_an_app_password()
+    {
+        (RawSmtpClient client, int code) = await SignInAsync(Password);
+        (RawSmtpClient byAppPassword, int other) = await SignInAsync(await OpenSessionSupport.CreateAppPasswordAsync(_host, _seed.Alice));
+        await using (client)
+        await using (byAppPassword)
+        {
+            Assert.Equal((235, 235), (code, other));
+            Assert.Equal(250, (await client.CommandAsync("MAIL FROM:<alice@example.test>")).Code);
+            await client.CommandAsync("RSET");
+
+            await OpenSessionSupport.SetPasswordAsync(_host, _seed.Alice);
+
+            Assert.Equal("530 5.7.0 Authentication required", (await client.CommandAsync("MAIL FROM:<alice@example.test>")).ToString());
+            Assert.Equal(250, (await byAppPassword.CommandAsync("MAIL FROM:<alice@example.test>")).Code);
         }
     }
 

@@ -331,6 +331,22 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
         Assert.Equal("/Account/Email", answer.Headers.Location!.OriginalString);
     }
 
+    /// <summary>The sign-in page of a company they do not belong to sends them on, with a sentence of its own.</summary>
+    [DbFact]
+    public async Task A_recovery_code_that_is_gone_is_spoken_of_also_after_the_page_of_another_company()
+    {
+        User person = await site.PersonAsync(await site.CompanyAsync("Own"), "recovers");
+        Tenant foreign = await site.CompanyAsync("Not theirs");
+        (_, IReadOnlyList<string> codes) = await site.EnrolWithRecoveryAsync(person);
+        HttpClient browser = site.Browser();
+        HttpResponseMessage answer = await SitePeople.SignInAsync(browser, person, $"/Account/Login?t={foreign.Slug}&returnUrl=%2FAccount");
+        string code = answer.Headers.Location!.OriginalString;
+
+        string page = await browser.FollowAsync(await SignIn.PostAsync(browser, code, code, new() { ["Input.Code"] = codes[0] }));
+        Assert.Contains("You signed in with a recovery code. Recovery codes left: 9.", page);
+        Assert.Contains($"You do not belong to {foreign.Name}.", page);
+    }
+
     /// <summary>A page of the one company opened while the other is open: "no access" alone leaves somebody who works in both without a clue.</summary>
     [DbFact]
     public async Task No_access_names_the_open_company_to_those_who_have_several()

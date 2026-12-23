@@ -81,23 +81,12 @@ public class TwoFactorModel(TwoFactorService twoFactor, TwoFactorTicket ticket, 
             link is null ? pending.IdentitySessionId : link.SessionId,
             pending.CompanyId);
 
-        if (link is not null)
-        {
-            this.Notify(l["Connected with MatIdentity."].Value);
-        }
-        else if (notConnected)
-        {
-            this.Notify(l[SignInPage.BelongsToAnother].Value, NoticeKind.Warn);
-        }
-
-        if (outcome.Result.UsedRecoveryCode)
-        {
-            this.Notify(
-                outcome.Result.RecoveryCodesLeft == 0
-                    ? l["You signed in with your last recovery code. Create new ones under Security in your account."].Value
-                    : string.Format(l["You signed in with a recovery code. Recovery codes left: {0}. You can create new ones under Security in your account."].Value, outcome.Result.RecoveryCodesLeft),
-                NoticeKind.Warn);
-        }
+        // There is one notice: both sentences go into it.
+        string? identity = link is not null ? l["Connected with MatIdentity."].Value : notConnected ? l[SignInPage.BelongsToAnother].Value : null;
+        string? recovery = !outcome.Result.UsedRecoveryCode ? null
+            : outcome.Result.RecoveryCodesLeft == 0 ? l["You signed in with your last recovery code. Create new ones under Security in your account."].Value
+            : string.Format(l["You signed in with a recovery code. Recovery codes left: {0}. You can create new ones under Security in your account."].Value, outcome.Result.RecoveryCodesLeft);
+        this.Notify(string.Join(' ', new[] { identity, recovery }.OfType<string>()), notConnected || recovery is not null ? NoticeKind.Warn : NoticeKind.Ok);
 
         // The sign-in page says that the person does not belong to the company it was for, and sends them on.
         Brand? company = await branding.FindBySlugAsync(pending.TenantSlug, HttpContext.RequestAborted);

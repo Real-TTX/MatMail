@@ -192,24 +192,30 @@ public class LoginModel(
     {
         if (Trouble is not null)
         {
-            this.Notify(l[Trouble].Value, NoticeKind.Warn);
+            Warn(l[Trouble].Value);
             return Redirect("/Account");
         }
 
         if (MailIdentityUsers.WaitsForAnother(HttpContext, current.UserId ?? 0))
         {
             MatIdentityPendingLink.Clear(HttpContext);
-            this.Notify(string.Format(l[SignInPage.StillSignedIn].Value, current.AccountName), NoticeKind.Warn);
+            Warn(string.Format(l[SignInPage.StillSignedIn].Value, current.AccountName));
         }
 
         Brand? company = await branding.FindBySlugAsync(TenantName, HttpContext.RequestAborted);
         if (company is not null && current.Companies.All(c => c.Id != company.TenantId))
         {
-            this.Notify(string.Format(l["You do not belong to {0}."].Value, company.TenantName), NoticeKind.Warn);
+            Warn(string.Format(l["You do not belong to {0}."].Value, company.TenantName));
         }
 
         return LocalRedirect(SafeReturnUrl());
     }
+
+    /// <summary>
+    /// What the page before had to say stays in front: that the last recovery code is used up is said only once, and nobody has seen it yet when the sign-in ends here.
+    /// </summary>
+    private void Warn(string sentence)
+        => this.Notify(TempData.Peek(NoticeExtensions.TextKey) is string { Length: > 0 } before ? before + " " + sentence : sentence, NoticeKind.Warn);
 
     /// <summary>Sends the browser to MatIdentity; false: it cannot be reached.</summary>
     private async Task<bool> GoToIdentityAsync(bool again)

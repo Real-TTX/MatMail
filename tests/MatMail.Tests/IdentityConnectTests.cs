@@ -599,6 +599,19 @@ public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassF
         Assert.Equal((1, other.TenantId), await SessionsAsync(other));
     }
 
+    [DbFact]
+    public async Task What_became_of_the_connection_does_not_hide_that_a_recovery_code_is_gone()
+    {
+        User person = await site.PersonAsync(await site.CompanyAsync("Recovery"), "recovery");
+        (_, IReadOnlyList<string> codes) = await site.EnrolWithRecoveryAsync(person);
+        var browser = new IdentityBrowser(site);
+        await browser.SignInThroughIdentityAsync(Person("sub-recovery", person.Email!));
+        await SitePeople.SignInAsync(browser.Client, person, "/Account/Login?local=1&link=1&returnUrl=%2FAccount");
+
+        HttpResponseMessage signedIn = await SignIn.PostAsync(browser.Client, "/Account/TwoFactor", "/Account/TwoFactor", new() { ["Input.Code"] = codes[0] });
+        Assert.Contains("Connected with MatIdentity. You signed in with a recovery code. Recovery codes left: 9.", await browser.Client.FollowAsync(signedIn));
+    }
+
     // ---- what the tests stand on -----------------------------------------------------------------------------------------------------------
 
     /// <summary>How many sessions somebody has, and the company the newest one works in.</summary>

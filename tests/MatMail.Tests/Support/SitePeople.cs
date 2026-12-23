@@ -89,16 +89,19 @@ internal static class SitePeople
         => site.WorkAsync((_, db) => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Id == person.Id));
 
     /// <summary>Turns the second factor on; the key gives the codes (<see cref="CodeOf"/>). The browser the person signed in with last stays signed in.</summary>
-    public static Task<byte[]> EnrolAsync(this PlatformFactory site, User person) => site.WorkAsync(async (services, db) =>
+    public static async Task<byte[]> EnrolAsync(this PlatformFactory site, User person) => (await site.EnrolWithRecoveryAsync(person)).Key;
+
+    /// <summary>The same, with the recovery codes.</summary>
+    public static Task<(byte[] Key, IReadOnlyList<string> Codes)> EnrolWithRecoveryAsync(this PlatformFactory site, User person) => site.WorkAsync(async (services, db) =>
     {
         var twoFactor = services.GetRequiredService<TwoFactorService>();
         (string? error, string? secret) = await twoFactor.BeginEnrolmentAsync(person.Id);
         Assert.Null(error);
         Assert.True(Base32.TryDecode(secret, out byte[] key));
         Guid session = await db.UserSessions.Where(s => s.UserId == person.Id).OrderByDescending(s => s.Id).Select(s => s.Token).FirstOrDefaultAsync();
-        (error, _) = await twoFactor.ConfirmEnrolmentAsync(person.Id, CodeOf(key), session, "127.0.0.1");
+        (error, IReadOnlyList<string> codes) = await twoFactor.ConfirmEnrolmentAsync(person.Id, CodeOf(key), session, "127.0.0.1");
         Assert.Null(error);
-        return key;
+        return (key, codes);
     });
 
     /// <summary>A code of the authenticator app; every code counts once, so a second one in the same half minute is the next (<paramref name="later"/>).</summary>

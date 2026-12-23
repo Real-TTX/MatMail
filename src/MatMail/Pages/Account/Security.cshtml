@@ -12,7 +12,7 @@
 @* Several forms stand on this page, one for every thing that can be done. They are plain forms of the toolkit (mat-form) and not mm-form, because mm-form
    draws the summary of ALL errors of the page above every form: with the password of one form wrong, every card would announce it. The error stands at its field. *@
 
-@if (status.SetupRequired)
+@if (Model.SetupRequired)
 {
     <mm-alert kind="warn">@L["Your account needs a code from your phone. Set it up now."]</mm-alert>
 }

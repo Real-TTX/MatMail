@@ -72,6 +72,7 @@ public class TwoFactorModel(TwoFactorService twoFactor, TwoFactorTicket ticket, 
         ticket.Clear(HttpContext);
 
         // Password and code are right: now a pending link of MatIdentity to exactly this account is made (never before the code).
+        bool notConnected = MailIdentityUsers.WaitsForAnother(HttpContext, outcome.User.Id);
         MatIdentityPendingLink? link = await identityUsers.LinkPendingAsync(HttpContext, outcome.User, HttpContext.RequestAborted);
         long startedIn = await signIn.SignInAsync(
             outcome.User,
@@ -83,6 +84,10 @@ public class TwoFactorModel(TwoFactorService twoFactor, TwoFactorTicket ticket, 
         if (link is not null)
         {
             this.Notify(l["Connected with MatIdentity."].Value);
+        }
+        else if (notConnected)
+        {
+            this.Notify(l[SignInPage.BelongsToAnother].Value, NoticeKind.Warn);
         }
 
         if (outcome.Result.UsedRecoveryCode)
@@ -100,11 +105,14 @@ public class TwoFactorModel(TwoFactorService twoFactor, TwoFactorTicket ticket, 
         return company is not null && startedIn != company.TenantId ? Redirect(SignInPage.Address(null, pending.TenantSlug, next)) : LocalRedirect(next);
     }
 
-    /// <summary>No ticket (or an old one): the password has to be entered again.</summary>
+    /// <summary>
+    /// No ticket (or an old one): the sign-in starts again. The page stays instead of going on to MatIdentity, or the person would read this only after they
+    /// have come in.
+    /// </summary>
     private IActionResult StartOver()
     {
         this.Notify(l["The sign-in took too long. Please start again."].Value, NoticeKind.Warn);
-        return Redirect(SignInPage.Address(null, TenantName));
+        return Redirect(SignInPage.Address(SignInPage.SignedOut, TenantName));
     }
 
     private async Task ApplyBrandAsync(PendingSignIn pending)

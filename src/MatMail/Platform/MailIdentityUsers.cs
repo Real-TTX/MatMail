@@ -138,6 +138,13 @@ public sealed class MailIdentityUsers(
     /// <summary>Whether a pending link is about an account that waits for its own sign-in, the only kind the sign-in page has to do with.</summary>
     public static bool IsForSignIn(MatIdentityPendingLink? link) => long.TryParse(link?.Account, NumberStyles.None, CultureInfo.InvariantCulture, out _);
 
+    /// <summary>
+    /// Whether a person of MatIdentity waits for the sign-in of another account than this one. <see cref="LinkPendingAsync"/> then links nothing, and the page has
+    /// to say so: it had promised to connect.
+    /// </summary>
+    public static bool WaitsForAnother(HttpContext http, long userId)
+        => MatIdentityPendingLink.Peek(http) is { } link && IsForSignIn(link) && link.Account != AccountKey(userId);
+
     /// <summary>A refusal as it stands in an address.</summary>
     public static string CodeOf(ExternalRefusal refusal) => refusal.ToString().ToLowerInvariant();
 
@@ -206,7 +213,9 @@ public sealed class MailIdentityUsers(
         if (!person.EmailVerified || person.Subject.Length == 0)
         {
             MatIdentityPendingLink.Clear(http);
-            return ConnectPath + "?refused=" + CodeOf(person.EmailVerified ? ExternalRefusal.NotUsable : ExternalRefusal.Unconfirmed);
+            return ConnectPath + "?refused=" + CodeOf(person.EmailVerified ? ExternalRefusal.NotUsable
+                : string.IsNullOrWhiteSpace(person.Email) ? ExternalRefusal.NoAddress
+                : ExternalRefusal.Unconfirmed);
         }
 
         MatIdentityPendingLink.Store(http, person, ConnectKey(userId));

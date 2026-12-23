@@ -506,7 +506,7 @@ public sealed class SignInService
             user.AccountName,
             string.IsNullOrWhiteSpace(user.DisplayName) ? user.AccountName : user.DisplayName,
             user.IsSystemAdmin,
-            user.MustChangePassword,
+            user.MustChangePassword && user.HasPassword,   // nobody can change a password they do not have: the gate would never open
             permissions,
             user.ThemeMode,
             user.ThemeAccent,

@@ -17,7 +17,7 @@ public class ConfirmEmailModel(AccountService account, IStringLocalizer<SharedRe
     /// <summary>The address the link is about; null: the link is not good any more.</summary>
     public string? Address { get; private set; }
 
-    /// <summary>Mail programs that sign in with the address of now stop working. That of the own mailbox goes on.</summary>
+    /// <summary>Mail programs that sign in with the address of now stop working.</summary>
     public bool OldAddressIsUsed { get; private set; }
 
     public async Task<IActionResult> OnGetAsync()
@@ -29,7 +29,7 @@ public class ConfirmEmailModel(AccountService account, IStringLocalizer<SharedRe
         }
 
         AccountView me = await account.GetAsync();
-        OldAddressIsUsed = me.Email is not null && me.Email != Address && !me.EmailIsOwnMailbox;
+        OldAddressIsUsed = me.Email != Address && me.MailProgramsUseEmail;
         return Page();
     }
 

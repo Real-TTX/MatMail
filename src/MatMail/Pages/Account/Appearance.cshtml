@@ -73,7 +73,7 @@
 
     <mm-form-section title='@L["Language and time"]' icon="globe">
         <mm-field asp-for="Input.Culture" kind="select" label='@L["Language"]' asp-items="Model.Cultures" />
-        <mm-picker asp-for="Input.TimeZone" asp-items="Model.TimeZones" label='@L["Time zone"]' placeholder='@L["Default (server for lists and logs, this device in the mail client)"]'
+        <mm-picker asp-for="Input.TimeZone" asp-items="Model.TimeZones" label='@L["Time zone"]' placeholder='@L["Automatic"]'
                    help='@L["Dates and times are shown in this time zone."]' />
     </mm-form-section>
 

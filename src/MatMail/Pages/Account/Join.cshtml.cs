@@ -12,7 +12,7 @@ namespace MatMail.Pages.Account;
 /// The page opens with the pending link of that sign-in only (<see cref="MailIdentityUsers.JoinKey"/>).
 /// </summary>
 public class JoinModel(
-    NewPeopleService newPeople, ExternalSignInService external, MailIdentityUsers identityUsers, IStringLocalizer<SharedResource> l) : PageModel
+    NewPeopleService newPeople, ExternalSignInService external, MailIdentityUsers identityUsers, CurrentUser current, IStringLocalizer<SharedResource> l) : PageModel
 {
     /// <summary>The address the invitations are for.</summary>
     public string Email { get; private set; } = string.Empty;
@@ -25,7 +25,7 @@ public class JoinModel(
     public string RoleOf(InvitationOffer offer) => _platformRole ?? RoleText.Names(offer.Roles, l);
 
     public async Task<IActionResult> OnGetAsync()
-        => User.Identity?.IsAuthenticated == true ? LocalRedirect("/")
+        => User.Identity?.IsAuthenticated == true ? StillSignedIn()
             : Person() is not { } link ? Redirect(SignInPage.Address())
             : await LoadAsync(link) ?? Page();
 
@@ -67,6 +67,18 @@ public class JoinModel(
     {
         MatIdentityPendingLink.Clear(HttpContext);
         return Redirect(SignInPage.Address(SignInPage.SignedOut));
+    }
+
+    /// <summary>Whoever is signed in accepts an invitation in their account, not here. Had they chosen somebody new at MatIdentity, they are told who they still are.</summary>
+    private LocalRedirectResult StillSignedIn()
+    {
+        if (Person() is not null)
+        {
+            MatIdentityPendingLink.Clear(HttpContext);
+            this.Notify(string.Format(l[SignInPage.StillSignedIn].Value, current.AccountName), NoticeKind.Warn);
+        }
+
+        return LocalRedirect("/");
     }
 
     private MatIdentityPendingLink? Person() => MatIdentityPendingLink.Peek(HttpContext) is { Account: MailIdentityUsers.JoinKey, Email: not null } link ? link : null;

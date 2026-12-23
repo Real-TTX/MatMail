@@ -70,7 +70,7 @@
 
 <mm-form>
     <mm-form-section title='@L["Personal details"]' icon="user" columns="2">
-        <mm-field asp-for="Input.DisplayName" label='@L["Name"]' autocomplete="name" required="true" />
+        <mm-field asp-for="Input.DisplayName" label='@L["Name"]' autocomplete="name" maxlength="200" required="true" />
         <mm-field asp-for="Input.JobTitle" label='@L["Job title"]' autocomplete="organization-title" />
         @if (Model.ShowContactAddress)
         {

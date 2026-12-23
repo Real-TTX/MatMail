@@ -65,8 +65,11 @@ public class SecurityModel(
 
     public TwoFactorStatus Status => Overview.Status;
 
+    /// <summary>The own company demands the second factor, or the one that is open right now does of its guests: until it is set up, everything leads to this page.</summary>
+    public bool SetupRequired => Status.SetupRequired || (!Status.Enabled && currentUser.TwoFactorSetupRequired);
+
     /// <summary>App passwords make no sense before the second factor exists if the rules demand it: they would be a way around it.</summary>
-    public bool CanCreateAppPasswords => !Status.SetupRequired;
+    public bool CanCreateAppPasswords => !SetupRequired;
 
     /// <summary>There is no password to ask for, and the sign-in is too long ago: first that, then everything that needs a proof.</summary>
     public bool MustSignInAgain => Start.Question.SignInAgain;

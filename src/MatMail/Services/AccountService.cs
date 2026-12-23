@@ -24,8 +24,11 @@ public sealed record AccountView(
     long Id, string DisplayName, string? Email, bool EmailConfirmed, string? PendingEmail, string? Username, string? ContactEmail,
     bool HasPassword, string? DirectoryName, bool IdentityEnabled, bool Connected, string HomeCompany, AccountDetails Details)
 {
-    /// <summary>The address is one of the person's own mailbox: mail programs sign in with it whatever the address of the account is.</summary>
-    public bool EmailIsOwnMailbox { get; init; }
+    /// <summary>
+    /// With another address the mail programs of the person need the new one: there is a mailbox at home they can open, and the address of now is none of their
+    /// own mailbox. (That one signs in whatever the address of the account is.)
+    /// </summary>
+    public bool MailProgramsUseEmail { get; init; }
 
     /// <summary>There is a password to ask for, here or in the directory. Without one MatIdentity is the only way in.</summary>
     public bool SignsInWithPassword => HasPassword || DirectoryName is not null;
@@ -133,6 +136,9 @@ public sealed class AccountService(
 
         public Task<bool> IsOwnMailboxAsync(string address, CancellationToken cancel) => Names.IsOwnMailboxAddressAsync(userId, tenantId, address, cancel);
 
+        public Task<bool> OpensMailboxAsync(CancellationToken cancel)
+            => Db.Mailboxes.AnyAsync(m => m.IsActive && (m.OwnerUserId == userId || Db.MailboxPermissions.Any(p => p.MailboxId == m.Id && p.UserId == userId)), cancel);
+
         public void Dispose() => scope.Dispose();
     }
 
@@ -180,7 +186,7 @@ public sealed class AccountService(
             user.HasPassword, directory, platform?.IdentityEnabled ?? false, user.ExternalSubject is not null, company,
             new AccountDetails(user.Salutation, user.Title, user.FirstName, user.LastName, user.JobTitle, user.Department, user.Phone, user.Mobile, user.Fax))
         {
-            EmailIsOwnMailbox = user.Email is not null && await home.IsOwnMailboxAsync(user.Email, cancel),
+            MailProgramsUseEmail = user.Email is not null && !await home.IsOwnMailboxAsync(user.Email, cancel) && await home.OpensMailboxAsync(cancel),
         };
     }
 

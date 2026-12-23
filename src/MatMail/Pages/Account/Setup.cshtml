@@ -83,11 +83,11 @@ else
 
         <mm-form>
             <div class="mat-form__grid">
-                <mm-field asp-for="Input.DisplayName" label='@L["Your name"]' autocomplete="name" required="true" autofocus="autofocus" />
+                <mm-field asp-for="Input.DisplayName" label='@L["Your name"]' autocomplete="name" maxlength="200" required="true" autofocus="autofocus" />
                 <mm-field asp-for="Input.Email" kind="email" label='@L["E-mail"]' help='@L["You sign in with it."]' autocomplete="username" required="true" />
                 <mm-field asp-for="Input.Password" kind="password" label='@L["Password"]' help='@L["At least 10 characters."]' autocomplete="new-password" reveal="true" required="true" />
-                <mm-field asp-for="Input.PasswordRepeat" kind="password" label='@L["Repeat password"]' autocomplete="new-password" required="true" />
-                <mm-field asp-for="Input.TenantName" label='@L["Company or family"]' autocomplete="organization" required="true" full="true" />
+                <mm-field asp-for="Input.PasswordRepeat" kind="password" label='@L["Repeat password"]' autocomplete="new-password" reveal="true" required="true" />
+                <mm-field asp-for="Input.TenantName" label='@L["Company or family"]' autocomplete="organization" maxlength="200" required="true" full="true" />
             </div>
             <mm-field asp-for="Input.CreateMailbox" kind="checkbox" label='@L["Create a mailbox with this address"]' help='@L["Only with a domain of your own."]' />
 

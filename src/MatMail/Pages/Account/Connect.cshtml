@@ -41,7 +41,7 @@ else
 {
     <form method="post" class="mat-form" novalidate>
         <mm-form-section>
-            <p class="mm-question">@L["Disconnect from MatIdentity? You then sign in with e-mail and password."]</p>
+            <p class="mm-question">@(Model.Me.Email is null ? L["Disconnect from MatIdentity? You then sign in with username and password."] : L["Disconnect from MatIdentity? You then sign in with e-mail and password."])</p>
             <partial name="_ConfirmIdentity" for="Proof" />
         </mm-form-section>
         <mm-button-row>

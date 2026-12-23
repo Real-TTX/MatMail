@@ -27,9 +27,6 @@ public class EmailModel(AccountService account, TwoFactorService twoFactor, IStr
     /// <summary>Another address whose link has not been opened yet. (A link for the address one has is a matter of the profile.)</summary>
     public string? Waiting => Me.PendingEmail == Me.Email ? null : Me.PendingEmail;
 
-    /// <summary>Mail programs that sign in with the address of now stop working. That of the own mailbox goes on.</summary>
-    public bool OldAddressIsUsed => Me.Email is not null && !Me.EmailIsOwnMailbox;
-
     public async Task<IActionResult> OnGetAsync()
     {
         await LoadAsync();

@@ -22,6 +22,12 @@ public static class SignInPage
     /// <summary>What a failed sign-in at MatIdentity says, whatever the reason was: the person cannot do anything about it.</summary>
     public const string DidNotWork = "The sign-in through MatIdentity did not work.";
 
+    /// <summary>MatIdentity sent somebody whose account here is another one than the one this is about: nothing was connected.</summary>
+    public const string BelongsToAnother = "This MatIdentity account belongs to another account here.";
+
+    /// <summary>Somebody chose another account at MatIdentity that does not come in at once, and the session that is open goes on ({0}: its account).</summary>
+    public const string StillSignedIn = "You are still signed in as {0}. Sign out first to use another account.";
+
     /// <param name="state">What the page is to do, one of the words above or several with an ampersand.</param>
     /// <param name="company">The short name of the tenant (/t/name).</param>
     public static string Address(string? state = null, string? company = null, string? returnUrl = null)

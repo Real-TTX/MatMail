@@ -95,7 +95,9 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
     [DbFact]
     public async Task The_link_asks_first_and_a_second_click_on_it_is_no_mistake()
     {
-        User person = await site.PersonAsync(await site.CompanyAsync("Link"), "link");
+        User person = await site.PersonAsync(await site.CompanyAsync("Link"), "link", withMailbox: true);
+        await site.ChangeAsync(person, u => u.SetEmail($"private-{u.Id}@outside.test", DateTime.UtcNow));   // mail programs sign in with this one now
+        person = await site.ReloadAsync(person);
         HttpClient browser = await site.SignedInAsync(person);
         string next = $"new-{person.Id}@outside.test";
         Assert.Contains("Mail programs that use the old address need the new one.", await browser.ReadAsync("/Account/Email"));
@@ -112,7 +114,9 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
         Assert.Equal(link, signedIn.Headers.Location!.OriginalString);
 
         // Opening it does nothing (a mail scanner opens it, too), the button does.
-        Assert.Contains($"Sign in with {next} from now on?", await phone.ReadAsync(link));
+        string question = await phone.ReadAsync(link);
+        Assert.Contains($"Sign in with {next} from now on?", question);
+        Assert.Contains("Mail programs that use the old address need the new one.", question);
         Assert.Equal(person.Email, (await site.ReloadAsync(person)).Email);
         HttpResponseMessage confirmed = await SignIn.PostAsync(phone, link, link);
         Assert.Contains($"You sign in with {next} now.", await phone.FollowAsync(confirmed));
@@ -125,7 +129,9 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
 
         // For anybody else, and when it is no link at all, it is not good.
         User other = await site.PersonAsync(await site.CompanyAsync("Other"), "other");
-        Assert.Contains(AccountService.LinkInvalid, await (await site.SignedInAsync(other)).ReadAsync(link));
+        HttpClient stranger = await site.SignedInAsync(other);
+        Assert.Contains(AccountService.LinkInvalid, await stranger.ReadAsync(link));
+        Assert.DoesNotContain("Mail programs that use", await stranger.ReadAsync("/Account/Email"));   // no mailbox, no mail program
         Assert.Contains(AccountService.LinkInvalid, await browser.ReadAsync("/Account/ConfirmEmail?token=nonsense"));
     }
 
@@ -176,6 +182,63 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
         page = await browser.ReadAsync("/Account/Password");
         Assert.Contains("Change your password in the directory Office.", page);
         Assert.DoesNotContain("type=\"password\"", page);
+    }
+
+    /// <summary>The database refuses a value that is too long, and everything typed would be gone: the fields end where the columns end.</summary>
+    [DbFact]
+    public async Task No_field_of_a_person_takes_more_than_fits()
+    {
+        string page = await (await site.SignedInAsync(await site.PersonAsync(await site.CompanyAsync("Long"), "long"))).ReadAsync("/Account");
+        Dictionary<string, int> columns = await site.WorkAsync((_, db) => Task.FromResult(db.Model.FindEntityType(typeof(User))!.GetProperties()
+            .Where(p => p.GetMaxLength() is not null).ToDictionary(p => p.Name, p => p.GetMaxLength()!.Value)));
+        string[] shown = [.. Regex.Matches(page, "<input[^>]*name=\"Input\\.(\\w+)\"[^>]*>").Where(m => columns.ContainsKey(m.Groups[1].Value)).Select(m => m.Value).Distinct()];
+        Assert.True(shown.Length >= 8, "Only " + shown.Length + " fields found");
+        foreach (string field in shown)
+        {
+            string name = Regex.Match(field, "name=\"Input\\.(\\w+)\"").Groups[1].Value;
+            Assert.Contains($"maxlength=\"{columns[name]}\"", field);
+        }
+    }
+
+    // ---- what somebody is held at ----------------------------------------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task A_password_that_has_to_be_changed_is_another_one_and_then_the_way_is_free()
+    {
+        User person = await site.PersonAsync(await site.CompanyAsync("Forced"), "forced");
+        await site.ChangeAsync(person, u => u.MustChangePassword = true);
+        HttpClient browser = await site.SignedInAsync(person);
+        Assert.Contains("You have to choose a new password before you continue.", await browser.ReadAsync("/"));
+
+        Dictionary<string, string> Passwords(string wanted) => new() { ["Input.Current"] = SitePeople.Password, ["Input.New"] = wanted, ["Input.Repeat"] = wanted };
+        HttpResponseMessage same = await SignIn.PostAsync(browser, "/Account/Password", "/Account/Password", Passwords(SitePeople.Password));
+        Assert.Contains("Choose a password that is not the current one.", WebUtility.HtmlDecode(await same.Content.ReadAsStringAsync()));
+        Assert.True((await site.ReloadAsync(person)).MustChangePassword);
+
+        HttpResponseMessage changed = await SignIn.PostAsync(browser, "/Account/Password", "/Account/Password", Passwords("Another-Passw0rd!"));
+        Assert.Equal("/", changed.Headers.Location!.OriginalString);   // on to the mail, which is where they were going
+        Assert.False((await site.ReloadAsync(person)).MustChangePassword);
+    }
+
+    /// <summary>The company that is open demands the second factor, the one the account belongs to does not: the page they are sent to has to say so.</summary>
+    [DbFact]
+    public async Task A_guest_reads_why_everything_leads_to_the_security_page()
+    {
+        const string notice = "Your account needs a code from your phone. Set it up now.", newProgram = "handler=CreateAppPassword";
+        User guest = await site.PersonAsync(await site.CompanyAsync("Relaxed"), "guest");
+        Tenant strict = await site.CompanyAsync("Strict");
+        await site.WorkAsync((_, db) => db.Tenants.Where(t => t.Id == strict.Id).ExecuteUpdateAsync(set => set.SetProperty(t => t.TwoFactorMode, TwoFactorMode.Everyone)));
+        await site.JoinAsync(guest, strict);
+
+        HttpClient browser = await site.SignedInAsync(guest);
+        string page = await browser.ReadAsync("/Account/Security");
+        Assert.DoesNotContain(notice, page);
+        Assert.Contains(newProgram, page);
+
+        await SignIn.PostAsync(browser, "/Account", "/Account/SwitchTenant", new() { ["tenantId"] = strict.Id.ToString(CultureInfo.InvariantCulture), ["returnUrl"] = "/Account" });
+        page = await browser.ReadAsync("/Account");
+        Assert.Contains(notice, page);
+        Assert.DoesNotContain(newProgram, page);   // it would be a way around the code
     }
 
     // ---- mail programs ---------------------------------------------------------------------------------------------------------------------

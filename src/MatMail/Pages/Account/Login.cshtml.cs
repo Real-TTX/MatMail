@@ -159,11 +159,16 @@ public class LoginModel(
         }
 
         // A pending link of MatIdentity counts for exactly the account that matched; it is gone either way.
+        bool notConnected = MailIdentityUsers.WaitsForAnother(HttpContext, result.User!.Id);
         MatIdentityPendingLink? link = await identityUsers.LinkPendingAsync(HttpContext, result.User!, HttpContext.RequestAborted);
         long startedIn = await signIn.SignInAsync(result.User!, Input.Remember, link?.IdToken, link?.SessionId, companyId);
         if (link is not null)
         {
             this.Notify(l["Connected with MatIdentity."].Value);
+        }
+        else if (notConnected)
+        {
+            this.Notify(l[SignInPage.BelongsToAnother].Value, NoticeKind.Warn);
         }
 
         // Bound to two-factor authentication without having set it up: straight to the set-up (the rest of the site is closed to them anyway).
@@ -180,8 +185,8 @@ public class LoginModel(
     }
 
     /// <summary>
-    /// Nothing to do here for somebody who is signed in, but something to tell them: that MatIdentity did not work out, or that the company whose page
-    /// it was is none of theirs.
+    /// Nothing to do here for somebody who is signed in, but something to tell them: that MatIdentity did not work out, that the account they chose there needs
+    /// its own sign-in first, or that the company whose page it was is none of theirs.
     /// </summary>
     private async Task<IActionResult> GoOnAsync()
     {
@@ -189,6 +194,12 @@ public class LoginModel(
         {
             this.Notify(l[Trouble].Value, NoticeKind.Warn);
             return Redirect("/Account");
+        }
+
+        if (MailIdentityUsers.WaitsForAnother(HttpContext, current.UserId ?? 0))
+        {
+            MatIdentityPendingLink.Clear(HttpContext);
+            this.Notify(string.Format(l[SignInPage.StillSignedIn].Value, current.AccountName), NoticeKind.Warn);
         }
 
         Brand? company = await branding.FindBySlugAsync(TenantName, HttpContext.RequestAborted);

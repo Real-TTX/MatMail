@@ -35,6 +35,10 @@ public class PasswordModel(AccountService account, IStringLocalizer<SharedResour
         {
             ModelState.AddModelError("Input.New", l[strength]);
         }
+        else if (Input.New == Input.Current)
+        {
+            ModelState.AddModelError("Input.New", l["Choose a password that is not the current one."]);   // else a forced change would change nothing
+        }
         else if (Input.New != Input.Repeat)
         {
             ModelState.AddModelError("Input.Repeat", l["The passwords do not match."]);
@@ -52,8 +56,9 @@ public class PasswordModel(AccountService account, IStringLocalizer<SharedResour
             return Page();
         }
 
+        // Whoever was held back here until now goes on to where they wanted to go: to their mail.
         this.Notify(l["Your password was changed."].Value);
-        return Redirect("/Account/Password");
+        return Redirect(User.HasClaim(AppClaims.MustChangePassword, "1") ? "/" : "/Account/Password");
     }
 
     private async Task LoadAsync()

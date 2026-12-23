@@ -16,7 +16,7 @@
 <form method="post" class="mat-form" novalidate>
     <mm-form-section>
         <mm-field asp-for="Input.Email" kind="email" label='@L["E-mail"]' required="true" autocomplete="email"
-                  help='@(Model.OldAddressIsUsed ? L["Mail programs that use the old address need the new one."].Value : null)' />
+                  help='@(Model.Me.MailProgramsUseEmail ? L["Mail programs that use the old address need the new one."].Value : null)' />
         <partial name="_ConfirmIdentity" for="Proof" />
     </mm-form-section>
 

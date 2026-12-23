@@ -44,6 +44,11 @@ public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassF
         Assert.False(browser.HasPendingLink);
         Assert.Contains("Your e-mail address is not confirmed at MatIdentity yet.", await browser.Client.ReadAsync(back));
 
+        // nor has it an address to confirm: then that is what is missing
+        back = await browser.ReturnFromIdentityAsync(await StartAsync(browser), "sub-connect", email: null, confirmed: false);
+        Assert.Equal("/Account/Connect?refused=noaddress", back);
+        Assert.Contains("MatIdentity has no e-mail address of yours. Enter one there.", await browser.Client.ReadAsync(back));
+
         // another address than the one here is fine: whose it is, they have just shown there
         Assert.Equal(Connect, await browser.ReturnFromIdentityAsync(await StartAsync(browser), "sub-connect", "private@connect.example"));
         string page = await browser.Client.ReadAsync(Connect);
@@ -168,6 +173,11 @@ public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassF
         Assert.Null((await site.ReloadAsync(person)).ExternalSubject);
         Assert.Contains("Not connected", await browser.Client.ReadAsync("/Account"));
 
+        // Whoever has a username and no address reads what they will really sign in with.
+        await site.ChangeAsync(person, u => (u.Username, u.ExternalSubject) = ("part-" + u.Id, "sub-part"));
+        await site.ChangeAsync(person, u => u.SetEmail(null, null));
+        Assert.Contains("You then sign in with username and password.", await browser.Client.ReadAsync(Connect));
+
         // Whoever has no password would not come in any more: they read what is missing, and a form of their own making changes nothing.
         IdentityBrowser alone = new(site);
         User only = await WithoutPasswordAsync("only", alone);
@@ -202,6 +212,93 @@ public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassF
         await site.WorkAsync((_, db) => db.UserSessions.Where(s => s.UserId == person.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(s => s.IdentityToken, IdentityToken(DateTimeOffset.UtcNow))));
         Assert.DoesNotContain(TwoFactorService.SignInAgainMessage, await browser.Client.ReadAsync("/Account/Email"));
+    }
+
+    /// <summary>A new person has "must change the password" set; with MatIdentity alone there is none to change, and the gate would never open.</summary>
+    [DbFact]
+    public async Task Nobody_is_held_before_a_password_they_do_not_have()
+    {
+        IdentityBrowser browser = new(site);
+        User person = await WithoutPasswordAsync("gate", browser);
+        await site.ChangeAsync(person, u => u.MustChangePassword = true);
+        Assert.Equal(HttpStatusCode.OK, (await browser.Client.GetAsync("/Account")).StatusCode);
+
+        // Somebody who has one still changes it first.
+        (User other, IdentityBrowser held) = await SomebodyAsync("held");
+        await site.ChangeAsync(other, u => u.MustChangePassword = true);
+        Assert.Equal("/Account/Password", (await held.Client.GetAsync("/Account")).Headers.Location!.OriginalString);
+    }
+
+    // ---- the wrong account -----------------------------------------------------------------------------------------------------------------
+
+    /// <summary>MatIdentity sent somebody whose account waits for its password, and another account signs in: it was going to be connected, and is not.</summary>
+    [DbTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Whoever_signs_in_instead_reads_that_nothing_was_connected(bool withCode)
+    {
+        User expected = await site.PersonAsync(await site.CompanyAsync("Expected"), "expected"), instead = await site.PersonAsync(await site.CompanyAsync("Instead"), "instead");
+        byte[]? key = withCode ? await site.EnrolAsync(instead) : null;
+        var browser = new IdentityBrowser(site);
+        string subject = "sub-expected-" + expected.Id;
+        Assert.Contains("link=1", await browser.SignInThroughIdentityAsync(Person(subject, expected.Email!)));
+
+        HttpResponseMessage answer = await SitePeople.SignInAsync(browser.Client, instead, "/Account/Login?local=1&link=1");
+        if (key is not null)
+        {
+            Assert.StartsWith("/Account/TwoFactor", answer.Headers.Location!.OriginalString);
+            answer = await SignIn.PostAsync(browser.Client, "/Account/TwoFactor", "/Account/TwoFactor", new() { ["Input.Code"] = SitePeople.CodeOf(key, 1) });
+        }
+
+        Assert.Contains(SignInPage.BelongsToAnother, await browser.Client.FollowAsync(answer));
+        Assert.False(browser.HasPendingLink);
+        Assert.Null((await site.ReloadAsync(expected)).ExternalSubject);
+        Assert.Null((await site.ReloadAsync(instead)).ExternalSubject);
+
+        // The one it was about is connected, and reads nothing of the kind.
+        browser = new IdentityBrowser(site);
+        await browser.SignInThroughIdentityAsync(Person(subject, expected.Email!));
+        string page = await browser.Client.FollowAsync(await SitePeople.SignInAsync(browser.Client, expected, "/Account/Login?local=1&link=1"));
+        Assert.Contains("Connected with MatIdentity.", page);
+        Assert.DoesNotContain(SignInPage.BelongsToAnother, page);
+        Assert.Equal(subject, (await site.ReloadAsync(expected)).ExternalSubject);
+    }
+
+    /// <summary>"Use another account" while somebody is signed in: when the other one does not come in at once, the page says who it still is.</summary>
+    [DbFact]
+    public async Task Another_account_that_does_not_come_in_leaves_no_doubt_who_is_signed_in()
+    {
+        (User person, IdentityBrowser browser) = await SomebodyAsync("stays");
+        string still = $"You are still signed in as {person.Email}. Sign out first to use another account.";
+
+        // an account here that waits for its password
+        User other = await site.PersonAsync(await site.CompanyAsync("Waits"), "waits");
+        string back = await browser.SignInThroughIdentityAsync(Person("sub-waits", other.Email!));
+        Assert.Contains("link=1", back);
+        Assert.Contains(still, await browser.Client.ReadAsync(back));
+        Assert.False(browser.HasPendingLink);
+
+        // somebody new with an invitation
+        const string email = "newcomer@join.example";
+        await site.InviteAsync(await site.CompanyAsync("Inviting"), email);
+        back = await browser.SignInThroughIdentityAsync(Person("sub-newcomer", email));
+        Assert.Equal(Join, back);
+        Assert.Contains(still, await browser.Client.ReadAsync(back));
+        Assert.False(browser.HasPendingLink);
+
+        // and nothing of it when nobody else was chosen
+        Assert.DoesNotContain("You are still signed in", await browser.Client.ReadAsync("/Account/Login"));
+        Assert.DoesNotContain("You are still signed in", await browser.Client.ReadAsync(Join));
+    }
+
+    [DbFact]
+    public async Task A_code_that_came_too_late_starts_again_on_a_page_that_says_so()
+    {
+        Tenant company = await site.CompanyAsync("Patience");
+        HttpClient browser = site.Browser();
+        HttpResponseMessage late = await browser.GetAsync($"/Account/TwoFactor?t={company.Slug}");
+        Assert.Equal($"/Account/Login?signedOut=1&t={company.Slug}", late.Headers.Location!.OriginalString);   // not on to MatIdentity, where nobody reads it
+        Assert.Contains("The sign-in took too long. Please start again.", await browser.FollowAsync(late));
     }
 
     // ---- join ------------------------------------------------------------------------------------------------------------------------------

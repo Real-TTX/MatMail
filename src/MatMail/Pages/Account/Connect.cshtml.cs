@@ -75,7 +75,7 @@ public class ConnectModel(
         ExternalSignInResult result = await external.LinkAsync(Me.Id, MailIdentityUsers.PersonOf(link), HttpContext.ClientAddress());
         if (!result.Succeeded)
         {
-            return ToProfile("This MatIdentity account belongs to another account here.");
+            return ToProfile(SignInPage.BelongsToAnother);
         }
 
         this.Notify(l["Connected with MatIdentity."].Value);

@@ -4,6 +4,7 @@
     ViewData["Breadcrumb"] = "My account / Mail rules";
     ViewData["Title"] = L["Mail rules"].Value;
     ViewData["Description"] = L["Sort new mail automatically."].Value;
+    bool hasOrder = Model.Rules.Count > 1;   // one rule has no place in a row: no two arrows that do nothing
 }
 
 @if (Model.MailboxItems.Count == 0)
@@ -28,7 +29,7 @@ else
     <mm-table item-count="Model.Rules.Count" empty-text='@L["There are no rules for this mailbox yet."]' empty-icon="filter">
         <thead>
             <tr>
-                <th scope="col"><span class="mat-sr-only">@L["Order"]</span></th>
+                @if (hasOrder) { <th scope="col"><span class="mat-sr-only">@L["Order"]</span></th> }
                 <th>@L["Rule"]</th>
                 <th class="mat-hide-sm">@L["Used"]</th>
                 <th>@L["Status"]</th>
@@ -40,18 +41,21 @@ else
             {
                 var rule = Model.Rules[i];
                 <tr data-row-href="/Account/Rules/Edit?id=@rule.Id">
-                    <td class="mm-rule-order">
-                        <span class="mm-rule-order__buttons">
-                            <form method="post" asp-page-handler="Move" data-no-busy>
-                                <input type="hidden" name="id" value="@rule.Id" /><input type="hidden" name="direction" value="up" />
-                                <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" data-tip="@L["Move up"]" aria-label="@L["Move up"]" disabled="@(i == 0)"><mm-icon name="arrow-up" /></button>
-                            </form>
-                            <form method="post" asp-page-handler="Move" data-no-busy>
-                                <input type="hidden" name="id" value="@rule.Id" /><input type="hidden" name="direction" value="down" />
-                                <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" data-tip="@L["Move down"]" aria-label="@L["Move down"]" disabled="@(i == Model.Rules.Count - 1)"><mm-icon name="arrow-down" /></button>
-                            </form>
-                        </span>
-                    </td>
+                    @if (hasOrder)
+                    {
+                        <td class="mm-rule-order">
+                            <span class="mm-rule-order__buttons">
+                                <form method="post" asp-page-handler="Move" data-no-busy>
+                                    <input type="hidden" name="id" value="@rule.Id" /><input type="hidden" name="direction" value="up" />
+                                    <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" data-tip="@L["Move up"]" aria-label="@L["Move up"]" disabled="@(i == 0)"><mm-icon name="arrow-up" /></button>
+                                </form>
+                                <form method="post" asp-page-handler="Move" data-no-busy>
+                                    <input type="hidden" name="id" value="@rule.Id" /><input type="hidden" name="direction" value="down" />
+                                    <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" data-tip="@L["Move down"]" aria-label="@L["Move down"]" disabled="@(i == Model.Rules.Count - 1)"><mm-icon name="arrow-down" /></button>
+                                </form>
+                            </span>
+                        </td>
+                    }
                     <td>
                         <div class="mat-table__name"><span><a href="/Account/Rules/Edit?id=@rule.Id">@rule.Name</a> @if (rule.StopProcessing) { <mm-badge kind="muted">@L["Last rule for a match"]</mm-badge> }
                             <small><strong>@(rule.MatchAny ? L["If one of"].Value : L["If"].Value)</strong> @string.Join(rule.MatchAny ? " " + L["or"].Value + " " : " " + L["and"].Value + " ", rule.When)</small>

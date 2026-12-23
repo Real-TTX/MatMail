@@ -448,7 +448,11 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
         long administrator = await ReadAsync(db => RoleAsync(db, company.Id, TenantService.AdministratorRoleName));
         string guest = $"/Admin/Users/Guest?id={other.Ada.Id}";
         await (await FormAsync(company.Browser, guest)).With("RoleIds", administrator).SendAsync(company.Browser);
-        HttpResponseMessage removed = await (await FormAsync(browser, guest)).SendAsync(browser, "Remove");
+        string visitor = await browser.GetStringAsync(guest);
+        Assert.Contains(UserService.MoreRights, visitor);
+        Assert.DoesNotContain("data-dialog-open=\"guest-remove\"", visitor);
+        Assert.Contains("data-dialog-open=\"guest-remove\"", await company.Browser.GetStringAsync(guest));
+        HttpResponseMessage removed = await new PageForm(visitor).SendAsync(browser, "Remove");
         Assert.Contains(UserService.MoreRights, Text(await browser.GetStringAsync(Target(removed))));
 
         // nor do they lose a role that the helper could give

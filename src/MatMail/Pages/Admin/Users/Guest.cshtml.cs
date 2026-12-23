@@ -25,6 +25,9 @@ public class GuestModel(
     public IReadOnlyList<RoleChoice> Roles { get; private set; } = [];
     public PersonMailboxes? Mailboxes { get; private set; }
 
+    /// <summary>They administer more here than whoever looks: the page shows them and changes nothing.</summary>
+    public bool IsFixed { get; private set; }
+
     public async Task<IActionResult> OnGetAsync()
     {
         if (!await LoadAsync())
@@ -80,6 +83,7 @@ public class GuestModel(
         }
 
         Guest = guest;
+        IsFixed = await memberships.HasMoreRightsAsync(Id, HttpContext.RequestAborted);
         Roles = await people.ListRolesAsync(HttpContext.RequestAborted);
         Mailboxes = !current.Can(Permissions.MailboxesManage) ? null
             : new PersonMailboxes(Id, guest.Name, guest.Mailbox, true, await access.ListForPersonAsync(Id, HttpContext.RequestAborted));

@@ -6,6 +6,11 @@
     ViewData["Width"] = "narrow";
 }
 
+@if (Model.IsFixed)
+{
+    <mm-alert kind="info" icon="shield">@L[UserService.MoreRights]</mm-alert>
+}
+
 <mm-form>
     <input type="hidden" asp-for="Id" />
 
@@ -28,10 +33,16 @@
             </mm-form-section>
 
             <mm-button-row>
-                <mm-button variant="primary" icon="save">@L["Save"]</mm-button>
+                @if (!Model.IsFixed)
+                {
+                    <mm-button variant="primary" icon="save">@L["Save"]</mm-button>
+                }
                 <mm-button variant="secondary" href="/Admin/Users" icon="back">@L["Back"]</mm-button>
                 <mm-button-spacer />
-                <mm-button variant="danger" type="button" icon="logout" data-dialog-open="guest-remove">@L["Remove from the company"]</mm-button>
+                @if (!Model.IsFixed)
+                {
+                    <mm-button variant="danger" type="button" icon="logout" data-dialog-open="guest-remove">@L["Remove from the company"]</mm-button>
+                }
             </mm-button-row>
         </mm-tab-panel>
 

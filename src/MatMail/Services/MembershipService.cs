@@ -190,6 +190,10 @@ public sealed class MembershipService(
             .ToList();
     }
 
+    /// <summary>Whether a member administers more here than the person at the page, who then neither changes their roles nor takes them out.</summary>
+    public async Task<bool> HasMoreRightsAsync(long userId, CancellationToken cancel = default)
+        => Administers(out long tenantId) && await UserService.HasMoreRightsAsync(db, current, userId, tenantId, cancel);
+
     /// <summary>The roles of a member in this tenant: the roles of this tenant, under the rule that nobody hands out what they do not hold.</summary>
     public async Task<string?> SetMemberRolesAsync(long userId, IEnumerable<long> roleIds)
     {

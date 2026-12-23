@@ -217,9 +217,9 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
   .mm-person-tabs > .mat-tabs { --mat-tabs-pad-x: var(--mat-space-3); }
   .mm-person-tabs > .mat-tabs .mat-icon { display: none; }
 }
-/* Who opens a mailbox: on a phone no heading of a column says what the names are. */
+/* Who opens a mailbox: where the table is a list no heading of a column says what the names are. */
 .mm-who > .mat-icon { display: none; }
-@media (max-width: 600px) {
+@media (max-width: 720px) {
   .mm-who > .mat-icon { display: inline-block; margin-right: var(--mat-space-2); vertical-align: text-bottom; }
 }
 /* What a search field asks for ends in "…" on a phone and not in the middle of a letter. */
@@ -228,5 +228,12 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 .mat-picker__value > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* A name or an address that is one long word breaks instead of running out of the page. */
 .mat-main h1, .mat-check__text, .mm-who, .mat-table td:has(> .mat-table__name) { min-width: 0; overflow-wrap: anywhere; }
+/* Beside other columns the ordinary address keeps its line; six columns move closer together for it where there is little room. */
+@media (min-width: 721px) {
+  .mat-table td:has(> .mat-table__name) { min-width: 12.5rem; }
+}
+@media (min-width: 721px) and (max-width: 1100px) {
+  .mat-table:has(th:nth-child(6)) { --mat-table-pad-x: var(--mat-space-3); }
+}
 
 /* ==== Platform ==== */

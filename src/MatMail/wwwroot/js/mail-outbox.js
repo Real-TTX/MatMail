@@ -123,6 +123,7 @@
   // ---------------------------------------------------------------------------------------------
   function token() {
     return App.get("/api/mail/csrf").then(function (data) {
+      App.sameUser(data.userId);
       var meta = document.querySelector('meta[name="csrf-token"]');
       if (meta) { meta.setAttribute("content", data.token); }   // the page's own token may be old; the calls below use this one
       return data.token;
@@ -148,6 +149,17 @@
     });
   }
 
+  /**
+   * An item without a name (mail-compose.js, newKey) was written by an earlier version, which may still be open in another tab, sends every 30 seconds and
+   * knows nothing of this one: both would send it. This page leaves it alone for that long.
+   */
+  var seen = {};
+  function mayGo(item) {
+    if (item.model.key) { return true; }
+    seen[item.id] = seen[item.id] || Date.now();
+    return Date.now() - seen[item.id] > 40000;
+  }
+
   function sendOne(item) {
     var ids = (item.model.attachmentIds || []).slice();
     var chain = Promise.resolve();
@@ -162,14 +174,14 @@
 
   /**
    * Sends everything that waits for the company of this page, oldest first. Stops at the first lost connection and when another company is open by now;
-   * what the server refuses stays, with its reason.
+   * what the server refuses stays, with its reason. now: the person asks for it.
    */
-  function flush() {
+  function flush(now) {
     if (flushing) { return flushing; }
     if (isOffline() || !App.boot || App.other) { return Promise.resolve({ sent: 0, saved: 0, remaining: state.count }); }
     var summary = { sent: 0, saved: 0, remaining: 0 };
     flushing = exclusively(function () { return list().then(function (all) {
-      var items = all.filter(isHere);
+      var items = all.filter(function (item) { return isHere(item) && (now || mayGo(item)); });
       if (!items.length) { return summary; }
       return token().then(function () {
         return items.reduce(function (previous, item) {
@@ -258,7 +270,7 @@
 
       send.addEventListener("click", function () {
         send.disabled = true;
-        flush().then(function () {
+        flush(true).then(function () {
           return list().then(function (rest) {
             render(rest);
             if (!rest.length) { dialog.close(); if (App.handlers.reloadList) { App.handlers.reloadList(); } }

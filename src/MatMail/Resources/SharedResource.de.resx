@@ -1961,6 +1961,7 @@
   <data name="Tools" xml:space="preserve"><value>Werkzeuge</value></data>
   <data name="Top level" xml:space="preserve"><value>Oberste Ebene</value></data>
   <data name="Trash" xml:space="preserve"><value>Papierkorb</value></data>
+  <data name="Try again" xml:space="preserve"><value>Erneut versuchen</value></data>
   <data name="Try again now" xml:space="preserve"><value>Jetzt erneut versuchen</value></data>
   <data name="Try all failed again" xml:space="preserve"><value>Alle fehlgeschlagenen erneut versuchen</value></data>
   <data name="Turn off" xml:space="preserve"><value>Ausschalten</value></data>

@@ -43,6 +43,7 @@
 
     App.handlers.renderFolders = renderFolders;
     App.handlers.reloadList = function () { return loadList(true); };
+    App.handlers.showLoading = showLoading;
     App.handlers.focusBack = focusMain;
     App.handlers.companyLeft = function () { if (events) { events.close(); events = null; } };
     App.handlers.companyBack = companyBack;
@@ -102,7 +103,7 @@
       openShortcut();
     }).catch(function (error) {
       showLoading(false);
-      if (!error.wrongCompany) { showNotice(T("loadFailed"), true); }
+      if (!error.wrongCompany) { showNotice(T("loadFailed"), true, start); }
     });
   }
 
@@ -116,7 +117,7 @@
       loadList(true);
       if (S.messageId && !(S.current && S.current.id === S.messageId)) { loadMessage(S.messageId); }
       if (S.previewId && !(S.preview && S.preview.id === S.previewId)) { loadPreview(S.previewId); }
-    }).catch(function (error) { if (!error.wrongCompany) { showNotice(T("loadFailed"), true); } });
+    }).catch(function (error) { if (!error.wrongCompany) { showNotice(T("loadFailed"), true, companyBack); } });
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -814,24 +815,26 @@
     }).catch(App.fail);
   }
 
-  function createFolder(box, parent) {
+  /** typed: the name that was refused. The question comes again with it, and with the reason above. */
+  function createFolder(box, parent, typed) {
     var title = parent ? T("newSubfolder") + " – " + App.folderLabel(parent) : T("newFolder");
-    App.promptDialog(title, "", T("folderName"), T("createFolder")).then(function (name) {
+    App.promptDialog(title, typed || "", T("folderName"), T("createFolder")).then(function (name) {
       if (!name) { return; }
       App.post("/api/mail/folders", { mailboxId: box.id, path: name, parentId: parent ? parent.id : null }).then(function () {
         if (parent) { App.remember("matmail-fold-" + parent.id, null); }
         return refreshBootstrap();
-      }).catch(App.fail);
+      }, function (e) { App.fail(e); if (!e.wrongCompany) { createFolder(box, parent, name); } }).catch(App.fail);
     });
   }
 
   /** Renames the folder where it is; a name with a slash is a path from the top level (which also moves it). */
-  function renameFolder(folder) {
-    App.promptDialog(T("renameFolder"), folder.name, T("folderName"), T("rename")).then(function (name) {
+  function renameFolder(folder, typed) {
+    App.promptDialog(T("renameFolder"), typed || folder.name, T("folderName"), T("rename")).then(function (name) {
       if (!name || name === folder.name) { return; }
       var parentPath = folder.path.length > folder.name.length ? folder.path.slice(0, folder.path.length - folder.name.length) : "";
       var path = name.indexOf("/") >= 0 ? name : parentPath + name;
-      App.api("PATCH", "/api/mail/folders/" + folder.id, { path: path }).then(refreshBootstrap).catch(App.fail);
+      App.api("PATCH", "/api/mail/folders/" + folder.id, { path: path })
+        .then(refreshBootstrap, function (e) { App.fail(e); if (!e.wrongCompany) { renameFolder(folder, name); } }).catch(App.fail);
     });
   }
 
@@ -863,7 +866,7 @@
   }
 
   function refreshBootstrap() {
-    return App.get("/api/mail/bootstrap").then(function (boot) { App.boot = boot; renderFolders(); route(); });
+    return App.get("/api/mail/bootstrap").then(function (boot) { App.sameUser(boot.user.id); App.boot = boot; renderFolders(); route(); });
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -910,22 +913,23 @@
       }
       if (error.wrongCompany) { return; }   // the bar over the list says it
       var lost = App.outbox.isOffline() || App.outbox.isNetworkError(error);
-      showNotice(lost ? T("offlineList") : T("loadFailed"), !lost);
+      showNotice(lost ? T("offlineList") : T("loadFailed"), !lost, function () { loadList(false); });
     });
   }
 
-  /** A message of the toolkit (an alert) as a node: an icon and the text. */
-  function notice(message, error) {
+  /** A message of the toolkit (an alert) as a node: an icon, the text and, where it helps, a button to try again. */
+  function notice(message, error, retry) {
     return App.el("div", { class: "mat-alert mail-notice " + (error ? "mat-alert--danger" : "mat-alert--info"), role: error ? "alert" : "status" }, [
-      App.svg(error ? "x-circle" : "info"), App.el("div", { class: "mat-alert__body", text: message })
+      App.svg(error ? "x-circle" : "info"), App.el("div", { class: "mat-alert__body", text: message }),
+      retry ? App.el("button", { type: "button", class: "mat-btn mat-btn--secondary mat-btn--sm", text: T("tryAgain"), onclick: retry }) : null
     ]);
   }
 
-  function showNotice(message, error) {
+  function showNotice(message, error, retry) {
     els.notice.hidden = !message;
     els.notice.innerHTML = "";
     els.notice.className = "mail-notice-host";
-    if (message) { els.notice.appendChild(notice(message, error)); }
+    if (message) { els.notice.appendChild(notice(message, error, retry)); }
   }
 
   function currentFolder() { var hit = App.folder(S.folderId); return hit ? hit.folder : null; }
@@ -1143,7 +1147,8 @@
     if (!S.allMatching) { act(kind, Array.from(S.selected), targetFolderId); return; }
     var folder = currentFolder();
     var gentle = kind === "read" || kind === "unread" || kind === "star" || kind === "unstar";
-    var forever = kind === "delete" && folder && folder.kind === "Trash";
+    var forever = kind === "delete" && !!folder && folder.kind === "Trash";
+    var mailboxId = S.mailboxId;
     var question = forever ? App.count("confirmDeleteForever", S.total) : App.text("confirmAllMatching", App.number(S.total));
     var verb = forever ? T("deleteForever") : T({ archive: "archiveAction", move: "move", spam: "reportSpam", notspam: "notSpam" }[kind] || "delete");
     (gentle ? Promise.resolve(true) : App.confirm(question, { danger: kind === "delete", ok: verb })).then(function (ok) {
@@ -1154,7 +1159,7 @@
         showLoading(false);
         if (all.capped) { App.toast(App.text("onlyNewest", App.number(all.ids.length))); }
         var origin = all.ids.map(function (id, i) { return { id: id, folderId: all.folderIds[i] }; });
-        act(kind, all.ids, targetFolderId, { origin: origin, confirmed: true });
+        act(kind, all.ids, targetFolderId, { origin: origin, confirmed: forever, mailboxId: mailboxId });
       });
     }).catch(function (e) { showLoading(false); App.fail(e); });
   }
@@ -1216,7 +1221,7 @@
   // ---------------------------------------------------------------------------------------------
   // Actions on messages (list and reader)
   // ---------------------------------------------------------------------------------------------
-  /** options: { origin: where the messages were (when the caller knows), confirmed: a question was asked already }. */
+  /** options: { origin: where the messages were and mailboxId (when the caller knows; the screen may show another folder by now), confirmed: it was asked whether to delete them for good }. */
   function act(kind, ids, targetFolderId, options) {
     if (!ids.length) { return; }
     options = options || {};
@@ -1225,17 +1230,19 @@
     ids = expandRows(ids, byId);
     var origin = options.origin || ids.map(function (id) { return { id: id, folderId: byId[id] ? byId[id].folderId : S.folderId }; });
     var request, undo = null, message = null, removes = false;
-    var folder = currentFolder();
 
     switch (kind) {
-      case "archive": var archive = App.folderByKind(S.mailboxId, "Archive"); if (!archive) { return; } request = postIds("/api/mail/messages/move", ids, { folderId: archive.id }); message = T("movedToArchive"); undo = true; removes = true; break;
+      case "archive": var archive = App.folderByKind(options.mailboxId || S.mailboxId, "Archive"); if (!archive) { return; } request = postIds("/api/mail/messages/move", ids, { folderId: archive.id }); message = T("movedToArchive"); undo = true; removes = true; break;
       case "move": request = postIds("/api/mail/messages/move", ids, { folderId: targetFolderId }); message = movedTo(targetFolderId); undo = true; removes = true; break;
       case "delete":
-        if (folder && folder.kind === "Trash") {
-          var forever = function () { send(postIds("/api/mail/messages/delete", ids, { permanent: true }), T("deletedForever"), false, true); };
+        // Where each of them is counts, not what the screen shows: a search finds some in the trash.
+        origin = origin.filter(function (o) { var hit = App.folder(o.folderId); return !hit || hit.folder.kind !== "Trash"; });
+        if (!origin.length) {
+          var forever = function () { send(postIds("/api/mail/messages/delete", ids, { permanent: true }), T("deletedForever"), false, ids); };
           if (options.confirmed) { forever(); } else { App.confirm(App.count("confirmDeleteForever", ids.length), { danger: true, ok: T("deleteForever") }).then(function (ok) { if (ok) { forever(); } }); }
           return;
         }
+        ids = origin.map(function (o) { return o.id; });   // what is in the trash already stays there: the server would remove it for good
         request = postIds("/api/mail/messages/delete", ids, { permanent: false }); message = T("movedToTrash"); undo = true; removes = true; break;
       case "spam": request = postIds("/api/mail/messages/spam", ids, { notSpam: false }); message = T("movedToSpam"); undo = true; removes = true; break;
       case "notspam": request = postIds("/api/mail/messages/spam", ids, { notSpam: true }); message = T("movedToInbox"); removes = true; break;
@@ -1246,7 +1253,7 @@
       default: return;
     }
 
-    send(request, message, undo, removes, origin);
+    send(request, message, undo, removes ? ids : null, origin);
   }
 
   function movedTo(folderId) {
@@ -1267,13 +1274,14 @@
     return all;
   }
 
-  function send(request, message, undo, removes, origin) {
+  /** removed: the messages that leave the list. On a slow line something else is open or selected by then, and stays as it is. */
+  function send(request, message, undo, removed, origin) {
     request.then(function (result) {
       App.applyCounts(result.counts);
-      if (removes) {
-        S.selected.clear();
+      if (removed) {
+        removed.forEach(function (id) { S.selected.delete(id); });
         S.allMatching = false;
-        if (S.messageId) { navigate({ m: 0 }); if (isSplit()) { loadList(true); } } else { loadList(true); }
+        if (removed.indexOf(S.messageId) >= 0) { navigate({ m: 0 }); if (isSplit()) { loadList(true); } } else { loadList(true); }
       } else {
         renderList(); renderListToolbar();
       }
@@ -1479,7 +1487,8 @@
     }).catch(function (error) {
       if (request !== messageRequest) { return; }
       showLoading(false);
-      els.reader.appendChild(notice(error.status === 404 ? T("messageGone") : error.message, !error.wrongCompany));
+      var gone = error.status === 404;
+      els.reader.appendChild(notice(gone ? T("messageGone") : error.message, !error.wrongCompany, gone || error.wrongCompany ? null : function () { loadMessage(id); }));
       els.readerToolbar.appendChild(App.iconButton("back", T("back"), function () { navigate({ m: 0 }); }, "reader-back"));
     });
   }
@@ -1516,7 +1525,7 @@
       else if (m.folderKind !== "Trash") { bar.appendChild(App.iconButton("octagon-alert", T("reportSpam"), function () { act("spam", ids, undefined, options); })); }
       bar.appendChild(App.iconButton("trash", m.folderKind === "Trash" ? T("deleteForever") : T("delete"), function () { act("delete", ids, undefined, options); }));
       bar.appendChild(App.el("span", { class: "mail-toolbar__sep" }));
-      bar.appendChild(App.iconButton("mail", T("markUnread"), function () { App.post("/api/mail/messages/flags", { ids: ids, isRead: false }).then(function (r) { App.applyCounts(r.counts); navigate({ m: 0 }); }).catch(App.fail); }));
+      bar.appendChild(App.iconButton("mail", T("markUnread"), function () { App.post("/api/mail/messages/flags", { ids: ids, isRead: false }).then(function (r) { App.applyCounts(r.counts); if (S.messageId === m.id) { navigate({ m: 0 }); } }).catch(App.fail); }));
       bar.appendChild(App.iconButton("folder-input", T("moveTo"), function (e) { moveMenu(e.currentTarget, ids, false, scope.origin); }));
     }
     bar.appendChild(App.el("span", { class: "mail-toolbar__spacer" }));

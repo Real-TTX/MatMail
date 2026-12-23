@@ -60,6 +60,13 @@
     leaving = leaving || App.company.leaveTo("/Account/Login?returnUrl=" + encodeURIComponent("/Mail")).then(function (left) { if (!left) { leaving = null; } });
   };
 
+  /** Somebody else signed in in another window: this page still shows the mail of the one before, and nothing of it may go out under the new name. */
+  App.sameUser = function (userId) {
+    if (!App.boot || App.boot.user.id === userId) { return; }
+    App.signIn();
+    throw new Error(App.T("signInAgain"));
+  };
+
   /** options.probe: asks although another company is open (to find out whether it still is) and never leads to the sign-in page. */
   App.api = function (method, url, body, options) {
     options = options || {};
@@ -84,6 +91,7 @@
       var parse = type.indexOf("json") >= 0 ? response.json() : Promise.resolve(null);
       return parse.then(function (data) {
         if (response.status === 409 && data && data.company) { App.company.changed(data); throw App.wrongCompany(data.error); }
+        if (data && data.outdated) { App.signIn(); throw new Error(App.T("signInAgain")); }   // the page is of an earlier sign-in, maybe of somebody else
         if (!response.ok) {
           var error = new Error((data && data.error) || App.T("somethingWrong"));
           error.status = response.status;

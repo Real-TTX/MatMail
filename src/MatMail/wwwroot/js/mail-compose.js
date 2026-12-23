@@ -24,7 +24,25 @@
   }
 
   function openDraft(id) {
-    return App.get("/api/mail/compose/draft/" + id).then(function (model) { open({ model: model, isDraft: true }); }).catch(App.fail);
+    var shown = windows.filter(function (w) { return w.draftId === id; })[0];
+    if (shown) { bringUp(shown); return Promise.resolve(); }   // two windows for one draft would save over each other
+    return prepare("/api/mail/compose/draft/" + id, { isDraft: true });
+  }
+
+  /** Asks the server for what stands in a window that opens, once: on a slow line one clicks a second time. */
+  var asked = {};
+  function prepare(url, options) {
+    if (asked[url]) { return asked[url]; }
+    App.handlers.showLoading(true);
+    asked[url] = App.get(url).then(function (model) { open(Object.assign({ model: model }, options)); }).catch(App.fail)
+      .then(function () { delete asked[url]; App.handlers.showLoading(false); });
+    return asked[url];
+  }
+
+  function bringUp(win) {
+    if (win.root.classList.contains("is-minimized")) { win.shape("is-minimized"); }
+    App.closeDrawer();
+    win.editor.focus();
   }
 
   /** Writes a message again that waits in the outbox of the device (see mail-outbox.js): its files come back as files, the uploaded ones by their ids. */
@@ -33,13 +51,14 @@
     var win = open({ model: model, isDraft: true });
     if (win) {
       if (item.files && item.files.length) { addFiles(win, item.files.map(function (f) { return new File([f.blob], f.name, { type: f.type }); })); }
+      if (item.kind === "send") { win.tried = written(win); }   // it may have gone out, without an answer
       win.dirty = true;
     }
     return win;
   }
 
   function reply(messageId, mode) {
-    return App.get("/api/mail/compose/reply?messageId=" + messageId + "&mode=" + mode).then(function (model) { open({ model: model, isReply: true }); }).catch(App.fail);
+    return prepare("/api/mail/compose/reply?messageId=" + messageId + "&mode=" + mode, { isReply: true });
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -49,7 +68,7 @@
     var identities = App.boot.identities;
     if (!identities.length) { App.toast(T("noIdentity"), { error: true }); return null; }
 
-    var win = { opener: doc.activeElement, model: model, draftId: model.draftId || null, attachments: [], dirty: false, sending: false, saving: null, timer: null, uploading: 0 };
+    var win = { opener: doc.activeElement, model: model, key: model.key || newKey(), tried: null, draftId: model.draftId || null, attachments: [], dirty: false, sending: false, saving: null, timer: null, uploading: 0 };
     // A new mail starts with the address of the mailbox that is open, when one may send from it.
     var first = function (test) { return identities.filter(test)[0]; };
     var ofMailbox = function (i) { return i.mailboxId === App.state.mailboxId; };
@@ -142,7 +161,7 @@
     from.addEventListener("change", function () { fillSignatures(win); applySignature(win); markDirty(win); });
 
     win.root = root; win.title = title; win.from = from; win.to = to; win.cc = cc; win.bcc = bcc; win.subject = subject; win.editor = editor;
-    win.attachmentsBox = attachmentsBox; win.signature = signatureSelect; win.status = status; win.send = send; win.footerSend = send;
+    win.attachmentsBox = attachmentsBox; win.signature = signatureSelect; win.status = status; win.send = send; win.body = body; win.controls = [send, attach, signatureSelect, discard];
 
     win.shape = shape;
     doc.getElementById("compose-dock").appendChild(root);
@@ -212,7 +231,12 @@
     node.appendChild(list);
     [["role", "combobox"], ["aria-autocomplete", "list"], ["aria-controls", list.id], ["aria-expanded", "false"]].forEach(function (a) { input.setAttribute(a[0], a[1]); });
     var suggestions = [], active = -1;
-    var api = { node: node, input: input, values: function () { commit(); return values.slice(); } };
+    var api = {
+      node: node, input: input,
+      values: function () { commit(); return values.slice(); },
+      /** The same while somebody is typing: what stands in the field stays there and is no recipient yet. */
+      peek: function () { return input.value.trim() ? values.concat(input.value.trim()) : values.slice(); }
+    };
 
     function render() {
       Array.from(node.querySelectorAll(".chip-item")).forEach(function (c) { c.remove(); });
@@ -238,6 +262,7 @@
     function commit() {
       var text = input.value;
       if (text.trim()) { text.split(/[;,\n]+/).forEach(add); input.value = ""; }
+      suggestions = [];
       hide();
     }
 
@@ -263,16 +288,32 @@
       announce();
     }
 
-    function pick(s) { input.value = ""; add(s.name ? s.name + " <" + s.address + ">" : s.address); hide(); input.focus(); }
+    function pick(s) { input.value = ""; add(s.name ? s.name + " <" + s.address + ">" : s.address); suggestions = []; hide(); input.focus(); }
+
+    function offer(list) {
+      var typed = input.value.trim().toLowerCase();
+      suggestions = list;
+      // The first one is marked, but a whole address is meant as it is typed: "jana@…" is not "maria-jana@…".
+      active = EMAIL.test(typed) ? list.map(function (s) { return s.address.toLowerCase(); }).indexOf(typed) : list.length ? 0 : -1;
+      show();
+    }
+
+    /** What is offered fits what is typed, at every letter: Enter takes the marked one, and the answer for the last letters may still be on its way. */
+    function narrow() {
+      var typed = input.value.trim().toLowerCase();
+      offer(suggestions.filter(function (s) { return typed && ((s.name || "") + " " + s.address).toLowerCase().indexOf(typed) >= 0; }));
+    }
 
     var lookup = App.debounce(function () {
       var q = input.value.trim();
-      if (q.length < 1) { suggestions = []; show(); return; }
-      App.get("/api/mail/contacts?q=" + encodeURIComponent(q)).then(function (result) { suggestions = result || []; active = suggestions.length ? 0 : -1; show(); }).catch(function () { hide(); });
+      if (!q) { return; }
+      var isAsked = function () { return input.value.trim() === q; };   // written on or taken over meanwhile: the answer is about something else
+      App.get("/api/mail/contacts?q=" + encodeURIComponent(q)).then(function (result) { if (isAsked()) { offer(result || []); } }).catch(function () { if (isAsked()) { hide(); } });
     }, 180);
 
     input.addEventListener("input", function () {
-      if (/[;,]\s*$/.test(input.value)) { commit(); } else { lookup(); }
+      markDirty(win);
+      if (/[;,]\s*$/.test(input.value)) { commit(); } else { narrow(); lookup(); }
     });
     input.addEventListener("keydown", function (e) {
       if (e.key === "ArrowDown" && suggestions.length) { e.preventDefault(); active = (active + 1) % suggestions.length; show(); }
@@ -282,7 +323,8 @@
       else if (e.key === "Backspace" && !input.value && values.length) { values.pop(); render(); markDirty(win); }
       else if (e.key === "Escape" && !list.hidden) { e.preventDefault(); hide(); }
     });
-    input.addEventListener("blur", function () { setTimeout(commit, 120); });
+    // Out of the field: what is typed is a recipient. Not when only the window lost the focus, to look the address up somewhere else.
+    input.addEventListener("blur", function () { setTimeout(function () { if (doc.activeElement !== input) { commit(); } }, 120); });
     input.addEventListener("paste", function (e) {
       var pasted = (e.clipboardData || window.clipboardData).getData("text");
       if (/[;,\n]/.test(pasted)) { e.preventDefault(); pasted.split(/[;,\n]+/).forEach(add); }
@@ -381,6 +423,7 @@
   // Attachments
   // ---------------------------------------------------------------------------------------------
   function addFiles(win, files) {
+    if (win.sending) { return; }
     files.forEach(function (file) {
       if (file.size > App.boot.settings.maxUploadMb * 1024 * 1024) { App.toast(T("fileTooLarge").replace("{0}", file.name).replace("{1}", App.boot.settings.maxUploadMb), { error: true }); return; }
       var entry = { id: null, name: file.name, size: file.size, done: false, progress: 0, file: file, pending: false };
@@ -429,7 +472,7 @@
           try { answer = JSON.parse(xhr.responseText); message = answer.error || message; } catch (e) { /* default */ }
           if (xhr.status === 409 && answer && answer.company) { App.company.changed(answer); reject(App.wrongCompany(message)); return; }
           var error = new Error(message);
-          if (xhr.status === 401) { App.signIn(); reject(error); return; }   // no status: the file is not refused, it waits
+          if (xhr.status === 401 || (answer && answer.outdated)) { App.signIn(); reject(error); return; }   // no status: the file is not refused, it waits
           error.status = xhr.status;
           reject(error);
         }
@@ -493,8 +536,13 @@
     win.status.classList.toggle("is-error", !!isError);
   }
 
-  function hasContent(win) {
-    if (win.to.values().length || win.cc.values().length || win.bcc.values().length) { return true; }
+  /** The three fields one after the other. typing: only looked at (chips: peek), for what happens by itself while somebody writes. */
+  function recipients(win, typing) {
+    return [win.to, win.cc, win.bcc].map(function (field) { return typing ? field.peek() : field.values(); });
+  }
+
+  function hasContent(win, typing) {
+    if (recipients(win, typing).some(function (list) { return list.length; })) { return true; }
     if (win.subject.value.trim() || win.attachments.length) { return true; }
     // The body counts when there is more than the signature as it is and the quoted original.
     var clone = win.editor.cloneNode(true);
@@ -502,11 +550,13 @@
     return clone.innerText.trim().length > 0 || !!clone.querySelector("img");
   }
 
-  function buildModel(win) {
+  function buildModel(win, typing) {
+    var people = recipients(win, typing);
     return {
+      key: win.key,
       draftId: win.draftId,
       from: win.from.value,
-      to: win.to.values(), cc: win.cc.values(), bcc: win.bcc.values(),
+      to: people[0], cc: people[1], bcc: people[2],
       subject: win.subject.value,
       html: App.colours.clean(win.editor),   // as written: without what the dark theme lightened
       inReplyTo: win.model.inReplyTo || null,
@@ -518,16 +568,32 @@
     };
   }
 
+  /**
+   * The name of a message, the same at every try to save or to send it: the server knows it again when only its answer got lost, and the message is not sent
+   * twice. Written on after a try, it is another message and gets another name.
+   */
+  function newKey() {
+    return Array.from(window.crypto.getRandomValues(new Uint8Array(16)), function (byte) { return (byte + 256).toString(16).slice(1); }).join("");
+  }
+  function written(win) {
+    return JSON.stringify([win.from.value, recipients(win), win.subject.value, App.colours.clean(win.editor), win.attachments.map(function (a) { return [a.name, a.size]; })]);
+  }
+  function nameTry(win) {
+    var text = written(win);
+    if (win.tried && win.tried !== text) { win.key = newKey(); }
+    win.tried = text;
+  }
+
   /** What the server does not have, or not for certain: a word, a file that waits or is on its way, a draft without an answer. */
   function isUnsaved(win) { return win.dirty || !!win.saving || win.uploading > 0 || pendingEntries(win).length > 0; }
 
   function autosave(win) {
     if (!isUnsaved(win) || win.sending || win.uploading || win.saving || win.leaving || App.other) { return Promise.resolve(); }
-    if (!hasContent(win)) { return Promise.resolve(); }
+    if (!hasContent(win, true)) { return Promise.resolve(); }
     if (App.outbox.isOffline()) { say(win, T("offlineDraftStatus")); return Promise.resolve(); }
     win.dirty = false;
     say(win, T("saving"));
-    win.saving = uploadPending(win).then(function () { return App.post("/api/mail/drafts", buildModel(win)); }).then(function (result) {
+    win.saving = uploadPending(win).then(function () { return App.post("/api/mail/drafts", buildModel(win, true)); }).then(function (result) {
       win.draftId = result.draftId;
       say(win, T("draftSaved"));
       if (App.handlers.reloadList && App.state.query === "" && App.folder(App.state.folderId) && App.folder(App.state.folderId).folder.kind === "Drafts") { App.handlers.reloadList(); }
@@ -535,16 +601,27 @@
     return win.saving;
   }
 
+  /** While a message goes out nothing can be written into it (it would be lost) and it cannot be thrown away. When it did not go, the focus is where it was. */
+  function hold(win, on) {
+    if (on) { win.focus = doc.activeElement; }
+    win.sending = on;
+    win.body.inert = on;
+    win.controls.forEach(function (control) { control.disabled = on; });
+    if (on) { return; }
+    renderAttachments(win);
+    if (win.root.contains(win.focus) && doc.activeElement === doc.body) { win.focus.focus(); }
+  }
+
   function sendWindow(win) {
     if (win.sending || win.uploading) { return; }
-    var recipients = win.to.values().concat(win.cc.values(), win.bcc.values());
-    if (!recipients.length) { say(win, T("addRecipient"), true); win.to.input.focus(); return; }
-    var invalid = recipients.filter(function (r) { return !EMAIL.test(parse(r).address); });
+    var everybody = [].concat.apply([], recipients(win));
+    if (!everybody.length) { say(win, T("addRecipient"), true); win.to.input.focus(); return; }
+    var invalid = everybody.filter(function (r) { return !EMAIL.test(parse(r).address); });
     if (invalid.length) { say(win, App.text("invalidRecipient", invalid[0]), true); return; }
 
     var proceed = function () {
-      win.sending = true;
-      win.send.disabled = true;
+      nameTry(win);
+      hold(win, true);
       say(win, T("sending"));
       win.sent = Promise.resolve(win.saving).then(function () {
         if (App.outbox.isOffline()) { throw new Error("offline"); }   // no status: the connection is gone
@@ -558,7 +635,7 @@
         if (App.handlers.reloadList) { App.handlers.reloadList(); }
       }).catch(function (e) {
         if (App.outbox.isNetworkError(e)) { return queueWindow(win, "send"); }   // kept on the device, sent as soon as the connection is back
-        win.sending = false; win.send.disabled = false;
+        hold(win, false);
         say(win, e.message, true);
         if (e.wrongCompany) { App.fail(e); }   // on a phone the window covers the bar that says so
       });
@@ -581,7 +658,7 @@
       if (!quiet) { App.toast(App.other ? App.text(kind === "send" ? "sentWhenIn" : "savedWhenIn", App.companyName) : kind === "send" ? T("queuedToSend") : T("savedOnDevice")); }
       return true;
     }, function () {
-      win.sending = false; win.send.disabled = false;
+      hold(win, false);
       say(win, T("queueFailed"), true);
       win.queueing = null;
       return false;

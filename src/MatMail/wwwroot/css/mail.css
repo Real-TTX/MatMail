@@ -346,6 +346,7 @@ a.attachment:hover { background: var(--mat-surface-3); text-decoration: none; }
 .compose__title { font-weight: 650; font-size: var(--mat-fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .compose__header-actions { display: inline-flex; flex: none; }
 .compose__body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.compose__body[inert] { opacity: .6; }   /* being sent */
 .compose__row { display: flex; align-items: flex-start; gap: var(--mat-space-2); padding: var(--mat-space-1) var(--mat-space-4); border-bottom: 1px solid var(--mat-border); position: relative; }
 .compose__row[hidden] { display: none; }
 .compose__row > label { flex: none; width: 3.2rem; padding-top: var(--mat-space-2); color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }

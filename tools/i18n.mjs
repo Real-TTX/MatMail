@@ -139,8 +139,11 @@ function* localizerKeys(text) {
   }
 }
 
-// Keys used in code: L["..."], l["..."], _l["..."], TextKey("...") (see localizerKeys), plus sentence-like literals in Services
-// (error messages that pages translate with l[error]) and Permissions descriptions.
+// A sentence: a capital letter, a full stop, blanks. {0} may stand in it; {Name} makes it a message for the log.
+const isSentence = (s) => /^[A-Z][^"{}\\]*[.?!]$/.test(s.replace(/\{\d\}/g, 'X')) && s.includes(' ') && s.length > 12;
+
+// Keys used in code: L["..."], l["..."], _l["..."], TextKey("...") (see localizerKeys), plus sentence-like literals in Services and in
+// the page models (error messages that pages translate with l[error]) and Permissions descriptions.
 function usedKeys() {
   const keys = new Map(); // key -> first file
   const add = (k, f) => { if (k && !keys.has(k)) keys.set(k, f); };
@@ -166,8 +169,17 @@ function usedKeys() {
       const sentence = /"((?:[^"\\\n]|\\.)+)"/g;
       while ((m = sentence.exec(text))) {
         const s = unescapeCSharp(m[1]);
-        if (/^[A-Z][^"{}\\]*[.?!]$/.test(s) && s.includes(' ') && s.length > 12) add(s, file);
+        if (isSentence(s)) add(s, file);
         else if (/Permissions\.cs$/.test(file) && /^[A-Z][A-Za-z ,".’:-]+$/.test(s) && s.includes(' ')) add(s, file);
+      }
+    }
+
+    // A page hands its sentences to helpers that translate them (Gone, Refuse, Fail …) or keeps them in a constant: every one counts, except those that go
+    // into the log or an exception.
+    if (/[\\/]Pages[\\/].*\.cs$/.test(file)) {
+      for (const line of text.split('\n')) {
+        if (/^\s*(\/\/|\*)|\b(log|logger|_log|_logger)\.|Exception\(/.test(line)) continue;
+        for (const literal of line.matchAll(/(?<!\$)"((?:[^"\\]|\\.)+)"/g)) if (isSentence(unescapeCSharp(literal[1]))) add(unescapeCSharp(literal[1]), file);
       }
     }
   }

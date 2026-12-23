@@ -152,9 +152,7 @@ public partial class EditModel(
         dir.LastCheckMessage = check.Message;
         await db.SaveChangesAsync();
 
-        this.Notify(
-            check.Ok ? l["The directory was saved. {0}"].Value.Replace("{0}", check.Message) : l["The directory was saved, but it cannot be used yet: {0}"].Value.Replace("{0}", check.Message),
-            check.Ok ? NoticeKind.Ok : NoticeKind.Warn);
+        this.Notify(l[check.Ok ? "The directory was saved. {0}" : "The directory was saved, but it cannot be used yet: {0}"].Value.Replace("{0}", LogTexts.ShowAll(check.Message, l)), check.Ok ? NoticeKind.Ok : NoticeKind.Warn);
         return RedirectToPage("Index");
     }
 
@@ -176,7 +174,7 @@ public partial class EditModel(
         var probe = new DirectoryConnection { TenantId = Connection?.TenantId ?? 0 };
         Apply(probe, Connection);
         Check = await directories.TestAsync(probe, string.IsNullOrEmpty(Input.BindPassword) ? null : Input.BindPassword, HttpContext.RequestAborted);
-        this.NotifyNow(Check.Ok, Check.Message);
+        this.NotifyNow(Check.Ok, LogTexts.ShowAll(Check.Message, l));
         return Page();
     }
 
@@ -193,7 +191,7 @@ public partial class EditModel(
         DirectoryConnection dir = await db.DirectoryConnections.FirstAsync(d => d.Id == Id);
         DirectorySyncResult result = await provisioner.SyncAsync(dir, HttpContext.RequestAborted);
         await LoadAsync();
-        this.NotifyNow(result.Ok, result.Message + (result.Notes.Count == 0 ? string.Empty : " " + string.Join(" ", result.Notes)));
+        this.NotifyNow(result.Ok, string.Join(" ", result.Notes.Prepend(result.Message).Select(text => LogTexts.ShowAll(text, l))));
         return Page();
     }
 

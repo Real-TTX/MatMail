@@ -53,7 +53,7 @@
                         @if (dir.LastSyncDate is null) { <mm-badge kind="muted">@L["Never"]</mm-badge> }
                         else if (dir.LastSyncOk == false) { <mm-badge kind="danger">@Fmt.Ago(dir.LastSyncDate)</mm-badge> }
                         else { <mm-badge kind="ok">@Fmt.Ago(dir.LastSyncDate)</mm-badge> }
-                        @if (!string.IsNullOrEmpty(dir.LastSyncMessage)) { <small class="mat-muted mat-d-block" title="@dir.LastSyncMessage">@dir.LastSyncMessage</small> }
+                        @if (!string.IsNullOrEmpty(dir.LastSyncMessage)) { <small class="mat-muted mat-d-block" title="@LogTexts.ShowAll(dir.LastSyncMessage, L)">@LogTexts.Show(dir.LastSyncMessage, L)</small> }
                     </div>
                 </td>
                 <td class="mat-table__cell-actions">

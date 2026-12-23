@@ -119,7 +119,7 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
         }
         catch (DirectoryException ex)
         {
-            this.Notify(ex.Message, NoticeKind.Danger);
+            this.Notify(LogTexts.ShowAll(ex.Message, l), NoticeKind.Danger);
             return RedirectToPage(new { Id, Search });
         }
 
@@ -230,7 +230,7 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
         }
         catch (DirectoryException ex)
         {
-            this.NotifyNow(ex.Message, NoticeKind.Danger);
+            this.NotifyNow(LogTexts.ShowAll(ex.Message, l), NoticeKind.Danger);
         }
     }
 

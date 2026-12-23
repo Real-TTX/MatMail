@@ -126,7 +126,7 @@ public sealed class FakeDirectory : IDirectoryClientFactory
         {
             if (directory.Down)
             {
-                throw new DirectoryException($"No connection to {settings.Host}:{settings.Port}.");
+                throw new DirectoryException($"No connection to {settings.Host}:{settings.Port}: Connection refused.");
             }
 
             return Task.CompletedTask;

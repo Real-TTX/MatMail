@@ -105,8 +105,10 @@
   <data name="{0} attachment(s)" xml:space="preserve"><value>{0} Anhang/Anhänge</value></data>
   <data name="{0} belongs to no company here" xml:space="preserve"><value>{0} gehört hier zu keiner Firma</value></data>
   <data name="{0} blocked" xml:space="preserve"><value>{0} gesperrt</value></data>
+  <data name="{0} can sign in again." xml:space="preserve"><value>{0} kann sich wieder anmelden.</value></data>
   <data name="{0} cannot be reached." xml:space="preserve"><value>{0} ist nicht erreichbar.</value></data>
   <data name="{0} cannot be reached. Is the server on and port 445 open?" xml:space="preserve"><value>{0} ist nicht erreichbar. Ist der Server an und Port 445 offen?</value></data>
+  <data name="{0} cannot sign in any more." xml:space="preserve"><value>{0} kann sich nicht mehr anmelden.</value></data>
   <data name="{0} changed server settings: {1}. They apply after a restart." xml:space="preserve"><value>{0} hat Servereinstellungen geändert: {1}. Sie gelten nach einem Neustart.</value></data>
   <data name="{0} could not be deleted from {1}." xml:space="preserve"><value>{0} ließ sich nicht aus {1} löschen.</value></data>
   <data name="{0} created new recovery codes." xml:space="preserve"><value>{0} hat neue Wiederherstellungscodes erstellt.</value></data>

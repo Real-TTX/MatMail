@@ -26,12 +26,12 @@
         {
             <mm-alert kind="@(known.LastSyncOk == false ? "danger" : "ok")" icon="@(known.LastSyncOk == false ? "alert" : "refresh")" title='@L["Last comparison"]'>
                 @Fmt.DateTimeText(known.LastSyncDate)
-                @if (!string.IsNullOrEmpty(known.LastSyncMessage)) { <span> – @known.LastSyncMessage</span> }
+                @if (!string.IsNullOrEmpty(known.LastSyncMessage)) { <span> – @LogTexts.ShowAll(known.LastSyncMessage, L)</span> }
             </mm-alert>
         }
         else if (known.LastCheckOk == false)
         {
-            <mm-alert kind="danger" icon="alert" title='@L["Last check"]'>@known.LastCheckMessage <span class="mat-muted">@Fmt.DateTimeText(known.LastCheckDate)</span></mm-alert>
+            <mm-alert kind="danger" icon="alert" title='@L["Last check"]'>@LogTexts.ShowAll(known.LastCheckMessage, L) <span class="mat-muted">@Fmt.DateTimeText(known.LastCheckDate)</span></mm-alert>
         }
     }
 
@@ -110,7 +110,7 @@
         <mm-form-section title='@L["Test result"]' icon="@(check.Ok ? "check-circle" : "alert")">
             @foreach (string note in check.Notes)
             {
-                <p class="mat-muted">@note</p>
+                <p class="mat-muted">@LogTexts.Show(note, L)</p>
             }
             @if (check.Sample.Count > 0)
             {

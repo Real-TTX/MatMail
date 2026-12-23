@@ -1208,7 +1208,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
 
         string text = await ImportAsync(switchExisting: false, asPlatform: false, "fry", "leela");
 
-        Assert.Contains("No connection", text);
+        Assert.StartsWith("ldap.example.test cannot be reached (Connection refused).", text);
         Assert.Null(await UserAsync("fry"));
     }
 
@@ -1805,6 +1805,47 @@ public sealed class DirectoryPagesTests(PlatformFactory site) : IClassFixture<Pl
         Assert.Contains("handler=Compare", edit);
         Assert.DoesNotContain("handler=Delete", edit);
         Assert.DoesNotContain("handler=Test", edit);
+    }
+
+    [DbFact]
+    public async Task What_a_directory_answers_is_said_in_the_language_of_the_page()
+    {
+        var directory = new FakeDirectory();
+        using WebApplicationFactory<Program> app = site.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<IDirectoryClientFactory>(directory)));
+        long id;
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAsSystem();
+            var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+            Tenant company = (await scope.ServiceProvider.GetRequiredService<TenantService>().CreateAsync("Works", null)).Tenant!;
+            var dir = new DirectoryConnection { TenantId = company.Id, Name = "Works", Host = "ldap.works.test", BaseDn = FakeDirectory.People, LoginAttribute = "uid", DisplayNameAttribute = "cn", EmailAttribute = "mail" };
+            db.DirectoryConnections.Add(dir);
+            await db.SaveChangesAsync();
+            id = dir.Id;
+            db.Users.Add(new User { TenantId = company.Id, Username = "gone", DisplayName = "Gone", DirectoryId = id, DirectoryDn = "uid=gone," + FakeDirectory.People });
+            await db.SaveChangesAsync();
+
+            long role = await db.Roles.IgnoreQueryFilters().Where(r => r.TenantId == company.Id && r.Name == TenantService.AdministratorRoleName).Select(r => r.Id).SingleAsync();
+            Assert.Null((await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(
+                new UserInput { Username = "clerk", DisplayName = "Clerk", Password = PlatformFactory.AdminPassword, RoleIds = [role], CreateMailbox = false }, company.Id)).Error);
+        }
+
+        HttpClient browser = app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+        browser.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", "de-DE");
+        await SignIn.PostAsync(browser, "/Account/Login", "/Account/Login", new Dictionary<string, string> { ["Input.LoginName"] = "clerk", ["Input.Password"] = PlatformFactory.AdminPassword });
+        string page = $"/Admin/Directories/Edit?id={id}";
+        async Task<string> CompareAsync() => WebUtility.HtmlDecode(await (await SignIn.PostAsync(browser, page, page + "&handler=Compare", [])).Content.ReadAsStringAsync());
+
+        Assert.Contains("Abgeglichene Personen: 1. Aktualisiert: 0. Gesperrt: 1. Wieder zugelassen: 0. gone kann sich nicht mehr anmelden.", await CompareAsync());
+        directory.Down = true;
+        Assert.Contains("Der Abgleich hat nicht geklappt: ldap.works.test ist nicht erreichbar (Connection refused).", await CompareAsync());
+        Assert.Contains("ldap.works.test ist nicht erreichbar (Connection refused).", WebUtility.HtmlDecode(await browser.GetStringAsync($"/Admin/Directories/Import?id={id}")));
+        foreach (string address in new[] { page, "/Admin/Directories" })
+        {
+            string html = await browser.GetStringAsync(address);
+            Assert.Contains("Der Abgleich hat nicht geklappt", html);
+            Assert.DoesNotContain("Not compared", html);
+        }
     }
 }
 

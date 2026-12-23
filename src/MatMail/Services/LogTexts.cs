@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using MatMail.Directories;
 using Microsoft.Extensions.Localization;
 using static MatMail.Services.Texts;
 
@@ -90,9 +91,17 @@ public static partial class LogTexts
         (MailboxService.NoDomainYet, MailboxService.NoDomainYet),
         (MailboxService.AddressTaken, MailboxService.AddressTaken),
         (AccountNames.AddressSignsIn, AccountNames.AddressSignsIn),
+        (AccountNames.EmailTaken, AccountNames.EmailTaken),
+        (AccountNames.EmailInvalid, AccountNames.EmailInvalid),
+        (AccountNames.UsernameTaken, AccountNames.UsernameTaken),
+        (AccountNames.UsernameInvalid, AccountNames.UsernameInvalid),
+        (DirectoryProvisioner.NoUsableName, DirectoryProvisioner.NoUsableName),
+        (DirectoryProvisioner.NotStorable, DirectoryProvisioner.NotStorable),
         ("{0:text} is not a domain of the tenant.", TextKey("{0} is not a domain of the company.")),
         ("What the directory '{0}' says of '{1}' could not be saved.", TextKey("The details of {1} from the directory {0} could not be saved.")),
         ("{0:text} users compared: {1} updated, {2} blocked, {3} let in again.", TextKey("People compared: {0}. Updated: {1}. Locked: {2}. Let in again: {3}.")),
+        ("{0:text} cannot sign in any more.", TextKey("{0} cannot sign in any more.")),
+        ("{0:text} can sign in again.", TextKey("{0} can sign in again.")),
         ("Not compared: {0:text}", TextKey("The comparison did not work: {0}")),
         ("Connected to {0}:{1} (anonymously): {2} people can sign in.", TextKey("{0} answers without an account. People who can sign in: {2}.")),
         ("Connected to {0}:{1} as {2}: {3} people can sign in.", TextKey("{0} answers. People who can sign in: {3}.")),
@@ -393,6 +402,9 @@ public static partial class LogTexts
         Lines(stored, null, answers);
         return answers.Count == 0 ? null : string.Join("\n", answers.Distinct());
     }
+
+    /// <summary>Both in one line, for a notice above the page: whoever tries a connection needs the reason, too.</summary>
+    public static string ShowAll(string? stored, IStringLocalizer l) => Answer(stored) is { } answer ? $"{Show(stored, l).TrimEnd('.')} ({answer.TrimEnd('.')})." : Show(stored, l);
 
     /// <summary>Whether the list knows the whole sentence, not only a part of it.</summary>
     internal static bool Knows(string stored) => Array.Exists(Templates, t => t.Match(stored) is not null);

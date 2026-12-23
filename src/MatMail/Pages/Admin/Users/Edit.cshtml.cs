@@ -108,7 +108,7 @@ public class EditModel(
             Phone = Account.Phone,
             Mobile = Account.Mobile,
             Fax = Account.Fax,
-            MustChangePassword = Account.MustChangePassword,
+            MustChangePassword = Account is { MustChangePassword: true, HasPassword: true },
             IsActive = Account.IsActive,
             RoleIds = Person.RoleIds.ToArray(),
         };

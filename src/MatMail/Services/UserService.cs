@@ -106,7 +106,7 @@ public sealed class UserService
         EmailMissing or AccountNames.EmailInvalid or AccountNames.EmailTaken => nameof(UserInput.Email),
         AccountNames.UsernameTaken or AccountNames.UsernameInvalid or DirectoryUsername => nameof(UserInput.Username),
         ContactInvalid => nameof(UserInput.ContactEmail),
-        SignInService.PasswordTooShortMessage or DirectoryPasswordMessage => nameof(UserInput.Password),
+        SignInService.PasswordTooShortMessage or DirectoryPasswordMessage or ExternalSignInService.PasswordFirst => nameof(UserInput.Password),
         MailboxService.NoDomainYet or MailboxService.NotOurDomain or MailboxService.ForeignDomain or MailboxService.AddressTaken or MailboxService.HasMailbox
             or AccountNames.AddressSignsIn or MailboxWaits or MailboxWaitsForSomebody => nameof(UserInput.PrimaryAddress),
         _ => null,
@@ -272,6 +272,7 @@ public sealed class UserService
             // The password of somebody who signs in through a directory is the directory's: a hash set here would never be asked for.
             : inDirectory ? DirectoryPasswordMessage
             : SignInService.ValidatePasswordStrength(input.Password);
+        error ??= input.MustChangePassword && !inDirectory && !passwordChanged && !user.HasPassword ? ExternalSignInService.PasswordFirst : null;   // they could not change what they do not have
         error ??= await CheckChangedNamesAsync(user, after.Email, after.Username);
         if (error is not null)
         {

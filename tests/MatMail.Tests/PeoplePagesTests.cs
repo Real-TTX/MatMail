@@ -620,6 +620,28 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
         Assert.Equal("Eine Rolle mit diesem Namen existiert bereits.", ErrorAt(await PageAsync(await third.With("Input.Name", "Benutzer").SendAsync(company.Browser)), "Name"));
     }
 
+    /// <summary>Whoever has no password here would be led to a page that has no form for them, whatever they open.</summary>
+    [DbFact]
+    public async Task Nobody_has_to_change_a_password_they_do_not_have()
+    {
+        Company company = await CompanyAsync();
+        User karl = await PersonAsync(company.Id, $"karl@{company.Domain}", "Karl");
+        await WorkAsync((_, db) => db.Users.IgnoreQueryFilters().Where(u => u.Id == karl.Id).ExecuteUpdateAsync(set => set.SetProperty(u => u.PasswordHash, string.Empty).SetProperty(u => u.ExternalSubject, "sub-karl")));
+        string page = $"/Admin/Users/Edit?id={karl.Id}";
+        async Task<PageForm> TickedAsync() => (await FormAsync(company.Browser, page)).With("Input.MustChangePassword", "true");
+
+        Assert.Equal("Set a password first.", ErrorAt(await PageAsync(await (await TickedAsync()).SendAsync(company.Browser)), "Password"));
+        Assert.False((await UserAsync(karl.Email!))!.MustChangePassword);
+
+        Assert.Equal("/Admin/Users", Target(await (await TickedAsync()).With("Input.Password", "Another-Pw-123").SendAsync(company.Browser)));
+        Assert.True((await UserAsync(karl.Email!))!.MustChangePassword);
+
+        // whoever was ticked before this was refused: the box is empty, and the next change is saved
+        await WorkAsync((_, db) => db.Users.IgnoreQueryFilters().Where(u => u.Id == karl.Id).ExecuteUpdateAsync(set => set.SetProperty(u => u.PasswordHash, string.Empty)));
+        Assert.Equal("/Admin/Users", Target(await (await FormAsync(company.Browser, page)).With("Input.DisplayName", "Karl Ohne").SendAsync(company.Browser)));
+        Assert.False((await UserAsync(karl.Email!))!.MustChangePassword);
+    }
+
     // ---- mailboxes -------------------------------------------------------------------------------------------------------------------------
 
     [DbFact]

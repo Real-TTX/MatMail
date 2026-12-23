@@ -95,7 +95,7 @@ MatPlatformSettings platform = builder.AddMatPlatform<MailPlatform>(
     {
         options.DefaultLanguage = config.Display.Culture.StartsWith("de", StringComparison.OrdinalIgnoreCase) ? "de" : "en";
 
-        // The bindings and what MatIdentity said about people outlive a restart, and whoever runs the platform connects by hand where no Mattiverse does.
+        // What MatIdentity said about people outlives a restart, and whoever runs the platform sees what MatMail is connected with.
         options.DataDirectory = dataDir;
         options.ConnectionsAccess = http => Task.FromResult(http.User.HasClaim(AppClaims.SystemAdmin, "1"));
     });

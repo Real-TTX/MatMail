@@ -240,8 +240,8 @@ already in place.
 | ![Install the app, turn on notifications for this device, choose the mailboxes](docs/images/account-app.png) | ![Without a connection: the message waits in the outbox on the device](docs/images/mail-offline.png) |
 
 MatMail installs like an app (PWA) and opens in a window of its own. Without a connection it still
-opens; what you write – with attachments – waits in an outbox on the device and goes out as soon as
-you are back online. New mail can be announced on every device you turn notifications on for (Web
+opens; what you write – with attachments – is kept on the device while you write, even when the
+browser closes, and goes out as soon as you are back online. New mail can be announced on every device you turn notifications on for (Web
 Push; it needs https, and on an iPhone the app on the home screen).
 
 ### Plain text in, HTML out
@@ -509,7 +509,8 @@ dotnet test MatMail.slnx      # see "Development"
 
 None of these is needed to start. The settings live in `/data/config/app.json`; *Platform → Server
 settings* edits the ones you need. Every value of the file can also be set as an environment variable
-`MATMAIL__Section__Key` on the `matmail` service, which then wins over the file:
+`MATMAIL__Section__Key` on the `matmail` service, which then wins over the file (*Server settings* shows
+it and does not change it):
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -529,6 +530,7 @@ settings* edits the ones you need. Every value of the file can also be set as an
 | `MATMAIL_DATA` | `/data` | data directory |
 | `MAT_PUBLIC_URL` | – | the address of the web interface (`https://mail.example.com`): links in messages of MatMail lead there. Without it MatMail remembers the public address a platform administrator opens it under |
 | `MAT_API_KEY` | – | the key of the platform API (`X-Api-Key` on `/api/state`, `/api/configure`, `/api/actions`); without it only a token of MatIdentity is accepted. Mattiverse sets it |
+| `MAT_FRAME_ANCESTORS` | – | the sites that may show MatMail in a frame, as addresses without a path, separated by spaces (`https://home.example.com`). Name only sites you trust. Mattiverse sets it to its own |
 | `MATIDENTITY_AUTHORITY` | – | the address of MatIdentity (`https://id.example.com`): set = the web sign-in goes through MatIdentity, see *The Mat platform* below |
 | `MATIDENTITY_CLIENT_ID` | `matmail` | the client of MatMail in MatIdentity (also the audience of the tokens `/api` accepts) |
 | `MATIDENTITY_CLIENT_SECRET` | – | its secret |
@@ -609,6 +611,7 @@ knowing it beforehand; nothing of it is needed to run MatMail on its own. It loo
 | `GET /api/state`, `/api/state/{key}` | key or token | the tiles: companies, people, mailboxes, domains, messages, storage used, outgoing mail waiting and given up, unassigned mail, external accounts and those with errors, last received, last sent, last backup |
 | `GET`/`PUT /api/configure` | key or token | nine server settings of `app.json` (the same as *Server settings*, they apply after a restart): host name, language, time zone, largest message, largest upload, direct delivery, emptying trash and junk, the days of the transfer log |
 | `POST /api/actions/fetchMail`, `/retryQueue` | key or token | fetch all external accounts now; send everything waiting or given up in the outgoing queue again |
+| `GET /api/connections` | key or token | what MatMail uses of other apps (MatIdentity) and whether it is connected. `/api/bindings`, `/api/widgets` and `/api/quotas` belong to the contract too, but MatMail offers nothing there. So it makes no use of `MAT_INTERNAL_URL` either |
 
 The key is `MAT_API_KEY` in the header `X-Api-Key`; with MatIdentity configured, an access token of MatIdentity for the audience
 `matmail` works too. Changes through the API are written to the activity log with the caller.
@@ -633,7 +636,8 @@ there and the variables to set here, and decides where new people go. Both need 
 - **Mail programs** sign in as before, with the password of the account here or an app password. Whoever came in through MatIdentity has
   no password here: an app password works for them, or an administrator sets one.
 
-Without `MATIDENTITY_AUTHORITY` nothing of this shows. MatMail is a mail server itself: it does not read the `MATSMTP_*` variables of the
+Without `MATIDENTITY_AUTHORITY` everybody signs in with a password, and *Platform → Connections* shows what to set. The variables are the
+only way to connect MatIdentity: Mattiverse sets them by itself, without it you do. MatMail is a mail server itself: it does not read the `MATSMTP_*` variables of the
 platform.
 
 ### Directories in detail
@@ -743,6 +747,7 @@ so a restore can never make it unreachable.
 /data
 ├─ config/         app.json – what Server settings edits
 ├─ keys/           DataProtection keys (sessions, stored passwords, authenticator secrets)
+├─ matplatform/    the role MatIdentity gave each person at the last sign-in
 ├─ certs/          the TLS certificate: self-signed on the first start, or your own
 ├─ backups/        the default folder for backups, and the copies made before a restore
 ├─ restore/        a request for a restore, uploaded backups, how the last restore ended

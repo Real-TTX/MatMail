@@ -55,7 +55,9 @@
   function initBusy() {
     doc.addEventListener("submit", function (e) {
       var form = e.target;
-      if (!(form instanceof HTMLFormElement) || form.hasAttribute("data-no-busy") || form.method === "dialog" || form.id.indexOf("-form") > 0) { return; }
+      if (!(form instanceof HTMLFormElement) || form.hasAttribute("data-no-busy")) { return; }
+      // As attributes: with a field that has the name "id" or "method" the property of the form is that field.
+      if (form.getAttribute("method") === "dialog" || (form.getAttribute("id") || "").indexOf("-form") > 0) { return; }
       if (e.defaultPrevented) { return; }
       var submitter = e.submitter;
       setTimeout(function () {

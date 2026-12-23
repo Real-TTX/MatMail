@@ -177,7 +177,8 @@
   // Signing out: what the app kept for this person goes, and the device stops getting their notifications.
   doc.addEventListener("submit", function (event) {
     var form = event.target;
-    if (!form || form.tagName !== "FORM" || !form.action || !/\/account\/logout$/i.test(new URL(form.action, location.href).pathname)) { return; }
+    var action = form && form.tagName === "FORM" ? form.getAttribute("action") : null;   // not form.action: with a field of that name it is the field
+    if (!action || !/\/account\/logout$/i.test(new URL(action, location.href).pathname)) { return; }
     if (navigator.serviceWorker && navigator.serviceWorker.controller) { navigator.serviceWorker.controller.postMessage({ type: "forget" }); }
     if (!push.supported || Notification.permission !== "granted") { return; }
     event.preventDefault();

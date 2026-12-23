@@ -83,6 +83,12 @@
     } else if (body !== undefined && body !== null) {
       headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(body);
+      // The server hangs up on more than that (WebServerSetup): it would look like a lost connection, and be tried again for ever.
+      if (App.boot && new Blob([init.body]).size > (App.boot.settings.maxUploadMb + 4) * 1024 * 1024) {
+        var tooLarge = new Error(App.T("messageTooLarge"));
+        tooLarge.status = 413;
+        return Promise.reject(tooLarge);
+      }
     }
     // Neither of these two errors has a status: nothing is refused, it goes on with the connection, or after signing in.
     return fetch(url, init).catch(function () { throw new Error(App.T("noAnswer")); }).then(function (response) {
@@ -155,12 +161,6 @@
     button.appendChild(App.icon(name));
     if (onClick) { button.addEventListener("click", onClick); }
     return button;
-  };
-
-  App.esc = function (value) {
-    return String(value === null || value === undefined ? "" : value).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
   };
 
   App.debounce = function (fn, wait) {

@@ -7,7 +7,11 @@
   var doc = document;
   var T = App.T;
   var windows = [];
-  var EMAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
+  // The rule of the server (MailAddresses.IsValid): an address it would refuse is marked while it is written, not when the message goes out.
+  var EMAIL = (function () {
+    var atom = "[\\p{L}\\p{Nd}!#$%&'*+\\-/=?^_`{|}~]+", label = "[\\p{L}\\p{Nd}](?:[\\p{L}\\p{Nd}\\-]{0,61}[\\p{L}\\p{Nd}])?";
+    return new RegExp("^(?=[^@]{1,64}@.{1,253}$)" + atom + "(?:\\." + atom + ")*@(?:localhost|" + label + "(?:\\." + label + ")+)$", "iu");
+  })();
 
   App.compose = { setup: setup, open: open, openDraft: openDraft, reply: reply, openFromOutbox: openFromOutbox, isOpen: function () { return windows.length > 0; }, keepAll: keepAll, resume: resume };
 
@@ -45,16 +49,20 @@
     win.editor.focus();
   }
 
-  /** Writes a message again that waits in the outbox of the device (see mail-outbox.js): its files come back as files, the uploaded ones by their ids. */
+  /**
+   * Writes a message again that waits in the outbox of the device (see mail-outbox.js): its files come back as files, the uploaded ones by their ids. The
+   * item becomes the copy of the window (keepCopy): it is never nowhere.
+   */
   function openFromOutbox(item) {
     var model = Object.assign({}, item.model, { attachments: item.uploaded || [] });
     var win = open({ model: model, isDraft: true });
     if (win) {
       if (item.files && item.files.length) { addFiles(win, item.files.map(function (f) { return new File([f.blob], f.name, { type: f.type }); })); }
       if (item.kind === "send") { win.tried = written(win); }   // it may have gone out, without an answer
-      win.dirty = true;
+      win.copy = item.id;
+      markDirty(win);
     }
-    return win;
+    return win ? keepCopy(win) : Promise.resolve();
   }
 
   function reply(messageId, mode) {
@@ -68,7 +76,11 @@
     var identities = App.boot.identities;
     if (!identities.length) { App.toast(T("noIdentity"), { error: true }); return null; }
 
-    var win = { opener: doc.activeElement, model: model, key: model.key || newKey(), tried: null, draftId: model.draftId || null, attachments: [], dirty: false, sending: false, saving: null, timer: null, uploading: 0 };
+    var win = {
+      opener: doc.activeElement, model: model, key: model.key || newKey(), tried: null, draftId: model.draftId || null, attachments: [], dirty: false, sending: false, saving: null, timer: null, uploading: 0,
+      name: "matmail-window-" + newKey(), changes: 0, copy: null, copied: 0, copying: Promise.resolve()   // what is on this device: see keepCopy
+    };
+    win.letGo = App.outbox.hold(win.name);
     // A new mail starts with the address of the mailbox that is open, when one may send from it.
     var first = function (test) { return identities.filter(test)[0]; };
     var ofMailbox = function (i) { return i.mailboxId === App.state.mailboxId; };
@@ -91,6 +103,8 @@
     function relabel(button, label) { button.setAttribute("aria-label", label); button.setAttribute("data-tip", label); }
 
     var close = App.iconButton("x", T("saveAndClose"), function () { closeWindow(win, true); });
+    [minimize, maximize, close].forEach(function (button) { button.setAttribute("data-tip-place", "below"); });   // the window cuts off what stands over its edge
+    close.setAttribute("data-tip-align", "end");
     var header = App.el("header", { class: "compose__header" }, [title, App.el("span", { class: "compose__header-actions" }, [minimize, maximize, close])]);
     header.addEventListener("click", function (e) { if (e.target === header || e.target === title) { shape("is-minimized"); } });
 
@@ -145,6 +159,7 @@
     var send = App.el("button", { type: "button", class: "mat-btn mat-btn--primary compose__send" }, [App.el("span", { text: T("send") })]);
     var attach = App.iconButton("paperclip", T("attachFiles"), function () { fileInput.click(); }, "compose__attach");
     var discard = App.iconButton("trash", T("discardDraft"), function () { discardWindow(win); }, "compose__discard");
+    discard.setAttribute("data-tip-align", "end");
     var status = App.el("span", { class: "compose__status", role: "status" });
     var footer = App.el("footer", { class: "compose__footer" }, [send, attach, signatureSelect, App.el("span", { class: "compose__spacer" }), status, discard]);
 
@@ -246,7 +261,7 @@
       values.forEach(function (value, index) {
         var parsed = parse(value);
         var chip = App.el("span", { class: "chip-item" + (EMAIL.test(parsed.address) ? "" : " is-invalid"), title: parsed.address }, [
-          App.el("span", { text: parsed.name || parsed.address })
+          App.el("span", { text: /@/.test(parsed.name) ? parsed.address : parsed.name || parsed.address })   // a name that looks like an address hides the real one
         ]);
         var remove = App.el("button", { type: "button", class: "chip-item__remove", "aria-label": T("remove") + ": " + (parsed.name || parsed.address) }, [App.icon("x")]);
         remove.addEventListener("click", function () { values.splice(index, 1); render(); markDirty(win); input.focus(); });
@@ -256,7 +271,7 @@
     }
 
     function add(value) {
-      var text = value.trim().replace(/[;,]+$/, "");
+      var text = value.replace(/[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, "").trim().replace(/[;,]+$/, "");   // copied along from a page, and seen by nobody
       if (!text) { return; }
       if (!values.some(function (v) { return parse(v).address.toLowerCase() === parse(text).address.toLowerCase(); })) { values.push(text); }
       render(); markDirty(win);
@@ -264,7 +279,7 @@
 
     function commit() {
       var text = input.value;
-      if (text.trim()) { text.split(/[;,\n]+/).forEach(add); input.value = ""; }
+      if (text.trim()) { split(text).forEach(add); input.value = ""; }
       suggestions = [];
       hide();
     }
@@ -291,7 +306,7 @@
       announce();
     }
 
-    function pick(s) { input.value = ""; add(s.name ? s.name + " <" + s.address + ">" : s.address); suggestions = []; hide(); input.focus(); }
+    function pick(s) { input.value = ""; add(s.name ? quoted(s.name) + " <" + s.address + ">" : s.address); suggestions = []; hide(); input.focus(); }
 
     function offer(list) {
       var typed = input.value.trim().toLowerCase();
@@ -330,7 +345,7 @@
     input.addEventListener("blur", function () { setTimeout(function () { if (doc.activeElement !== input) { commit(); } }, 120); });
     input.addEventListener("paste", function (e) {
       var pasted = (e.clipboardData || window.clipboardData).getData("text");
-      if (/[;,\n]/.test(pasted)) { e.preventDefault(); pasted.split(/[;,\n]+/).forEach(add); }
+      if (/[;,\n]/.test(pasted)) { e.preventDefault(); split(pasted).forEach(add); }
     });
     node.addEventListener("click", function (e) { if (e.target === node) { input.focus(); } });
 
@@ -339,10 +354,19 @@
     return api;
   }
 
+  /** Name and address of a recipient, read as the server reads them (ComposeService.ParseAddress): the address is what stands in the last angle brackets. */
   function parse(value) {
-    var match = /^\s*(?:"?([^"<]*)"?\s*)?<([^>]+)>\s*$/.exec(value);
-    return match ? { name: (match[1] || "").trim(), address: match[2].trim() } : { name: "", address: value.trim() };
+    var text = value.trim(), open = text.slice(-1) === ">" ? text.lastIndexOf("<") : -1;
+    var name = text.slice(0, Math.max(0, open)).trim();
+    var address = (open < 0 ? text : text.slice(open + 1, -1)).trim().replace(/^mailto:/i, "");
+    return { name: /^"[^]*"$/.test(name) ? name.slice(1, -1).replace(/\\([^])/g, "$1") : name, address: address };
   }
+
+  /** A name as it stands in front of an address: in quotation marks when it has signs of its own meaning there. */
+  function quoted(name) { return /["\\<>()[\]:;@,]/.test(name) ? '"' + name.replace(/["\\]/g, "\\$&") + '"' : name; }
+
+  /** The recipients of a list: "Doe, John" <john@example.com> is one of them. */
+  function split(text) { return text.match(/(?:"(?:\\[^]|[^"\\])*"|[^;,\n])+/g) || []; }
 
   // ---------------------------------------------------------------------------------------------
   // Signature
@@ -448,11 +472,12 @@
   }
 
   /**
-   * No connection (or it went), the session has ended, or another company is open by now: the file is kept and goes up with the message. Anything else is
-   * the server saying no: the file is taken off the message, and that is said.
+   * Only when the server says no to this file it is taken off the message, and that is said. No connection, a session that has ended, another company that is
+   * open by now, a server that starts again or has too much to do: the file is kept and goes up with the message.
    */
   function notUploaded(win, entry, error) {
-    if (App.outbox.isNetworkError(error) || error.wrongCompany) { keepForLater(entry); }
+    var refused = error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429 && !error.wrongCompany;
+    if (!refused) { keepForLater(entry); }
     else { win.attachments = win.attachments.filter(function (a) { return a !== entry; }); App.toast(entry.name + ": " + error.message, { error: true }); }
     markDirty(win);
   }
@@ -539,7 +564,7 @@
   // ---------------------------------------------------------------------------------------------
   // Model, drafts, sending
   // ---------------------------------------------------------------------------------------------
-  function markDirty(win) { win.dirty = true; say(win, win.warning || "", !!win.warning); }
+  function markDirty(win) { win.dirty = true; win.changes++; say(win, win.warning || "", !!win.warning); }
 
   /** The line at the foot of a window; why something did not go stands on a line of its own above the buttons, on every screen. */
   function say(win, text, isError) {
@@ -599,18 +624,69 @@
   function isUnsaved(win) { return win.dirty || !!win.saving || win.uploading > 0 || pendingEntries(win).length > 0; }
 
   function autosave(win) {
-    if (!isUnsaved(win) || win.sending || win.uploading || win.saving || win.leaving || App.other) { return Promise.resolve(); }
-    if (!hasContent(win, true)) { return Promise.resolve(); }
-    if (App.outbox.isOffline()) { say(win, T("offlineDraftStatus")); return Promise.resolve(); }
+    if (!isUnsaved(win) || win.sending || win.uploading || win.saving || win.leaving) { return Promise.resolve(); }
+    if (!hasContent(win, true)) { return dropCopy(win); }
+    if (App.other) { return keepCopy(win); }
+    if (App.outbox.isOffline()) { say(win, T("offlineDraftStatus")); return keepCopy(win); }
     win.dirty = false;
     say(win, T("saving"));
     win.saving = uploadPending(win).then(function () { return App.post("/api/mail/drafts", buildModel(win, true)); }).then(function (result) {
       win.draftId = result.draftId;
       say(win, T("draftSaved"));
+      if (!win.dirty) { dropCopy(win); }
       if (App.handlers.reloadList && App.state.query === "" && App.folder(App.state.folderId) && App.folder(App.state.folderId).folder.kind === "Drafts") { App.handlers.reloadList(); }
-    }).catch(function (e) { win.dirty = true; if (App.outbox.isNetworkError(e)) { say(win, T("offlineDraftStatus")); } else { say(win, e.message, true); } }).then(function () { win.saving = null; });
+    }).catch(function (e) {
+      win.dirty = true;
+      if (App.outbox.isNetworkError(e)) { say(win, T("offlineDraftStatus")); } else { say(win, e.message, true); }
+      return keepCopy(win);
+    }).then(function () { win.saving = null; });
     return win.saving;
   }
+
+  // ---------------------------------------------------------------------------------------------
+  // On this device
+  // ---------------------------------------------------------------------------------------------
+  /** A message as the outbox keeps it. The ids of the files that are here come from the outbox, when it has uploaded them. */
+  function parcel(win, typing) {
+    var uploaded = win.attachments.filter(function (a) { return a.id && !a.file; }).map(function (a) { return { id: a.id, fileName: a.name, size: a.size }; });
+    return {
+      model: Object.assign(buildModel(win, typing), { attachmentIds: uploaded.map(function (a) { return a.id; }) }),
+      files: win.attachments.filter(function (a) { return a.file; }).map(function (a) { return { name: a.name, type: a.file.type, blob: a.file, uploadedId: a.id, uploadedDate: a.uploadedDate }; }),
+      uploaded: uploaded
+    };
+  }
+
+  /**
+   * A copy on this device of what the server does not have yet: a browser can close without asking, above all on a phone. It belongs to the window as long as
+   * that is open; after that it is a draft in the outbox like any other. Written only when there is something new.
+   */
+  function keepCopy(win) {
+    if (win.copied === win.changes) { return win.copying; }
+    var changes = win.copied = win.changes, item = parcel(win, true);
+    win.copying = win.copying.then(function () { return App.outbox.add("draft", item.model, item.files, item.uploaded, win.copy, win.name); }).then(function (id) { win.copy = id; }, function () {
+      if (win.copied === changes) { win.copied = 0; }
+      if (App.outbox.isOffline()) { say(win, T("queueFailed"), true); }
+    });
+    return win.copying;
+  }
+
+  /** The server has it, or nobody wants it any more. */
+  function dropCopy(win) {
+    win.copying = win.copying.then(function () {
+      var id = win.copy;
+      win.copy = null;
+      win.copied = 0;
+      return id ? App.outbox.remove(id) : null;
+    }).catch(function () { /* it is saved as a draft at the next start: too much, not too little */ });
+    return win.copying;
+  }
+
+  /** The page is out of sight, or the connection is gone: from here on the browser may end at any moment. */
+  function keepCopies() {
+    windows.forEach(function (win) { if (isUnsaved(win) && !win.sending && !win.leaving && hasContent(win, true)) { keepCopy(win); } });
+  }
+  doc.addEventListener("visibilitychange", function () { if (doc.visibilityState === "hidden") { keepCopies(); } });
+  window.addEventListener("offline", keepCopies);
 
   /** While a message goes out nothing can be written into it (it would be lost) and it cannot be thrown away. When it did not go, the focus is where it was. */
   function hold(win, on) {
@@ -661,10 +737,9 @@
    */
   function queueWindow(win, kind, quiet) {
     if (win.queueing) { return win.queueing; }   // closed, and the page leaves at the same moment: kept once
-    var files = win.attachments.filter(function (a) { return a.file; }).map(function (a) { return { name: a.name, type: a.file.type, blob: a.file, uploadedId: a.id, uploadedDate: a.uploadedDate }; });
-    var uploaded = win.attachments.filter(function (a) { return a.id && !a.file; }).map(function (a) { return { id: a.id, fileName: a.name, size: a.size }; });
-    var model = Object.assign(buildModel(win), { attachmentIds: uploaded.map(function (a) { return a.id; }) });   // the ids of the files come from the outbox
-    win.queueing = App.outbox.add(kind, model, files, uploaded).then(function () {
+    var item = parcel(win);
+    win.queueing = win.copying.then(function () { return App.outbox.add(kind, item.model, item.files, item.uploaded, win.copy); }).then(function () {
+      win.copy = null;   // it is no copy any more, and stays when the window goes
       closeWindow(win, false);
       if (!quiet) { App.toast(App.other ? App.text(kind === "send" ? "sentWhenIn" : "savedWhenIn", App.companyName) : kind === "send" ? T("queuedToSend") : T("savedOnDevice")); }
       return true;
@@ -691,7 +766,7 @@
     win.leaving = true;   // no draft goes to the server any more
     win.attachments.forEach(function (a) { if (!a.done && a.request) { a.request.abort(); } });
     return settled(win).then(function () {
-      if (windows.indexOf(win) < 0 || !hasContent(win) || !isUnsaved(win)) { return true; }   // hasContent first: it takes over an address that is only typed
+      if (windows.indexOf(win) < 0 || !hasContent(win) || !isUnsaved(win)) { return dropCopy(win).then(function () { return true; }); }   // hasContent first: it takes over an address that is only typed
       return queueWindow(win, "draft", true);
     }).then(function (kept) { win.leaving = false; return kept; });
   }
@@ -716,6 +791,7 @@
     clearInterval(win.timer);
     win.root.remove();
     windows = windows.filter(function (w) { return w !== win; });
+    dropCopy(win).then(win.letGo);
     if (held && !App.focus(win.opener)) { App.handlers.focusBack(); }
   }
 

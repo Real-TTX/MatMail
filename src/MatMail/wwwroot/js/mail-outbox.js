@@ -15,7 +15,7 @@
   /** Items waiting for the signed-in user (kept up to date for the folder list). here: those of the company this page shows. */
   var state = { count: 0, here: 0, failed: 0 };
 
-  App.outbox = { add: add, list: list, edit: edit, remove: remove, flush: flush, state: state, refresh: refresh, say: say, isOffline: isOffline, isNetworkError: isNetworkError, isStillThere: isStillThere, open: openDialog };
+  App.outbox = { add: add, hold: hold, list: list, edit: edit, remove: remove, flush: flush, state: state, refresh: refresh, say: say, isOffline: isOffline, isNetworkError: isNetworkError, isStillThere: isStillThere, open: openDialog };
 
   function isOffline() { return navigator.onLine === false; }
 
@@ -60,40 +60,62 @@
   }
 
   /**
-   * Keeps a message: kind "send" or "draft", the model of the compose window, the files that are not on the server yet and the
-   * attachments that are (their names, for when the message is opened again).
+   * Keeps a message: kind "send" or "draft", the model of the compose window, the files that are not on the server yet and the attachments that are (their
+   * names, for when the message is opened again). id: the item it takes the place of. holder: the window that is still open for it.
    */
-  function add(kind, model, files, uploaded) {
+  function add(kind, model, files, uploaded, id, holder) {
     var item = {
-      userId: userId(), companyId: App.companyId, companyName: App.companyName, kind: kind, created: new Date().toISOString(),
-      model: model, files: files || [], uploaded: uploaded || [], error: null
+      userId: userId(), companyId: App.companyId, companyName: App.companyName, kind: kind, created: new Date().toISOString(), error: null,
+      model: model, files: files || [], uploaded: uploaded || [], holder: holder || null
     };
+    if (id) { item.id = id; }
     return run("readwrite", function (store, done) {
-      var request = store.add(item);
+      var request = store.put(item);
       request.onsuccess = function () { done(request.result); };
-    }).then(function (id) { return changed().then(function () { return id; }); });
+    }).then(function (saved) { return changed().then(function () { return saved; }); });
+  }
+
+  /**
+   * The windows in which something is written, in every tab of the browser: what such a window keeps here is its own, and nobody else shows or sends it. The
+   * browser gives a lock back by itself when a tab is gone, however that happened. Returns what lets go of the name.
+   */
+  var held = {};
+  function hold(name) {
+    var end = null;
+    held[name] = true;
+    if (navigator.locks) {
+      navigator.locks.request(name, function () { return held[name] ? new Promise(function (resolve) { end = resolve; }) : null; }).catch(function () { /* the page is on its way out */ });
+    }
+    return function () { delete held[name]; if (end) { end(); } };
+  }
+
+  function holders() {
+    if (!navigator.locks) { return Promise.resolve(held); }
+    return navigator.locks.query().then(function (locks) { return locks.held.reduce(function (names, lock) { names[lock.name] = true; return names; }, Object.assign({}, held)); });
   }
 
   /** What waits for the signed-in user, oldest first. */
   function list() {
     var wanted = userId();
-    return run("readonly", function (store, done) {
+    return Promise.all([run("readonly", function (store, done) {
       var request = store.getAll();
-      request.onsuccess = function () { done(request.result.filter(function (item) { return item.userId === wanted; })); };
-    }).then(function (items) { return (items || []).sort(function (a, b) { return a.id - b.id; }); });
+      request.onsuccess = function () { done(request.result); };
+    }), holders()]).then(function (results) {
+      return results[0].filter(function (item) { return item.userId === wanted && !results[1][item.holder]; }).sort(function (a, b) { return a.id - b.id; });
+    });
   }
 
   function remove(id) {
     return run("readwrite", function (store) { store.delete(id); }).then(changed);
   }
 
-  /** Opens an item in a window to write it again. It leaves the outbox only when its window is there: with too many of them open it stays. */
+  /** Opens an item in a window to write it again. It belongs to that window from then on; with too many of them open it stays as it is. */
   function edit(id) {
     return exclusively(function () {
       return run("readonly", function (store, done) {
         var request = store.get(id);
         request.onsuccess = function () { done(request.result); };
-      }).then(function (item) { return item && App.compose.openFromOutbox(item) ? remove(id) : null; });
+      }).then(function (item) { return item ? App.compose.openFromOutbox(item) : null; });
     });
   }
 

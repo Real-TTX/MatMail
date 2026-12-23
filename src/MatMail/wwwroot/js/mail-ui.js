@@ -967,6 +967,7 @@
       // A conversation names the people who wrote and how many messages it has.
       if (item.participants && item.participants.length && !showTo) { who = item.participants.join(", "); }
       row.appendChild(App.el("div", { class: "mail-row__from" }, [
+        unreadWord(item),
         App.el("span", { class: "mail-row__who", text: who }),
         item.ids && item.ids.length > 1 ? App.el("span", { class: "mail-row__count", text: String(item.ids.length), title: App.count("messagesCount", item.ids.length) }) : null
       ]));
@@ -999,6 +1000,9 @@
     });
     markCursor();
   }
+
+  /** That a message is unread is only to be seen, in heavier letters: a screen reader reads the word. */
+  function unreadWord(item) { return item.isRead ? null : App.el("span", { class: "mat-sr-only", text: T("unread") }); }
 
   /** The list is one stop of the Tab key: the row of the cursor, with its box and its star. The arrow keys, j and k go from row to row. */
   function markCursor() {
@@ -1520,6 +1524,10 @@
     bar.appendChild(App.iconButton("back", T("back"), function () { navigate({ m: 0 }); }, "reader-back"));
     var ids = scope.ids, options = { origin: scope.origin };
     if (m.canEdit) {
+      var hit = App.folder(m.folderId);
+      if (hit && hit.mailbox.type === "Unassigned") {   // whoever has this mailbox is the one who hands its mail out
+        bar.appendChild(App.el("a", { class: "mat-btn mat-btn--secondary mat-btn--sm mail-toolbar__button", href: "/Admin/Unassigned/Assign?id=" + m.id }, [App.icon("folder-input"), App.el("span", { text: T("assign") })]));
+      }
       if (m.folderKind !== "Archive" && m.folderKind !== "Trash") { bar.appendChild(App.iconButton("archive", T("archiveAction"), function () { act("archive", ids, undefined, options); })); }
       if (m.folderKind === "Junk") { bar.appendChild(App.iconButton("inbox", T("notSpam"), function () { act("notspam", ids, undefined, options); })); }
       else if (m.folderKind !== "Trash") { bar.appendChild(App.iconButton("octagon-alert", T("reportSpam"), function () { act("spam", ids, undefined, options); })); }
@@ -1588,6 +1596,7 @@
   function threadCard(item, anchor, open) {
     var card = App.el("div", { class: "thread__msg is-collapsed", "data-id": item.id });
     var line = App.el("button", { type: "button", class: "thread__line" + (item.isRead ? "" : " is-unread"), "aria-expanded": "false" }, [
+      unreadWord(item),
       App.avatar(item.fromName, item.fromAddress),
       App.el("span", { class: "thread__from", text: App.displayName(item.fromName, item.fromAddress) }),
       App.el("span", { class: "thread__snippet", text: item.snippet || "" }),
@@ -1605,6 +1614,8 @@
       body.appendChild(messageView(m, close));
       markRead(m);
       line.classList.remove("is-unread");   // it was opened: when it is closed again it reads as read
+      var word = line.querySelector(".mat-sr-only");
+      if (word) { word.remove(); }
     };
     var openCard = function () {
       card.classList.remove("is-collapsed");
@@ -1779,7 +1790,7 @@
     if (target.closest && target.closest(".compose, .mail-menu")) { return; }   // a button there has the focus: "e" must not archive what is behind it
     var key = e.key;
     var open = !!S.messageId;
-    var inReader = open && !isSplit();   // next to a reading pane the list keys keep working
+    var inReader = (open || !!S.previewId) && !isSplit();   // next to a reading pane the list keys keep working
     var cursorItem = S.items[S.cursor];
     var inList = els.list.contains(target);
     if ((key === "Enter" || key === " ") && target !== doc.body && !(inList && target.classList.contains("mail-row"))) { return; }   // the key of the button that has the focus
@@ -1805,7 +1816,7 @@
 
   /** A key for the selection: with "everything that matches" selected it covers all of it. */
   function shortcutAct(kind) {
-    if (S.allMatching && (!S.messageId || isSplit())) { actSelected(kind); return; }
+    if (S.allMatching && (isSplit() || !(S.messageId || S.previewId))) { actSelected(kind); return; }
     var ids = targetIds();
     if (ids.length) { act(kind, ids); }
   }
@@ -1813,6 +1824,7 @@
   function targetIds() {
     if (isSplit() && S.selected.size) { return Array.from(S.selected); }   // the list is in sight: what is ticked there comes first
     if (S.messageId) { return [S.messageId]; }
+    if (S.previewId && !isSplit()) { return []; }   // a message file is read: the list behind it is not in sight
     if (S.selected.size) { return Array.from(S.selected); }
     var item = S.items[S.cursor];
     return item ? [item.id] : [];

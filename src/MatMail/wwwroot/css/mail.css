@@ -120,7 +120,7 @@ html[data-density="compact"] .mat-page.mm-flush { padding-top: 0; }   /* the com
 }
 .folder-item[draggable="true"] { cursor: grab; }
 .folder-item--outbox, .folder-item--outbox .mat-icon { color: var(--mat-warning-text); }
-.folder-item--outbox:hover .folder-item__count { display: inline-grid; }
+.folder-item--outbox .mat-nav__badge { margin-right: calc(var(--mat-control-h-sm) - 4px + var(--mat-space-3)); }   /* in line with the folders, whose menu button stands to the right */
 /* What is dragged out of the list when it is more than one message. */
 .drag-ghost { position: fixed; top: -200px; left: -200px; padding: var(--mat-space-2) var(--mat-space-3); border-radius: var(--mat-radius-pill); background: var(--mat-accent); color: var(--mat-on-accent); font-size: var(--mat-fs-sm); font-weight: 650; white-space: nowrap; }
 
@@ -135,7 +135,7 @@ html[data-density="compact"] .mat-page.mm-flush { padding-top: 0; }   /* the com
 .folder-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--mat-space-2); }
 .folder-bars__row { display: grid; grid-template-columns: minmax(0, 9rem) 1fr 4.5rem; align-items: center; gap: var(--mat-space-3); font-size: var(--mat-fs-sm); }
 .folder-bars__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.folder-bars__size { text-align: right; color: var(--mat-text-muted); }
+.folder-bars__size { text-align: right; color: var(--mat-text-muted); font-variant-numeric: tabular-nums; }
 
 /* ---- The line above the list: the folder and whose mailbox it is; it opens what there is to know about the mailbox ---- */
 .mail-title { flex: none; display: flex; align-items: baseline; gap: var(--mat-space-2); width: 100%; min-width: 0; padding: var(--mat-space-2) var(--mat-space-4) 0; border: 0; background: transparent; color: var(--mat-text); font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }

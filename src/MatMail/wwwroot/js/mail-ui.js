@@ -738,7 +738,7 @@
           list.appendChild(App.el("li", { class: "folder-bars__row" }, [
             App.el("span", { class: "folder-bars__name", text: label, title: label }),
             meter(Math.max(f.bytes ? 2 : 0, Math.round(f.bytes * 100 / largest)), "", label, "folder-bars__track", true),
-            App.el("span", { class: "folder-bars__size mat-mono", text: App.formatSize(f.bytes), title: App.count("messagesCount", f.messages) })
+            App.el("span", { class: "folder-bars__size", text: App.formatSize(f.bytes), title: App.count("messagesCount", f.messages) })
           ]));
         });
         body.appendChild(list);

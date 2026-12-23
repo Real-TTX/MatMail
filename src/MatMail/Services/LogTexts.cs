@@ -82,6 +82,7 @@ public static partial class LogTexts
         ("User '{0}' was made from the directory '{1}'.", TextKey("{0} was added from the directory {1}.")),
         ("User '{0}' signs in through the directory '{1}' from now on.", TextKey("{0} signs in through the directory {1} from now on.")),
         ("User '{0}' was blocked: the directory '{1}' has them gone, disabled or outside the group.", TextKey("{0} is locked: the directory {1} does not let them in any more.")),
+        ("User '{0}' can sign in again: the directory '{1}' lets them in.", TextKey("{0} can sign in again: the directory {1} lets them in.")),
         ("Sign-in refused: the login of '{0}' belongs to somebody else in the directory '{1}' now.",
             TextKey("Sign-in refused: the username of {0} belongs to somebody else in the directory {1} now.")),
         ("Sign-in refused: too many failures for '{0}'; the directories are not asked for a while.",

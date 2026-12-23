@@ -105,6 +105,7 @@
   <data name="{0} attachment(s)" xml:space="preserve"><value>{0} Anhang/Anhänge</value></data>
   <data name="{0} belongs to no company here" xml:space="preserve"><value>{0} gehört hier zu keiner Firma</value></data>
   <data name="{0} blocked" xml:space="preserve"><value>{0} gesperrt</value></data>
+  <data name="{0} can sign in again: the directory {1} lets them in." xml:space="preserve"><value>{0} kann sich wieder anmelden: Das Verzeichnis {1} lässt die Anmeldung zu.</value></data>
   <data name="{0} can sign in again." xml:space="preserve"><value>{0} kann sich wieder anmelden.</value></data>
   <data name="{0} cannot be reached." xml:space="preserve"><value>{0} ist nicht erreichbar.</value></data>
   <data name="{0} cannot be reached. Is the server on and port 445 open?" xml:space="preserve"><value>{0} ist nicht erreichbar. Ist der Server an und Port 445 offen?</value></data>

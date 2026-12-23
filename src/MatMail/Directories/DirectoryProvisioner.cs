@@ -752,6 +752,11 @@ public sealed class DirectoryProvisioner
         }
 
         _sessions.InvalidateUser(userId);
+        if (letInAgain)
+        {
+            await _log.InfoAsync(ActivityCategory.Admin, $"User '{user.AccountName}' can sign in again: the directory '{dir.Name}' lets them in.", tenantId: user.TenantId, userId: userId);
+        }
+
         return new PersonChange(updated, letInAgain, conflict);
     }
 

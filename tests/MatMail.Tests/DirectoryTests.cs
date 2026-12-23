@@ -508,6 +508,9 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         Assert.Equal(1, result.UnblockedAgain);
         Assert.Null((await UserAsync("fry"))!.DirectoryDisabledDate);
         Assert.True((await SignInAsync("fry", "fry")).Succeeded);
+        List<string> lines = await _host.ReadAsync(db => db.ActivityLogs.Where(l => l.UserId == userId && l.TenantId == _seed.Tenant.Id).Select(l => l.Message).ToListAsync());
+        Assert.Single(lines, l => l.StartsWith("User 'fry@example.test' was blocked"));
+        Assert.Single(lines, l => l.StartsWith("User 'fry@example.test' can sign in again"));
     }
 
     [DbFact]

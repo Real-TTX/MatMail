@@ -94,7 +94,7 @@ public class IndexModel(CurrentUser current, IStringLocalizer<SharedResource> l)
             ["emptyTrash"] = l["Empty trash now"],
             ["emptySpam"] = l["Delete all spam now"],
             ["confirmEmpty"] = l["Delete all messages in this folder for good?"],
-            ["loadFailed"] = l["The messages could not be loaded. Try again."],
+            ["loadFailed"] = l["The mail could not be loaded."],
             ["tryAgain"] = l["Try again"],
             ["somethingWrong"] = l["Something went wrong"],
             ["noAnswer"] = l["The server does not answer. Check your connection."],

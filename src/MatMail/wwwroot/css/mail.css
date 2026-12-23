@@ -467,6 +467,9 @@ a.attachment:hover { background: var(--mat-surface-3); text-decoration: none; }
   .reader__reply .mat-btn { flex: 1 1 auto; padding-inline: var(--mat-space-1); }
   .reader__reply .ico { display: none; }   /* the three words fit beside each other */
   .attachment { max-width: 100%; min-height: 2.75rem; }
+  .mail-notice { flex-wrap: wrap; }
+  .mail-notice .mat-alert__body { flex-basis: calc(100% - 3rem); }   /* the text has the whole line, the button stands below it */
+  .mail-notice > .mat-btn { min-height: 2.75rem; margin-left: 1.9rem; }
   .thread__from { max-width: 8rem; }
   .thread__body { padding: var(--mat-space-2) var(--mat-space-3) var(--mat-space-3); }
 

@@ -14,7 +14,7 @@
     <script type="application/json" id="rule-operators">@Html.Raw(Model.OperatorConfigJson)</script>
 
     <mm-form-section title='@L["Rule"]' icon="filter" description='@string.Format(L["For the mailbox “{0}”."].Value, Model.MailboxName)'>
-        <mm-field asp-for="Input.Name" label='@L["Name"]' placeholder='@L["e.g. Newsletters"]' autofocus="autofocus" />
+        <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" placeholder='@L["e.g. Newsletters"]' autofocus="autofocus" />
         <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["The rule is on"]' />
     </mm-form-section>
 

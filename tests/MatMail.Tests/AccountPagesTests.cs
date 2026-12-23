@@ -52,6 +52,14 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
             Assert.False(page.Contains("tenant", StringComparison.Ordinal) || page.Contains("delegated", StringComparison.Ordinal), address + " uses an old word");
         }
 
+        // The company of the account stays what it is; where one is a guest stands below it.
+        Assert.DoesNotContain("You also belong to", await browser.ReadAsync("/Account"));
+        Tenant elsewhere = await site.CompanyAsync("Elsewhere");
+        await site.JoinAsync(plain, elsewhere);
+        page = await browser.ReadAsync("/Account");
+        Assert.Equal(company.Name, Fact(page, "Company"));
+        Assert.Contains($"You also belong to {elsewhere.Name}.", page);
+
         await site.ChangeAsync(named, u => u.ContactEmail = "old@contact.example");
         page = await (await site.SignedInAsync(named)).ReadAsync("/Account");
         Assert.Equal((named.Email, named.Username), (Fact(page, "E-mail"), Fact(page, "Username")));

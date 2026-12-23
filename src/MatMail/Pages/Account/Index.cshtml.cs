@@ -8,7 +8,7 @@ namespace MatMail.Pages.Account;
 /// <summary>
 /// The own profile. It says first who one is here – the address, the way in, the company –, then come the details that stand in a signature.
 /// </summary>
-public class IndexModel(AccountService account, IStringLocalizer<SharedResource> l) : PageModel
+public class IndexModel(AccountService account, CurrentUser current, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty]
     public InputModel Input { get; set; } = new();
@@ -20,6 +20,9 @@ public class IndexModel(AccountService account, IStringLocalizer<SharedResource>
 
     /// <summary>The contact address is from the time before people signed in with their e-mail. Whoever has one may change it or take it away.</summary>
     public bool ShowContactAddress => !string.IsNullOrEmpty(Me.ContactEmail);
+
+    /// <summary>Where they are a guest: with another company open, the shell shows its name and the profile the one the account belongs to.</summary>
+    public string OtherCompanies => string.Join(", ", current.Companies.Where(c => !c.IsHome).Select(c => c.Name));
 
     public string WayIn => Me switch
     {

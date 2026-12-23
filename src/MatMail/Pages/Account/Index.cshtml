@@ -63,6 +63,7 @@
         <dd>
             <span class="mm-account__value">@me.HomeCompany</span>
             <mm-button variant="secondary" small="true" href="/Account/Companies" icon="building">@L["Companies and mailboxes"]</mm-button>
+            @if (Model.OtherCompanies.Length > 0) { <small class="mm-account__line">@string.Format(L["You also belong to {0}."].Value, Model.OtherCompanies)</small> }
         </dd>
     </dl>
 </mm-card>

@@ -18,6 +18,7 @@
 }
 
 <mm-form>
+    <input type="hidden" name="HeldPassphrase" value="@Model.HeldPassphrase" />
     <input type="hidden" asp-for="Id" />
 
     @if (Model.IsEdit && Model.Plan is { } plan)
@@ -63,7 +64,7 @@
     <mm-form-section title='@L["Protection"]' icon="lock" columns="2">
         <mm-field asp-for="Input.Encrypt" kind="checkbox" label='@L["Encrypt the backups"]' full="true" help='@L["They contain all mail and all passwords of this server."]' />
         <mm-field asp-for="Input.Passphrase" kind="password" label='@L["Passphrase"]' autocomplete="new-password" reveal="true"
-                  help='@(Model.HasStoredPassphrase ? L["Leave empty to keep the passphrase."].Value : string.Format(L["At least {0} characters."].Value, PlanModel.MinPassphraseLength))'
+                  help='@(Model.HeldPassphrase is not null ? L["Empty: the passphrase you typed."].Value : Model.HasStoredPassphrase ? L["Leave empty to keep the passphrase."].Value : string.Format(L["At least {0} characters."].Value, PlanModel.MinPassphraseLength))'
                   show-when-field="Input.Encrypt" show-when-value="true" />
         <mm-field asp-for="Input.PassphraseRepeat" kind="password" label='@L["Passphrase once more"]' autocomplete="new-password"
                   show-when-field="Input.Encrypt" show-when-value="true" />

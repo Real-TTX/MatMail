@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using MatMail.Data;
 using MatMail.Messaging;
 using MatMail.Services;
@@ -32,6 +33,7 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
 
     public class InputModel
     {
+        [StringLength(200, ErrorMessage = AccountNames.TextTooLong)]
         public string Name { get; set; } = string.Empty;
         public string Kind { get; set; } = nameof(SignatureKind.Signature);
         public string Scope { get; set; } = nameof(AppliesTo.Tenant);

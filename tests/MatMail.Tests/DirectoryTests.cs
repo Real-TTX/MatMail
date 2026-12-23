@@ -1602,7 +1602,7 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         => Prepare(new EditModel(
             scope.ServiceProvider.GetRequiredService<MatMailDbContext>(), scope.ServiceProvider.GetRequiredService<DirectoryService>(),
             scope.ServiceProvider.GetRequiredService<DirectoryProvisioner>(), scope.ServiceProvider.GetRequiredService<SecretProtector>(),
-            scope.ServiceProvider.GetRequiredService<IStringLocalizer<SharedResource>>())
+            scope.ServiceProvider.GetRequiredService<KeptPassword>(), scope.ServiceProvider.GetRequiredService<IStringLocalizer<SharedResource>>())
         {
             Id = _connectionId,
             Input = new EditModel.InputModel { Name = "Office directory", Host = host, BaseDn = FakeDirectory.People },

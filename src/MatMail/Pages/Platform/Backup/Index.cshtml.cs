@@ -53,7 +53,7 @@ public class IndexModel(MatMailDbContext db, BackupService backups, RestorePrepa
         if (!string.IsNullOrWhiteSpace(Search))
         {
             string pattern = Pager.ContainsPattern(Search);
-            query = query.Where(r => EF.Functions.ILike(r.PlanName, pattern) || EF.Functions.ILike(r.TargetName, pattern) || (r.FileName != null && EF.Functions.ILike(r.FileName, pattern)));
+            query = query.Where(r => EF.Functions.ILike(r.PlanName, pattern, "\\") || EF.Functions.ILike(r.TargetName, pattern, "\\") || (r.FileName != null && EF.Functions.ILike(r.FileName, pattern, "\\")));
         }
 
         query = Status switch
@@ -140,19 +140,17 @@ public class IndexModel(MatMailDbContext db, BackupService backups, RestorePrepa
 /// <summary>What the script of the backup pages asks for: the run that is going on, the preparation of a restore, a backup made for download.</summary>
 public static class BackupStatus
 {
-    /// <param name="l">The language of the page: what went wrong is kept in English. Without it the messages are answered as they are kept.</param>
-    public static JsonResult Json(BackupService backups, RestorePreparation preparation, BackupDownloads? downloads, Guid? token, IStringLocalizer? l = null)
+    /// <param name="l">The language of the page: what went wrong is kept in English.</param>
+    public static JsonResult Json(BackupService backups, RestorePreparation preparation, BackupDownloads? downloads, Guid? token, IStringLocalizer l)
     {
         PreparationStatus prep = preparation.Status;
         DownloadStatus? download = token is Guid id ? downloads?.Get(id) : null;
         return new JsonResult(new
         {
             activity = backups.Coordinator.Current,
-            preparation = new { state = prep.State.ToString(), message = Text(prep.Message) },
-            download = download is null ? null : new { state = download.State.ToString(), fileName = download.FileName, bytes = download.Bytes, message = Text(download.Message) },
+            preparation = new { state = prep.State.ToString(), message = LogTexts.Show(prep.Message, l) },
+            download = download is null ? null : new { state = download.State.ToString(), fileName = download.FileName, bytes = download.Bytes, message = LogTexts.Show(download.Message, l) },
         });
-
-        string? Text(string? message) => l is null ? message : LogTexts.Show(message, l);
     }
 }
 

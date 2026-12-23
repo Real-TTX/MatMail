@@ -22,7 +22,9 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 
 // Container health check: `dotnet MatMail.dll --healthcheck`.
@@ -185,6 +187,20 @@ builder.Services.AddRazorPages(options =>
 // Non-nullable reference types would get an implicit [Required] with a framework message that never reaches our resources;
 // the page models do their own (localized) checks.
 builder.Services.Configure<MvcOptions>(options => options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true);
+
+// The sentences of the framework for a value that does not fit its field; an empty one only fails where a number is asked for.
+builder.Services.AddOptions<MvcOptions>().Configure<IStringLocalizer<SharedResource>>((options, l) =>
+{
+    DefaultModelBindingMessageProvider texts = options.ModelBindingMessageProvider;
+    texts.SetValueMustNotBeNullAccessor(_ => l["Enter a number."]);
+    texts.SetValueMustBeANumberAccessor(_ => l["Enter a number."]);
+    texts.SetNonPropertyValueMustBeANumberAccessor(() => l["Enter a number."]);
+    texts.SetAttemptedValueIsInvalidAccessor((_, _) => l["This value is not valid."]);
+    texts.SetNonPropertyAttemptedValueIsInvalidAccessor(_ => l["This value is not valid."]);
+    texts.SetUnknownValueIsInvalidAccessor(_ => l["This value is not valid."]);
+    texts.SetNonPropertyUnknownValueIsInvalidAccessor(() => l["This value is not valid."]);
+    texts.SetValueIsInvalidAccessor(_ => l["This value is not valid."]);
+});
 
 builder.Services.Configure<RequestLocalizationOptions>(options =>
 {

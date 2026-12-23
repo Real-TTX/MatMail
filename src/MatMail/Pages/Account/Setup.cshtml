@@ -19,12 +19,12 @@
 
         @if (Model.UploadError is not null)
         {
-            <mm-alert kind="danger">@Model.UploadError</mm-alert>
+            <mm-alert kind="danger"><partial name="_StoredText" model="new StoredText(Model.UploadError)" /></mm-alert>
         }
 
         @if (Model.UploadProblem is not null)
         {
-            <mm-alert kind="danger" title='@L["This version cannot restore the backup."]'>@Model.UploadProblem</mm-alert>
+            <mm-alert kind="danger" title='@L["This version cannot restore the backup."]'><partial name="_StoredText" model="new StoredText(Model.UploadProblem)" /></mm-alert>
         }
 
         @if (Model.UploadInfo is { } info)
@@ -40,7 +40,7 @@
         {
             <section class="mat-stack mat-stack--sm" id="restore-preparation" data-status-url="/Account/Setup?handler=Status">
                 <div class="mat-meter" id="restore-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="@L["Progress"]"><div class="mat-meter__fill"></div></div>
-                <p class="@(Model.Preparation.State == MatMail.Backup.PreparationState.Failed ? "mat-text-danger" : "mat-muted")" id="restore-progress-text">@(Model.Preparation.State == MatMail.Backup.PreparationState.Failed ? Model.Preparation.Message : L["Getting ready …"].Value)</p>
+                <p class="@(Model.Preparation.State == MatMail.Backup.PreparationState.Failed ? "mat-text-danger" : "mat-muted")" id="restore-progress-text">@(Model.Preparation.State == MatMail.Backup.PreparationState.Failed ? LogTexts.Show(Model.Preparation.Message, L) : L["Getting ready …"].Value)</p>
                 <form method="post" asp-page-handler="Reset" id="restore-back" hidden="@(Model.Preparation.State != MatMail.Backup.PreparationState.Failed)">
                     <input type="hidden" name="Upload" value="@Model.Upload" />
                     <mm-button variant="secondary" type="submit" icon="back">@L["Back"]</mm-button>

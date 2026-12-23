@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using MatMail.Data;
 using MatMail.Messaging;
 using MatMail.Services;
@@ -22,6 +23,7 @@ public class EditModel(MatMailDbContext db, RelayPolicy policy, CurrentUser curr
 
     public class InputModel
     {
+        [StringLength(200, ErrorMessage = AccountNames.TextTooLong)]
         public string Name { get; set; } = string.Empty;
         public string Network { get; set; } = string.Empty;
         public string? AllowedSenderDomains { get; set; }

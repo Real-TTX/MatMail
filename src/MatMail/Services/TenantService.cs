@@ -307,6 +307,8 @@ public sealed class TenantService
 
         string? name = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.Name).FirstOrDefaultAsync();
 
+        string[] identities = await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == tenantId && u.ExternalSubject != null).Select(u => u.ExternalSubject!).ToArrayAsync();
+
         // Its people go with it, also where they are guests: what they forward out of other tenants stops, as when one of them is deleted.
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync();
         var stopped = new List<StoppedForwarding>();
@@ -328,6 +330,15 @@ public sealed class TenantService
         if (name is not null)
         {
             await _log.InfoAsync(ActivityCategory.Admin, $"The tenant '{name}' was deleted.", userId: _current.UserId);   // of the platform: its own events went with it
+        }
+
+        // Last, as when one person is deleted: it writes a file, and the log is to say what happened also when that fails.
+        if (scope.ServiceProvider.GetService<MatAccess>() is { } access)
+        {
+            foreach (string subject in identities)
+            {
+                await access.ForgetAsync(subject);
+            }
         }
 
         return null;

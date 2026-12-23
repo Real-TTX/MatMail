@@ -4,11 +4,13 @@
     ViewData["Breadcrumb"] = Model.IsEdit ? "Administration / External accounts / Account" : "Administration / External accounts / Add account";
     ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["Add account"].Value;
     ViewData["Width"] = "narrow";
-    string passwordHelp = Model.IsEdit ? L["Leave empty to keep the stored password."].Value : L["Stored encrypted."].Value;
+    string PasswordHelp(string? held) => held is not null ? L["Empty: the password you typed."].Value : Model.IsEdit ? L["Leave empty to keep the stored password."].Value : L["Stored encrypted."].Value;
 }
 
 <mm-form>
     <input type="hidden" asp-for="Id" />
+    <input type="hidden" name="HeldReceivePassword" value="@Model.HeldReceivePassword" />
+    <input type="hidden" name="HeldSendPassword" value="@Model.HeldSendPassword" />
 
     @if (Model.TestError is { } error)
     {
@@ -50,7 +52,8 @@
         <mm-field asp-for="Input.ReceiveSecurity" kind="select" label='@L["Encryption"]' asp-items="Model.SecurityItems" />
         <mm-field asp-for="Input.ReceivePort" kind="number" label='@L["Port"]' />
         <mm-field asp-for="Input.ReceiveUsername" label='@L["User name"]' required="true" autocomplete="off" />
-        <mm-field asp-for="Input.ReceivePassword" kind="password" label='@L["Password"]' required="@(!Model.IsEdit)" autocomplete="new-password" reveal="true" help="@passwordHelp" />
+        <mm-field asp-for="Input.ReceivePassword" kind="password" label='@L["Password"]' required="@(!Model.IsEdit && Model.HeldReceivePassword is null)" autocomplete="new-password" reveal="true"
+                  help="@PasswordHelp(Model.HeldReceivePassword)" />
     </mm-form-section>
 
     <mm-form-section title='@L["Fetched mail"]' icon="folder-input" show-when-field="Input.Role" show-when-value="Mail,Backup,Migration">
@@ -80,7 +83,7 @@
                   show-when-field="Input.Role" show-when-value="Mail,Backup,Migration" />
         <div class="mat-form__grid" data-show-if="Input.SendUsesReceiveCredentials" data-show-value="false">
             <mm-field asp-for="Input.SendUsername" label='@L["User name"]' autocomplete="off" />
-            <mm-field asp-for="Input.SendPassword" kind="password" label='@L["Password"]' autocomplete="new-password" reveal="true" help="@passwordHelp" />
+            <mm-field asp-for="Input.SendPassword" kind="password" label='@L["Password"]' autocomplete="new-password" reveal="true" help="@PasswordHelp(Model.HeldSendPassword)" />
         </div>
     </mm-form-section>
 

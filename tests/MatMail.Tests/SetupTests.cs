@@ -1,3 +1,6 @@
+using System.IO.Compression;
+using System.Net;
+using System.Text.RegularExpressions;
 using MatMail.Data;
 using MatMail.Services;
 using MatMail.Tests.Support;
@@ -87,4 +90,41 @@ public class SetupTests : IAsyncLifetime
     }
 
     private Task<User> UserAsync(long? id) => _host.ReadAsync(db => db.Users.AsNoTracking().SingleAsync(u => u.Id == id));
+}
+
+/// <summary>Restoring a backup instead of setting up.</summary>
+[Collection(PlatformWebCollection.Name)]
+public sealed class SetupUploadTests(EmptySiteFactory site) : IClassFixture<EmptySiteFactory>
+{
+    /// <summary>Whoever moves to a new server picks the wrong file sometimes: the page says so in its own language, not in what a script reads.</summary>
+    [DbTheory]
+    [InlineData("en-US", "This is not a backup of MatMail")]
+    [InlineData("de-DE", "Das ist kein Backup von MatMail")]
+    public async Task A_file_that_is_no_backup_is_named_as_such(string culture, string expected)
+    {
+        HttpClient browser = site.Browser();
+        browser.DefaultRequestHeaders.AcceptLanguage.ParseAdd(culture);
+        string token = Regex.Match(await browser.GetStringAsync("/Account/Setup"), "__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+
+        HttpResponseMessage letter = await UploadAsync("this is a letter"u8.ToArray());
+        Assert.Equal((HttpStatusCode.BadRequest, "text/plain", expected + "."), (letter.StatusCode, letter.Content.Headers.ContentType?.MediaType, await letter.Content.ReadAsStringAsync()));
+
+        using var archive = new MemoryStream();
+        using (var zip = new ZipArchive(archive, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            zip.CreateEntry("letter.txt");
+        }
+
+        string upload = Regex.Match(await (await UploadAsync(archive.ToArray())).Content.ReadAsStringAsync(), "\"id\":\"([^\"]+)\"").Groups[1].Value;
+        string page = WebUtility.HtmlDecode(await browser.GetStringAsync("/Account/Setup?upload=" + upload));
+        Assert.Contains(expected, page);
+        Assert.DoesNotContain("manifest.json", page);
+
+        Task<HttpResponseMessage> UploadAsync(byte[] file)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, "/Account/Setup?handler=Upload&name=letter.zip") { Content = new ByteArrayContent(file) };
+            request.Headers.Add("X-CSRF-TOKEN", token);
+            return browser.SendAsync(request);
+        }
+    }
 }

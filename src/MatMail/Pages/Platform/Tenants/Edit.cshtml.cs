@@ -10,7 +10,8 @@ using Microsoft.Extensions.Localization;
 namespace MatMail.Pages.Platform.Tenants;
 
 /// <summary>One tenant: its name, whether it is on, who administers it, and the way into it. Without an id a new one is made.</summary>
-public class EditModel(TenantService tenants, MembershipService members, SignInService signIn, MatPlatformSettings platform, IStringLocalizer<SharedResource> l) : PageModel
+public class EditModel(
+    TenantService tenants, MembershipService members, SignInService signIn, KeptPassword kept, MatPlatformSettings platform, IStringLocalizer<SharedResource> l) : PageModel
 {
     /// <summary>Who administers a new tenant.</summary>
     public const string Myself = "me";
@@ -21,6 +22,10 @@ public class EditModel(TenantService tenants, MembershipService members, SignInS
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
+
+    /// <summary>The password that was typed before the form came back (<see cref="KeptPassword"/>).</summary>
+    [BindProperty]
+    public string? HeldPassword { get; set; }
 
     public bool IsEdit => Id != 0;
 
@@ -92,12 +97,20 @@ public class EditModel(TenantService tenants, MembershipService members, SignInS
             return Page();
         }
 
+        (Input.AdminPassword, HeldPassword) = this.TakeBack(kept, l, "Input.AdminPassword", Input.AdminPassword, HeldPassword);
+        if (!ModelState.IsValid)
+        {
+            return Page();
+        }
+
         bool myself = Input.Administrator == Myself;
         FirstAdministrator first = myself ? new FirstAdministrator(true) : new FirstAdministrator(false, Input.AdminEmail, Input.AdminName, Input.AdminPassword);
         (Tenant? created, string? error) = await tenants.CreateAsync(Input.Name, Input.Description, first);
         if (created is null)
         {
-            ModelState.AddModelError(FieldOf(error, myself), l[error!]);
+            string field = FieldOf(error, myself);
+            ModelState.AddModelError(field, l[error!]);
+            HeldPassword = field == "Input.AdminPassword" ? null : HeldPassword;   // a password that will not do is not kept
             return Page();
         }
 

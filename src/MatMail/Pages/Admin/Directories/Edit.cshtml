@@ -8,6 +8,7 @@
 
 <mm-form>
     <input type="hidden" asp-for="Id" />
+    <input type="hidden" name="HeldPassword" value="@Model.HeldPassword" />
 
     @if (Model.FixedBecause is { } reason)
     {
@@ -58,7 +59,7 @@
                 <mm-field asp-for="Input.BindDn" label='@L["Account"]' placeholder="cn=matmail,ou=service,dc=example,dc=com" autocomplete="off"
                           help='@L["Active Directory also takes name@example.com."]' />
                 <mm-field asp-for="Input.BindPassword" kind="password" label='@L["Password"]' autocomplete="new-password" reveal="true"
-                          help='@(Model.HasStoredPassword ? L["Leave empty to keep the stored password. It is stored encrypted."].Value : L["Stored encrypted."].Value)' />
+                          help='@(Model.HeldPassword is not null ? L["Empty: the password you typed."].Value : Model.HasStoredPassword ? L["Leave empty to keep the stored password. It is stored encrypted."].Value : L["Stored encrypted."].Value)' />
             </mm-form-section>
         </mm-tab-panel>
 

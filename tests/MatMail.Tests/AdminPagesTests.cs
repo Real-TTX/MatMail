@@ -1,8 +1,12 @@
+using System.ComponentModel.DataAnnotations;
 using System.Net;
+using System.Reflection;
+using System.Security.Claims;
 using System.Text.RegularExpressions;
 using MatMail.Data;
 using MatMail.Services;
 using MatMail.Tests.Support;
+using MatPlatform;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -15,6 +19,8 @@ namespace MatMail.Tests;
 [Collection(PlatformWebCollection.Name)]
 public sealed class AdminPagesTests(PlatformFactory site) : PeoplePagesFixture(site), IClassFixture<PlatformFactory>
 {
+    private readonly PlatformFactory _site = site;
+
     // ---- what belongs to this company only --------------------------------------------------------------------------------------------------
 
     private const string PasswordAgain = "Enter the password again: the server or its encryption has changed.";
@@ -74,6 +80,152 @@ public sealed class AdminPagesTests(PlatformFactory site) : PeoplePagesFixture(s
         // whoever knows it may
         await AcceptedAsync(("SendHost", string.Empty), ("ReceiveHost", "imap2.example.com"), ("ReceivePassword", "provider-secret"));
         Assert.Equal("imap2.example.com", (await SavedAsync()).ReceiveHost);
+    }
+
+    /// <summary>
+    /// "Test connection" and a wrong field show the form again, and no page carries a password. "Save" would keep the old one and say that all is well, so
+    /// the new one is still there although its field is empty.
+    /// </summary>
+    [DbFact]
+    public async Task A_typed_password_is_saved_after_a_test_and_after_a_wrong_field()
+    {
+        Company company = await CompanyAsync();
+        async Task<PageForm> AgainAsync(PageForm form, string? handler = null)
+        {
+            string html = await PageAsync(await form.SendAsync(company.Browser, handler));
+            Assert.DoesNotContain("secret-", html);
+            Assert.Contains("Empty: the password you typed.", html);
+            return new PageForm(html);
+        }
+
+        // nothing listens there: the connection is refused at once
+        PageForm account = (await FormAsync(company.Browser, "/Admin/Accounts/Edit")).With("Input.Name", "Provider").With("Input.Address", $"info@{company.Domain}")
+            .With("Input.ReceiveHost", "127.0.0.1").With("Input.ReceivePort", 1).With("Input.ReceiveUsername", "info").With("Input.ReceivePassword", "secret-1")
+            .With("Input.SendHost", "127.0.0.1").With("Input.SendPort", 1).With("Input.SendUsesReceiveCredentials", "false").With("Input.SendUsername", "out").With("Input.SendPassword", "secret-2");
+        Assert.Equal("/Admin/Accounts", Target(await (await AgainAsync(account, "Test")).SendAsync(company.Browser)));
+        Assert.Equal(("secret-1", "secret-2"), await AccountAsync());
+
+        string edit = $"/Admin/Accounts/Edit?id={await ReadAsync(db => db.MailAccounts.IgnoreQueryFilters().Where(a => a.TenantId == company.Id).Select(a => a.Id).SingleAsync())}";
+        account = (await FormAsync(company.Browser, edit)).With("Input.Name", "").With("Input.ReceivePassword", "secret-3").With("Input.SendPassword", "secret-4");
+        account = await AgainAsync(await AgainAsync(await AgainAsync(account), "Test"), "Test");   // however often
+        Assert.Equal("/Admin/Accounts", Target(await account.With("Input.Name", "Provider").SendAsync(company.Browser)));
+        Assert.Equal(("secret-3", "secret-4"), await AccountAsync());
+        Assert.Equal("/Admin/Accounts", Target(await (await FormAsync(company.Browser, edit)).SendAsync(company.Browser)));   // nothing typed
+        Assert.Equal(("secret-3", "secret-4"), await AccountAsync());
+
+        PageForm directory = (await FormAsync(company.Browser, "/Admin/Directories/Edit")).With("Input.Name", "Office").With("Input.Host", "127.0.0.1").With("Input.Port", 1)
+            .With("Input.BaseDn", "dc=example,dc=com").With("Input.BindDn", "cn=reader").With("Input.BindPassword", "secret-5");
+        Assert.Equal("/Admin/Directories", Target(await (await AgainAsync(directory, "Test")).SendAsync(company.Browser)));
+        Assert.Equal("secret-5", await StoredAsync(db => db.DirectoryConnections.IgnoreQueryFilters().Where(d => d.TenantId == company.Id).Select(d => d.BindPasswordProtected).SingleAsync()));
+
+        async Task<(string?, string?)> AccountAsync() => (
+            await StoredAsync(db => db.MailAccounts.IgnoreQueryFilters().Where(a => a.TenantId == company.Id).Select(a => a.ReceivePasswordProtected).SingleAsync()),
+            await StoredAsync(db => db.MailAccounts.IgnoreQueryFilters().Where(a => a.TenantId == company.Id).Select(a => a.SendPasswordProtected).SingleAsync()));
+    }
+
+    private Task<string?> StoredAsync(Func<MatMailDbContext, Task<string?>> read)
+        => WorkAsync(async (services, db) => services.GetRequiredService<SecretProtector>().Unprotect(await read(db)));
+
+    /// <summary>The same on the platform: the place of the backups, their passphrase, and the first administrator of a company.</summary>
+    [DbFact]
+    public async Task On_the_platform_a_typed_password_outlives_the_form_as_well()
+    {
+        HttpClient admin = await SignedInAsync(PlatformFactory.AdminUser, Password);
+        string name = Guid.NewGuid().ToString("N");
+        async Task<PageForm> AgainAsync(PageForm form, string? handler = null)
+        {
+            string html = await PageAsync(await form.SendAsync(admin, handler));
+            Assert.DoesNotContain("secret-", html);
+            return new PageForm(html);
+        }
+
+        PageForm target = (await FormAsync(admin, "/Platform/Backup/Target")).With("Input.Name", name).With("Input.Kind", nameof(BackupTargetKind.Smb)).With("Input.Host", "nas.invalid")
+            .With("Input.Share", "backups").With("Input.Username", "matmail").With("Input.Password", "secret-1");
+        Target(await (await AgainAsync(await AgainAsync(target, "Test"), "Shares")).SendAsync(admin));
+        Assert.Equal("secret-1", await StoredAsync(db => db.BackupTargets.Where(t => t.Name == name).Select(t => t.PasswordProtected).SingleAsync()));
+
+        long targetId = await ReadAsync(db => db.BackupTargets.Where(t => t.Name == name).Select(t => t.Id).SingleAsync());
+        PageForm plan = (await FormAsync(admin, "/Platform/Backup/Plan")).With("Input.TargetId", targetId).With("Input.IsActive", null).With("Input.Encrypt", "true")
+            .With("Input.Passphrase", "secret-22").With("Input.PassphraseRepeat", "secret-22");
+        Assert.Equal("/Platform/Backup/Plans", Target(await (await AgainAsync(plan)).With("Input.Name", name).SendAsync(admin)));
+        Assert.Equal("secret-22", await StoredAsync(db => db.BackupPlans.Where(p => p.Name == name).Select(p => p.PassphraseProtected).SingleAsync()));
+
+        // two that differ are not kept: neither of them is what was meant
+        plan = await AgainAsync((await FormAsync(admin, "/Platform/Backup/Plan")).With("Input.Name", name + "-2").With("Input.TargetId", targetId).With("Input.Encrypt", "true")
+            .With("Input.Passphrase", "secret-22").With("Input.PassphraseRepeat", "secret-23"));
+        Assert.Contains("at least 8 characters", ErrorAt(await PageAsync(await plan.SendAsync(admin)), "Passphrase"));
+
+        PageForm company = (await FormAsync(admin, "/Platform/Tenants/Edit")).With("Input.Administrator", MatMail.Pages.Platform.Tenants.EditModel.SomebodyElse)
+            .With("Input.AdminEmail", $"boss@{name}.test").With("Input.AdminName", "Boss").With("Input.AdminPassword", "secret-Passw0rd");
+        Target(await (await AgainAsync(company)).With("Input.Name", name).SendAsync(admin));
+        await SignedInAsync($"boss@{name}.test", "secret-Passw0rd");
+    }
+
+    // ---- what a form takes -----------------------------------------------------------------------------------------------------------------
+
+    /// <summary>The database refuses a text that is too long: an error page would take everything with it that was typed.</summary>
+    [DbFact]
+    public async Task No_field_takes_more_than_its_column()
+    {
+        (Type Form, Type Entity, (string Field, string Column)[] Others)[] forms =
+        [
+            (typeof(MatMail.Pages.Admin.Signatures.EditModel.InputModel), typeof(Signature), []),
+            (typeof(MatMail.Pages.Admin.Templates.EditModel.InputModel), typeof(MailTemplate), []),
+            (typeof(MatMail.Pages.Admin.Relay.EditModel.InputModel), typeof(RelayRule), []),
+            (typeof(MatMail.Pages.Admin.Accounts.EditModel.InputModel), typeof(MailAccount), []),
+            (typeof(MatMail.Pages.Admin.Directories.EditModel.InputModel), typeof(DirectoryConnection), []),
+            (typeof(MatMail.Pages.Platform.Backup.PlanModel.InputModel), typeof(BackupPlan), []),
+            (typeof(MatMail.Pages.Platform.Backup.TargetModel.InputModel), typeof(BackupTarget), [("LocalFolder", "Path"), ("ShareFolder", "Path")]),
+        ];
+        List<string> tooLong = await ReadAsync(db => Task.FromResult(forms.SelectMany(form => form.Form.GetProperties()
+            .Where(field => field.PropertyType == typeof(string) && field.Name != "Address")   // an address is checked as one
+            .Select(field => (Field: field, Column: db.Model.FindEntityType(form.Entity)!.FindProperty(form.Others.FirstOrDefault(o => o.Field == field.Name).Column ?? field.Name)))
+            .Where(f => f.Column?.ClrType == typeof(string) && f.Column.GetMaxLength() is int limit && !(f.Field.GetCustomAttribute<StringLengthAttribute>()?.MaximumLength <= limit))
+            .Select(f => $"{form.Entity.Name}.{f.Field.Name}")).ToList()));
+        Assert.Empty(tooLong);
+
+        // a browser keeps to the length, a script does not: what was typed stays, and a sentence says what is wrong
+        Company company = await CompanyAsync();
+        PageForm form = await FormAsync(company.Browser, "/Admin/Signatures/Edit");
+        Assert.Contains("maxlength=\"200\"", Regex.Match(await company.Browser.GetStringAsync("/Admin/Signatures/Edit"), "<input[^>]*name=\"Input.Name\"[^>]*>").Value);
+        string html = await PageAsync(await form.With("Input.Name", new string('x', 201)).With("Input.Html", "<p>typed for half an hour</p>").SendAsync(company.Browser));
+        Assert.Equal("The text is too long.", ErrorAt(html, "Name"));
+        Assert.Contains("typed for half an hour", html);
+    }
+
+    [DbFact]
+    public async Task An_empty_number_is_asked_for_in_the_language_of_the_page()
+    {
+        Company company = await CompanyAsync();
+        PageForm form = (await FormAsync(company.Browser, "/Admin/Accounts/Edit")).With("Input.ReceivePort", "");
+        Assert.Equal("Enter a number.", ErrorAt(await PageAsync(await form.SendAsync(company.Browser)), "ReceivePort"));
+
+        company.Browser.DefaultRequestHeaders.AcceptLanguage.ParseAdd("de-DE");
+        Assert.Equal("Geben Sie eine Zahl ein.", ErrorAt(await PageAsync(await form.SendAsync(company.Browser)), "ReceivePort"));
+        Assert.Equal("Dieser Wert ist nicht gültig.", ErrorAt(await PageAsync(await form.With("Input.ReceivePort", "many").SendAsync(company.Browser)), "ReceivePort"));
+    }
+
+    // ---- a company that is gone ------------------------------------------------------------------------------------------------------------
+
+    /// <summary>What MatIdentity said about somebody is kept in a file of its own, which no foreign key empties.</summary>
+    [DbFact]
+    public async Task With_a_company_goes_what_matidentity_said_about_its_people()
+    {
+        (Company company, Company other) = (await CompanyAsync(), await CompanyAsync());
+        User guest = await PersonAsync(other.Id, $"guest@{other.Domain}", "Guest");
+        await JoinAsync(guest, company.Id);
+        MatAccess access = _site.Services.GetRequiredService<MatAccess>();
+        foreach (User person in new[] { company.Ada, guest })
+        {
+            await ReadAsync(db => db.Users.IgnoreQueryFilters().Where(u => u.Id == person.Id).ExecuteUpdateAsync(set => set.SetProperty(u => u.ExternalSubject, "subject-" + person.Id)));
+            var said = new ClaimsPrincipal(new ClaimsIdentity([new Claim("permissions", "mail.use")], "test"));
+            await access.RememberAsync(new MatIdentityPerson("subject-" + person.Id, person.Email, person.DisplayName, null, "user", null, said));
+        }
+
+        Assert.Null(await WorkAsync((services, _) => services.GetRequiredService<TenantService>().DeleteAsync(company.Id)));
+
+        Assert.Null(await access.GetAsync("subject-" + company.Ada.Id));
+        Assert.NotNull(await access.GetAsync("subject-" + guest.Id));   // at home elsewhere
     }
 
     [DbFact]

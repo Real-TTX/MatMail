@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using MatMail.Backup;
 using MatMail.Data;
@@ -11,7 +12,7 @@ using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Platform.Backup;
 
-public class PlanModel(MatMailDbContext db, BackupService backups, SecretProtector secrets, IStringLocalizer<SharedResource> l) : PageModel
+public class PlanModel(MatMailDbContext db, BackupService backups, SecretProtector secrets, KeptPassword kept, IStringLocalizer<SharedResource> l) : PageModel
 {
     public const int MinPassphraseLength = 8;
 
@@ -20,6 +21,10 @@ public class PlanModel(MatMailDbContext db, BackupService backups, SecretProtect
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
+
+    /// <summary>The passphrase that was typed before the form came back (<see cref="KeptPassword"/>).</summary>
+    [BindProperty]
+    public string? HeldPassphrase { get; set; }
 
     public bool IsEdit => Id != 0;
     public BackupPlan? Plan { get; private set; }
@@ -34,6 +39,7 @@ public class PlanModel(MatMailDbContext db, BackupService backups, SecretProtect
 
     public class InputModel
     {
+        [StringLength(200, ErrorMessage = AccountNames.TextTooLong)]
         public string Name { get; set; } = string.Empty;
         public long? TargetId { get; set; }
         public string Frequency { get; set; } = nameof(BackupFrequency.Daily);
@@ -99,9 +105,17 @@ public class PlanModel(MatMailDbContext db, BackupService backups, SecretProtect
             return this.Gone(l, "Plans");
         }
 
+        if (string.IsNullOrEmpty(Input.Passphrase) && string.IsNullOrEmpty(Input.PassphraseRepeat))
+        {
+            (Input.Passphrase, _) = this.TakeBack(kept, l, "Input.Passphrase", null, HeldPassphrase);
+            Input.PassphraseRepeat = Input.Passphrase;
+        }
+
         (int minuteOfDay, BackupFrequency frequency) = Validate();
         if (!ModelState.IsValid)
         {
+            bool wrong = ModelState["Input.Passphrase"]?.Errors.Count > 0 || ModelState["Input.PassphraseRepeat"]?.Errors.Count > 0;
+            HeldPassphrase = wrong ? null : kept.Keep(Input.Passphrase);
             return Page();
         }
 

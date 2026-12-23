@@ -9,6 +9,7 @@
 
 <mm-form>
     <input type="hidden" asp-for="Id" />
+    <input type="hidden" name="HeldPassword" value="@Model.HeldPassword" />
 
     @if (Model.TestError is { } error)
     {
@@ -37,7 +38,7 @@
         <mm-field asp-for="Input.ShareFolder" label='@L["Folder in the share"]' placeholder="matmail" full="true" help='@L["MatMail creates it when it is missing."]' />
         <mm-field asp-for="Input.Username" label='@L["User name"]' autocomplete="off" />
         <mm-field asp-for="Input.Password" kind="password" label='@L["Password"]' autocomplete="new-password" reveal="true"
-                  help='@(Model.HasStoredPassword ? L["Leave empty to keep the stored password."].Value : L["Stored encrypted."].Value)' />
+                  help='@(Model.HeldPassword is not null ? L["Empty: the password you typed."].Value : Model.HasStoredPassword ? L["Leave empty to keep the stored password."].Value : L["Stored encrypted."].Value)' />
         <mm-field asp-for="Input.Domain" label='@L["Windows domain (optional)"]' autocomplete="off" full="true" />
         <mm-button-row class="mat-btn-row--plain">
             <mm-button variant="secondary" type="submit" handler="Shares" icon="list">@L["Show the shares of the server"]</mm-button>

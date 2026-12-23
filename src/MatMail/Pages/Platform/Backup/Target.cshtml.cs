@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using MatMail.Backup;
 using MatMail.Configuration;
 using MatMail.Data;
@@ -11,13 +12,18 @@ using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Platform.Backup;
 
-public class TargetModel(MatMailDbContext db, BackupService backups, SecretProtector secrets, AppConfig config, IStringLocalizer<SharedResource> l) : PageModel
+public class TargetModel(
+    MatMailDbContext db, BackupService backups, SecretProtector secrets, KeptPassword kept, AppConfig config, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
+
+    /// <summary>The password that was typed before the form came back (<see cref="KeptPassword"/>).</summary>
+    [BindProperty]
+    public string? HeldPassword { get; set; }
 
     public bool IsEdit => Id != 0;
     public BackupTarget? Target { get; private set; }
@@ -36,14 +42,27 @@ public class TargetModel(MatMailDbContext db, BackupService backups, SecretProte
 
     public class InputModel
     {
+        [StringLength(200, ErrorMessage = AccountNames.TextTooLong)]
         public string Name { get; set; } = string.Empty;
         public string Kind { get; set; } = nameof(BackupTargetKind.Local);
         public bool IsActive { get; set; } = true;
+
+        [StringLength(1000, ErrorMessage = AccountNames.TextTooLong)]
         public string? LocalFolder { get; set; }
+
+        [StringLength(255, ErrorMessage = AccountNames.TextTooLong)]
         public string? Host { get; set; }
+
+        [StringLength(255, ErrorMessage = AccountNames.TextTooLong)]
         public string? Share { get; set; }
+
+        [StringLength(1000, ErrorMessage = AccountNames.TextTooLong)]
         public string? ShareFolder { get; set; }
+
+        [StringLength(255, ErrorMessage = AccountNames.TextTooLong)]
         public string? Domain { get; set; }
+
+        [StringLength(255, ErrorMessage = AccountNames.TextTooLong)]
         public string? Username { get; set; }
         public string? Password { get; set; }
     }
@@ -88,6 +107,7 @@ public class TargetModel(MatMailDbContext db, BackupService backups, SecretProte
             return this.Gone(l, "Targets");
         }
 
+        TakePasswordBack();
         Validate();
         if (!ModelState.IsValid)
         {
@@ -127,6 +147,7 @@ public class TargetModel(MatMailDbContext db, BackupService backups, SecretProte
     {
         LoadLists();
         Target = IsEdit ? await db.BackupTargets.AsNoTracking().FirstOrDefaultAsync(t => t.Id == Id) : null;
+        TakePasswordBack();
         Validate(forTest: true);
         if (!ModelState.IsValid)
         {
@@ -152,9 +173,14 @@ public class TargetModel(MatMailDbContext db, BackupService backups, SecretProte
     {
         LoadLists();
         Target = IsEdit ? await db.BackupTargets.AsNoTracking().FirstOrDefaultAsync(t => t.Id == Id) : null;
+        TakePasswordBack();
         if (string.IsNullOrWhiteSpace(Input.Host))
         {
             ModelState.AddModelError("Input.Host", l["The server is required."]);
+        }
+
+        if (!ModelState.IsValid || Input.Host is null)
+        {
             return Page();
         }
 
@@ -193,6 +219,9 @@ public class TargetModel(MatMailDbContext db, BackupService backups, SecretProte
         this.Notify(l["The target was deleted."].Value);
         return RedirectToPage("Targets");
     }
+
+    private void TakePasswordBack()
+        => (Input.Password, HeldPassword) = this.TakeBack(kept, l, "Input.Password", Input.Password, HeldPassword);
 
     private void Apply(BackupTarget target)
     {

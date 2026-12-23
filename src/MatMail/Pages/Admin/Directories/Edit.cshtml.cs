@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.RegularExpressions;
 using MatMail.Data;
 using MatMail.Directories;
@@ -11,13 +12,17 @@ using Microsoft.Extensions.Localization;
 namespace MatMail.Pages.Admin.Directories;
 
 public partial class EditModel(
-    MatMailDbContext db, DirectoryService directories, DirectoryProvisioner provisioner, SecretProtector secrets, IStringLocalizer<SharedResource> l) : PageModel
+    MatMailDbContext db, DirectoryService directories, DirectoryProvisioner provisioner, SecretProtector secrets, KeptPassword kept, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
+
+    /// <summary>The password that was typed before the form came back (<see cref="KeptPassword"/>).</summary>
+    [BindProperty]
+    public string? HeldPassword { get; set; }
 
     public bool IsEdit => Id != 0;
     public DirectoryConnection? Connection { get; private set; }
@@ -70,30 +75,55 @@ public partial class EditModel(
 
     public class InputModel
     {
+        [StringLength(150, ErrorMessage = AccountNames.TextTooLong)]
         public string Name { get; set; } = string.Empty;
         public bool IsActive { get; set; } = true;
         public string? Preset { get; set; }
 
+        [StringLength(255, ErrorMessage = AccountNames.TextTooLong)]
         public string Host { get; set; } = string.Empty;
         public int Port { get; set; } = 389;
         public string Security { get; set; } = nameof(DirectorySecurity.StartTls);
         public bool AllowInvalidCertificate { get; set; }
+
+        [StringLength(1000, ErrorMessage = AccountNames.TextTooLong)]
         public string? BindDn { get; set; }
         public string? BindPassword { get; set; }
 
+        [StringLength(1000, ErrorMessage = AccountNames.TextTooLong)]
         public string BaseDn { get; set; } = string.Empty;
+
+        [StringLength(1000, ErrorMessage = AccountNames.TextTooLong)]
         public string UserFilter { get; set; } = "(objectClass=person)";
+
+        [StringLength(100, ErrorMessage = AccountNames.TextTooLong)]
         public string LoginAttribute { get; set; } = "uid";
 
+        [StringLength(100, ErrorMessage = AccountNames.TextTooLong)]
         public string DisplayNameAttribute { get; set; } = "cn";
+
+        [StringLength(100, ErrorMessage = AccountNames.TextTooLong)]
         public string? EmailAttribute { get; set; } = "mail";
+
+        [StringLength(100, ErrorMessage = AccountNames.TextTooLong)]
         public string? FirstNameAttribute { get; set; } = "givenName";
+
+        [StringLength(100, ErrorMessage = AccountNames.TextTooLong)]
         public string? LastNameAttribute { get; set; } = "sn";
+
+        [StringLength(100, ErrorMessage = AccountNames.TextTooLong)]
         public string? JobTitleAttribute { get; set; } = "title";
+
+        [StringLength(100, ErrorMessage = AccountNames.TextTooLong)]
         public string? PhoneAttribute { get; set; } = "telephoneNumber";
+
+        [StringLength(100, ErrorMessage = AccountNames.TextTooLong)]
         public string? MobileAttribute { get; set; } = "mobile";
+
+        [StringLength(100, ErrorMessage = AccountNames.TextTooLong)]
         public string? DepartmentAttribute { get; set; } = "department";
 
+        [StringLength(1000, ErrorMessage = AccountNames.TextTooLong)]
         public string? AllowedGroupDn { get; set; }
         public string GroupLookup { get; set; } = nameof(Data.GroupLookup.UserMemberOf);
         public bool NestedGroups { get; set; }
@@ -133,6 +163,7 @@ public partial class EditModel(
             return Refuse();
         }
 
+        TakePasswordBack();
         await ValidateAsync();
         if (!ModelState.IsValid)
         {
@@ -174,6 +205,7 @@ public partial class EditModel(
             return Refuse();
         }
 
+        TakePasswordBack();
         await ValidateAsync(forTest: true);
         if (!ModelState.IsValid)
         {
@@ -197,6 +229,7 @@ public partial class EditModel(
         }
 
         Input = ToInput(Connection);
+        HeldPassword = null;   // the page shows what is saved
         DirectoryConnection dir = await db.DirectoryConnections.FirstAsync(d => d.Id == Id);
         DirectorySyncResult result = await provisioner.SyncAsync(dir, HttpContext.RequestAborted);
         await LoadAsync();
@@ -220,6 +253,9 @@ public partial class EditModel(
         this.Notify(l["The directory was deleted."].Value);
         return RedirectToPage("Index");
     }
+
+    private void TakePasswordBack()
+        => (Input.BindPassword, HeldPassword) = this.TakeBack(kept, l, "Input.BindPassword", Input.BindPassword, HeldPassword);
 
     private RedirectToPageResult Refuse()
     {

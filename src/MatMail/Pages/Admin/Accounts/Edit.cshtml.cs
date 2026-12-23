@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using MatMail.Data;
 using MatMail.Messaging;
 using MatMail.Services;
@@ -10,7 +11,7 @@ using Microsoft.Extensions.Localization;
 namespace MatMail.Pages.Admin.Accounts;
 
 public class EditModel(
-    MatMailDbContext db, SecretProtector secrets, ProviderConnector connector, IAccountSyncRunner sync, IStringLocalizer<SharedResource> l) : PageModel
+    MatMailDbContext db, SecretProtector secrets, KeptPassword kept, ProviderConnector connector, IAccountSyncRunner sync, IStringLocalizer<SharedResource> l) : PageModel
 {
     /// <summary>A stored password stays with the server it was given for.</summary>
     public static readonly string PasswordAgain = Texts.TextKey("Enter the password again: the server or its encryption has changed.");
@@ -20,6 +21,13 @@ public class EditModel(
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
+
+    /// <summary>The passwords that were typed before the form came back (<see cref="KeptPassword"/>).</summary>
+    [BindProperty]
+    public string? HeldReceivePassword { get; set; }
+
+    [BindProperty]
+    public string? HeldSendPassword { get; set; }
 
     public bool IsEdit => Id != 0;
     public MailAccount? Account { get; private set; }
@@ -59,6 +67,7 @@ public class EditModel(
 
     public class InputModel
     {
+        [StringLength(200, ErrorMessage = AccountNames.TextTooLong)]
         public string Name { get; set; } = string.Empty;
         public string Address { get; set; } = string.Empty;
         public string Role { get; set; } = nameof(MailAccountRole.Mail);
@@ -121,6 +130,7 @@ public class EditModel(
             Account = existing;
         }
 
+        TakePasswordsBack();
         Validate();
         if (!ModelState.IsValid)
         {
@@ -153,6 +163,7 @@ public class EditModel(
         MailAccount? existing = IsEdit ? await db.MailAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == Id) : null;
         Account = existing;
 
+        TakePasswordsBack();
         Validate(forTest: true);
         if (!ModelState.IsValid)
         {
@@ -200,6 +211,7 @@ public class EditModel(
         }
 
         Input = ToInput(Account);
+        HeldReceivePassword = HeldSendPassword = null;   // the page shows what is saved
         SyncOutcome outcome = await sync.SyncNowAsync(Id, HttpContext.RequestAborted);
         Account = await db.MailAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == Id);
         this.NotifyNow(outcome.Ok, LogTexts.Show(outcome.Message, l));
@@ -219,6 +231,12 @@ public class EditModel(
     }
 
     // ---------------------------------------------------------------------------------------------------------------
+
+    private void TakePasswordsBack()
+    {
+        (Input.ReceivePassword, HeldReceivePassword) = this.TakeBack(kept, l, "Input.ReceivePassword", Input.ReceivePassword, HeldReceivePassword);
+        (Input.SendPassword, HeldSendPassword) = this.TakeBack(kept, l, "Input.SendPassword", Input.SendPassword, HeldSendPassword);
+    }
 
     private void Validate(bool forTest = false)
     {

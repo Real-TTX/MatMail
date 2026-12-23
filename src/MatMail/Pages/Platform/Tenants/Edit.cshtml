@@ -18,6 +18,7 @@
 
 <mm-form>
     <input type="hidden" asp-for="Id" />
+    <input type="hidden" name="HeldPassword" value="@Model.HeldPassword" />
 
     <mm-form-section>
         <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" maxlength="@TenantService.NameLength" autofocus="@(Model.IsEdit ? null : "autofocus")" />
@@ -82,7 +83,7 @@
             <mm-field asp-for="Input.AdminName" label='@L["Name"]' autocomplete="off" maxlength="@TenantService.NameLength"
                       show-when-field="Input.Administrator" show-when-value="@EditModel.SomebodyElse" />
             <mm-field asp-for="Input.AdminPassword" kind="password" label='@L["Password"]' reveal="true" autocomplete="new-password"
-                      help='@L[Model.PasswordIsOptional ? "Empty: the person gets an invitation and signs in through MatIdentity." : "At least 10 characters."]'
+                      help='@L[Model.HeldPassword is not null ? "Empty: the password you typed." : Model.PasswordIsOptional ? "Empty: the person gets an invitation and signs in through MatIdentity." : "At least 10 characters."]'
                       show-when-field="Input.Administrator" show-when-value="@EditModel.SomebodyElse" />
         </mm-form-section>
     }

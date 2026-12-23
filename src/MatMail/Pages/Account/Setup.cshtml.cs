@@ -33,6 +33,8 @@ public class SetupModel(
 
     public BackupInfo? UploadInfo { get; private set; }
     public bool UploadEncrypted { get; private set; }
+
+    /// <summary>Why the file is no backup that can be opened, and why this version cannot restore it: as the backup says it, the page shows its own words.</summary>
     public string? UploadError { get; private set; }
     public string? UploadProblem { get; private set; }
     public bool HasUpload { get; private set; }
@@ -61,11 +63,12 @@ public class SetupModel(
         }
         catch (BackupCorruptException ex)
         {
-            return new JsonResult(new { error = ex.Message }) { StatusCode = StatusCodes.Status400BadRequest };
+            // the script shows the answer below the file as it is
+            return new ContentResult { Content = LogTexts.Show(ex.Message, l), ContentType = "text/plain; charset=utf-8", StatusCode = StatusCodes.Status400BadRequest };
         }
     }
 
-    public IActionResult OnGetStatus() => Pages.Platform.Backup.BackupStatus.Json(backups, preparation, downloads: null, token: null);
+    public IActionResult OnGetStatus() => Pages.Platform.Backup.BackupStatus.Json(backups, preparation, downloads: null, token: null, l);
 
     public IActionResult OnPostCheck()
     {

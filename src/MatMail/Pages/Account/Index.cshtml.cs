@@ -71,7 +71,10 @@ public class IndexModel(AccountService account, CurrentUser current, IStringLoca
     {
         var details = new AccountDetails(
             Input.Salutation, Input.Title, Input.FirstName, Input.LastName, Input.JobTitle, Input.Department, Input.Phone, Input.Mobile, Input.Fax);
-        string? error = await account.SaveProfileAsync(Input.DisplayName, Input.ContactEmail, details);
+
+        // A form without the field (the address came while it was open, or the page is from before an update) must not take the address away.
+        string? contact = Request.Form.ContainsKey("Input.ContactEmail") ? Input.ContactEmail : (await account.GetAsync()).ContactEmail;
+        string? error = await account.SaveProfileAsync(Input.DisplayName, contact, details);
         if (error is not null)
         {
             ModelState.AddModelError(UserService.FieldOf(error) is { } field ? $"Input.{field}" : string.Empty, l[error]);

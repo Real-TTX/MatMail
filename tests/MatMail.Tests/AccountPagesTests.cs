@@ -184,6 +184,22 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
         Assert.DoesNotContain("type=\"password\"", page);
     }
 
+    /// <summary>A page from before the update knows the field by another name; it stays open for days in some browsers.</summary>
+    [DbFact]
+    public async Task A_form_without_the_contact_address_leaves_it_alone()
+    {
+        User person = await site.PersonAsync(await site.CompanyAsync("Contact"), "contact");
+        await site.ChangeAsync(person, u => u.ContactEmail = "kept@contact.example");
+        HttpClient browser = await site.SignedInAsync(person);
+
+        await SignIn.PostAsync(browser, "/Account", "/Account", new() { ["Input.DisplayName"] = "Contact", ["Input.Email"] = "kept@contact.example", ["Input.Phone"] = "0123" });
+        User saved = await site.ReloadAsync(person);
+        Assert.Equal(("0123", "kept@contact.example"), (saved.Phone, saved.ContactEmail));
+
+        await SignIn.PostAsync(browser, "/Account", "/Account", new() { ["Input.DisplayName"] = "Contact", ["Input.ContactEmail"] = "" });   // emptied by hand
+        Assert.Null((await site.ReloadAsync(person)).ContactEmail);
+    }
+
     /// <summary>The database refuses a value that is too long, and everything typed would be gone: the fields end where the columns end.</summary>
     [DbFact]
     public async Task No_field_of_a_person_takes_more_than_fits()

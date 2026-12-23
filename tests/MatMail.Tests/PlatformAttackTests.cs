@@ -220,6 +220,31 @@ public sealed class PlatformAttackTests(PlatformFactory site) : IClassFixture<Pl
         Assert.False(await _pages.ReadAsync(db => db.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => m.TenantId == other.Id)));
     }
 
+    [DbFact]
+    public async Task All_companies_are_not_in_the_colours_of_the_one_that_is_open()
+    {
+        const string green = "0f766e";
+        Tenant company = await _pages.CompanyAsync("Green");
+        await _pages.WriteAsync(db => db.TenantBrandings.Add(new TenantBranding { TenantId = company.Id, AccentColor = "#" + green }));
+        HttpClient admin = await _pages.SignedInAsync();
+        await PageDriver.SubmitAsync(admin, "/Platform", "action=\"/Account/SwitchTenant\"", "/Account/SwitchTenant", ("tenantId", Id(company.Id)), ("returnUrl", "/Admin"));
+        Assert.Contains(green, await admin.GetStringAsync("/Admin"));
+        Assert.DoesNotContain(green, await admin.GetStringAsync("/Platform"));
+    }
+
+    [DbFact]
+    public async Task Nobody_is_offered_to_join_a_company_that_is_switched_off()
+    {
+        Tenant company = await _pages.CompanyAsync("Switched off");
+        HttpClient admin = await _pages.SignedInAsync();
+        string page = $"{EditPage}?id={company.Id}";
+        Assert.Contains("handler=AddMe", await admin.GetStringAsync(page));
+        await _pages.WorkAsync((_, db) => db.Tenants.Where(t => t.Id == company.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, false)));
+        Assert.DoesNotContain("handler=AddMe", await admin.GetStringAsync(page));
+        await PageDriver.SubmitAsync(admin, page, TheForm, page + "&handler=AddMe");
+        Assert.False(await _pages.ReadAsync(db => db.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => m.TenantId == company.Id)));
+    }
+
     // ---- the account for the messages of MatMail ---------------------------------------------------------------------------------------------
 
     [DbFact]

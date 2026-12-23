@@ -722,6 +722,7 @@
   <data name="Give me access" xml:space="preserve"><value>Mir Zugriff geben</value></data>
   <data name="Give the mailbox this address: {0}" xml:space="preserve"><value>Dem Postfach diese Adresse geben: {0}</value></data>
   <data name="Give the right" xml:space="preserve"><value>Recht geben</value></data>
+  <data name="Give this company a colour of its own" xml:space="preserve"><value>Eigene Farbe für diese Firma verwenden</value></data>
   <data name="Give up after" xml:space="preserve"><value>Aufgeben nach</value></data>
   <data name="Gives this tenant an own sign-in page with its logo and colour: /t/name. Lower-case letters, digits and hyphens." xml:space="preserve"><value>Gibt diesem Mandanten eine eigene Anmeldeseite mit Logo und Farbe: /t/name. Kleinbuchstaben, Ziffern und Bindestriche.</value></data>
   <data name="Go to “Unassigned”" xml:space="preserve"><value>Zu „Unverteilt“ wechseln</value></data>

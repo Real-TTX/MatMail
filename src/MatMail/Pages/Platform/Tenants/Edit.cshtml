@@ -55,7 +55,7 @@
                     }
                 </ul>
             }
-            @if (!company.Belongs)
+            @if (!company.Belongs && company.IsActive)
             {
                 <div>
                     <mm-button variant="secondary" small="true" handler="AddMe" icon="user-plus" confirm-ok='@L["Add me"]'

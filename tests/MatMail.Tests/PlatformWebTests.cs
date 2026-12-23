@@ -241,7 +241,7 @@ public sealed class PlatformApiTests(PlatformFactory site) : IClassFixture<Platf
         using (JsonDocument doc = JsonDocument.Parse(await retry.Content.ReadAsStringAsync()))
         {
             Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
-            Assert.StartsWith("0 ", doc.RootElement.GetProperty("message").GetString());
+            Assert.Equal("Messages being sent now: 0.", doc.RootElement.GetProperty("message").GetString());
         }
 
         // The synchronisation is switched off in this installation: the action says so instead of pretending.

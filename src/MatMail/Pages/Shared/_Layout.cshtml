@@ -10,7 +10,7 @@
     // item it belongs to when its address is not one of the menu), Width ("narrow" or "wide"), NoHeading (it draws its own head) and Area ("mail": the
     // web client, which fills the whole area).
     var theme = Themes.Resolve();
-    Brand brand = await Branding.GetAsync(CurrentUser.TenantId);
+    Brand brand = await Branding.GetAsync(Companies.IsPlatform ? CurrentUser.HomeTenantId : CurrentUser.TenantId);   // "All companies" is not in the colours of one
     string path = Context.Request.Path.Value ?? "/";
     var isMail = ViewData["Area"] as string == "mail";
 

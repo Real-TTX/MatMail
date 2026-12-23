@@ -31,7 +31,7 @@
     </mm-form-section>
 
     <mm-form-section title='@L["Colour"]' icon="palette">
-        <mm-field asp-for="Input.UseAccent" kind="checkbox" label='@L["Use an own colour for this company"]'
+        <mm-field asp-for="Input.UseAccent" kind="checkbox" label='@L["Give this company a colour of its own"]'
                   help='@L["Whoever has chosen a colour of their own keeps it."]' />
         <div class="mat-field" data-show-if="Input.UseAccent" data-show-value="true">
             <label class="mat-label" for="Input_AccentColor">@L["Accent colour"]</label>

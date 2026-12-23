@@ -47,8 +47,8 @@ public sealed class LogListService(MatMailDbContext db)
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             string pattern = Pager.ContainsPattern(filter.Search);
-            query = query.Where(a => EF.Functions.ILike(a.Message, pattern) || (a.Details != null && EF.Functions.ILike(a.Details, pattern))
-                                     || (a.RemoteIp != null && EF.Functions.ILike(a.RemoteIp, pattern)));
+            query = query.Where(a => EF.Functions.ILike(a.Message, pattern, "\\") || (a.Details != null && EF.Functions.ILike(a.Details, pattern, "\\"))
+                                     || (a.RemoteIp != null && EF.Functions.ILike(a.RemoteIp, pattern, "\\")));
         }
 
         if (Enum.TryParse(filter.Category, out ActivityCategory category))
@@ -82,11 +82,11 @@ public sealed class LogListService(MatMailDbContext db)
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             string pattern = Pager.ContainsPattern(filter.Search);
-            query = query.Where(t => EF.Functions.ILike(t.Sender, pattern) || EF.Functions.ILike(t.Recipients, pattern) || EF.Functions.ILike(t.Subject, pattern)
-                                     || (t.MessageIdHeader != null && EF.Functions.ILike(t.MessageIdHeader, pattern))
-                                     || (t.Peer != null && EF.Functions.ILike(t.Peer, pattern))
-                                     || (t.RemoteIp != null && EF.Functions.ILike(t.RemoteIp, pattern))
-                                     || (t.Detail != null && EF.Functions.ILike(t.Detail, pattern)));
+            query = query.Where(t => EF.Functions.ILike(t.Sender, pattern, "\\") || EF.Functions.ILike(t.Recipients, pattern, "\\") || EF.Functions.ILike(t.Subject, pattern, "\\")
+                                     || (t.MessageIdHeader != null && EF.Functions.ILike(t.MessageIdHeader, pattern, "\\"))
+                                     || (t.Peer != null && EF.Functions.ILike(t.Peer, pattern, "\\"))
+                                     || (t.RemoteIp != null && EF.Functions.ILike(t.RemoteIp, pattern, "\\"))
+                                     || (t.Detail != null && EF.Functions.ILike(t.Detail, pattern, "\\")));
         }
 
         if (Enum.TryParse(filter.Direction, out TransferDirection direction))

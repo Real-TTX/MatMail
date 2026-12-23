@@ -32,7 +32,7 @@ public sealed class ContactService
         // The tenant's directory: every mailbox address (shared mailboxes are the usual "info@" targets).
         var directory = await _db.MailboxAliases.AsNoTracking()
             .Where(a => a.TenantId == user.TenantId && !a.Address.StartsWith("*@") && a.Mailbox!.Type != MailboxType.Unassigned
-                        && (EF.Functions.ILike(a.Address, pattern) || EF.Functions.ILike(a.Mailbox.Name, pattern)))
+                        && (EF.Functions.ILike(a.Address, pattern, "\\") || EF.Functions.ILike(a.Mailbox.Name, pattern, "\\")))
             .OrderBy(a => a.Address)
             .Select(a => new { a.Mailbox!.Name, a.Address })
             .Take(max)
@@ -43,7 +43,7 @@ public sealed class ContactService
         long[] mailboxIds = (await _access.GetMailboxesAsync(user, cancel)).Select(m => m.Mailbox.Id).ToArray();
         var senders = await _db.MailMessages.AsNoTracking()
             .Where(m => mailboxIds.Contains(m.MailboxId) && m.FromAddress != string.Empty && !m.IsDraft
-                        && (EF.Functions.ILike(m.FromAddress, pattern) || EF.Functions.ILike(m.FromName, pattern)))
+                        && (EF.Functions.ILike(m.FromAddress, pattern, "\\") || EF.Functions.ILike(m.FromName, pattern, "\\")))
             .GroupBy(m => new { m.FromAddress, m.FromName })
             .OrderByDescending(g => g.Count())
             .Select(g => new { g.Key.FromName, g.Key.FromAddress })
@@ -52,7 +52,7 @@ public sealed class ContactService
         result.AddRange(senders.Select(s => new ContactSuggestion(s.FromName, s.FromAddress)));
 
         List<string> recipients = await _db.MailMessages.AsNoTracking()
-            .Where(m => mailboxIds.Contains(m.MailboxId) && m.Folder!.Kind == FolderKind.Sent && EF.Functions.ILike(m.ToSummary, pattern))
+            .Where(m => mailboxIds.Contains(m.MailboxId) && m.Folder!.Kind == FolderKind.Sent && EF.Functions.ILike(m.ToSummary, pattern, "\\"))
             .OrderByDescending(m => m.ReceivedDate)
             .Select(m => m.ToSummary)
             .Take(50)

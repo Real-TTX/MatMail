@@ -37,7 +37,7 @@ public class IndexModel(MatMailDbContext db, AppConfig config) : PageModel
         if (!string.IsNullOrWhiteSpace(Search))
         {
             string pattern = Pager.ContainsPattern(Search);
-            query = query.Where(r => EF.Functions.ILike(r.Name, pattern) || EF.Functions.ILike(r.Network, pattern));
+            query = query.Where(r => EF.Functions.ILike(r.Name, pattern, "\\") || EF.Functions.ILike(r.Network, pattern, "\\"));
         }
 
         query = Status switch

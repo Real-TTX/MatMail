@@ -35,7 +35,7 @@ public class PlansModel(MatMailDbContext db, IStringLocalizer<SharedResource> l)
         if (!string.IsNullOrWhiteSpace(Search))
         {
             string pattern = Pager.ContainsPattern(Search);
-            query = query.Where(p => EF.Functions.ILike(p.Name, pattern) || EF.Functions.ILike(p.Target!.Name, pattern));
+            query = query.Where(p => EF.Functions.ILike(p.Name, pattern, "\\") || EF.Functions.ILike(p.Target!.Name, pattern, "\\"));
         }
 
         query = Status switch

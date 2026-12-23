@@ -127,27 +127,27 @@ public sealed class MailQuery
             case SearchField.Word:
             {
                 string pattern = Pattern(term.Text);
-                return m => EF.Functions.ILike(m.Subject, pattern) || EF.Functions.ILike(m.FromName, pattern) || EF.Functions.ILike(m.FromAddress, pattern)
-                            || EF.Functions.ILike(m.ToSummary, pattern) || EF.Functions.ILike(m.Preview, pattern)
-                            || db.MailMessageContents.Any(c => c.MessageId == m.Id && c.SearchText != null && EF.Functions.ILike(c.SearchText, pattern));
+                return m => EF.Functions.ILike(m.Subject, pattern, "\\") || EF.Functions.ILike(m.FromName, pattern, "\\") || EF.Functions.ILike(m.FromAddress, pattern, "\\")
+                            || EF.Functions.ILike(m.ToSummary, pattern, "\\") || EF.Functions.ILike(m.Preview, pattern, "\\")
+                            || db.MailMessageContents.Any(c => c.MessageId == m.Id && c.SearchText != null && EF.Functions.ILike(c.SearchText, pattern, "\\"));
             }
 
             case SearchField.From:
             {
                 string pattern = Pattern(term.Text);
-                return m => EF.Functions.ILike(m.FromName, pattern) || EF.Functions.ILike(m.FromAddress, pattern);
+                return m => EF.Functions.ILike(m.FromName, pattern, "\\") || EF.Functions.ILike(m.FromAddress, pattern, "\\");
             }
 
             case SearchField.To:
             {
                 string pattern = Pattern(term.Text);
-                return m => EF.Functions.ILike(m.ToSummary, pattern);
+                return m => EF.Functions.ILike(m.ToSummary, pattern, "\\");
             }
 
             case SearchField.Subject:
             {
                 string pattern = Pattern(term.Text);
-                return m => EF.Functions.ILike(m.Subject, pattern);
+                return m => EF.Functions.ILike(m.Subject, pattern, "\\");
             }
 
             case SearchField.Attachment: return m => m.HasAttachments;

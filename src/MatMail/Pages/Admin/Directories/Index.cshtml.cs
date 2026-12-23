@@ -35,7 +35,7 @@ public class IndexModel(MatMailDbContext db, DirectoryProvisioner provisioner, I
         if (!string.IsNullOrWhiteSpace(Search))
         {
             string pattern = Pager.ContainsPattern(Search);
-            query = query.Where(d => EF.Functions.ILike(d.Name, pattern) || EF.Functions.ILike(d.Host, pattern) || EF.Functions.ILike(d.BaseDn, pattern));
+            query = query.Where(d => EF.Functions.ILike(d.Name, pattern, "\\") || EF.Functions.ILike(d.Host, pattern, "\\") || EF.Functions.ILike(d.BaseDn, pattern, "\\"));
         }
 
         query = Status switch

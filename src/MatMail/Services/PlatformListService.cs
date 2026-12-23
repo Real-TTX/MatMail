@@ -75,7 +75,7 @@ public sealed class PlatformListService(MatMailDbContext db, AccountNames names)
         if (!string.IsNullOrWhiteSpace(list.Search))
         {
             string pattern = Pager.ContainsPattern(list.Search);
-            query = query.Where(t => EF.Functions.ILike(t.Name, pattern) || (t.Description != null && EF.Functions.ILike(t.Description, pattern)));
+            query = query.Where(t => EF.Functions.ILike(t.Name, pattern, "\\") || (t.Description != null && EF.Functions.ILike(t.Description, pattern, "\\")));
         }
 
         query = list.Status switch
@@ -128,9 +128,9 @@ public sealed class PlatformListService(MatMailDbContext db, AccountNames names)
         if (!string.IsNullOrWhiteSpace(list.Search))
         {
             string pattern = Pager.ContainsPattern(list.Search);
-            query = query.Where(a => EF.Functions.ILike(a.Name, pattern) || EF.Functions.ILike(a.Address, pattern)
-                                     || (a.ReceiveHost != null && EF.Functions.ILike(a.ReceiveHost, pattern))
-                                     || (a.SendHost != null && EF.Functions.ILike(a.SendHost, pattern)));
+            query = query.Where(a => EF.Functions.ILike(a.Name, pattern, "\\") || EF.Functions.ILike(a.Address, pattern, "\\")
+                                     || (a.ReceiveHost != null && EF.Functions.ILike(a.ReceiveHost, pattern, "\\"))
+                                     || (a.SendHost != null && EF.Functions.ILike(a.SendHost, pattern, "\\")));
         }
 
         if (role is MailAccountRole wanted)
@@ -169,7 +169,7 @@ public sealed class PlatformListService(MatMailDbContext db, AccountNames names)
         if (!string.IsNullOrWhiteSpace(list.Search))
         {
             string pattern = Pager.ContainsPattern(list.Search);
-            query = query.Where(d => EF.Functions.ILike(d.Name, pattern) || (d.Notes != null && EF.Functions.ILike(d.Notes, pattern)));
+            query = query.Where(d => EF.Functions.ILike(d.Name, pattern, "\\") || (d.Notes != null && EF.Functions.ILike(d.Notes, pattern, "\\")));
         }
 
         query = list.Status switch
@@ -210,9 +210,9 @@ public sealed class PlatformListService(MatMailDbContext db, AccountNames names)
         if (!string.IsNullOrWhiteSpace(list.Search))
         {
             string pattern = Pager.ContainsPattern(list.Search);
-            query = query.Where(m => EF.Functions.ILike(m.Name, pattern)
-                                     || db.MailboxAliases.Any(a => a.MailboxId == m.Id && EF.Functions.ILike(a.Address, pattern))
-                                     || (m.OwnerUser != null && EF.Functions.ILike(m.OwnerUser.DisplayName, pattern)));
+            query = query.Where(m => EF.Functions.ILike(m.Name, pattern, "\\")
+                                     || db.MailboxAliases.Any(a => a.MailboxId == m.Id && EF.Functions.ILike(a.Address, pattern, "\\"))
+                                     || (m.OwnerUser != null && EF.Functions.ILike(m.OwnerUser.DisplayName, pattern, "\\")));
         }
 
         if (type is MailboxType wanted && wanted != MailboxType.Unassigned)
@@ -271,9 +271,9 @@ public sealed class PlatformListService(MatMailDbContext db, AccountNames names)
         if (!string.IsNullOrWhiteSpace(list.Search))
         {
             string pattern = Pager.ContainsPattern(list.Search);
-            query = query.Where(u => EF.Functions.ILike(u.DisplayName, pattern) || (u.Email != null && EF.Functions.ILike(u.Email, pattern))
-                                     || (u.Username != null && EF.Functions.ILike(u.Username, pattern))
-                                     || (u.ContactEmail != null && EF.Functions.ILike(u.ContactEmail, pattern)));
+            query = query.Where(u => EF.Functions.ILike(u.DisplayName, pattern, "\\") || (u.Email != null && EF.Functions.ILike(u.Email, pattern, "\\"))
+                                     || (u.Username != null && EF.Functions.ILike(u.Username, pattern, "\\"))
+                                     || (u.ContactEmail != null && EF.Functions.ILike(u.ContactEmail, pattern, "\\")));
         }
 
         query = list.Status switch
@@ -336,9 +336,9 @@ public sealed class PlatformListService(MatMailDbContext db, AccountNames names)
         if (!string.IsNullOrWhiteSpace(list.Search))
         {
             string pattern = Pager.ContainsPattern(list.Search);
-            query = query.Where(o => EF.Functions.ILike(o.Subject, pattern) || EF.Functions.ILike(o.EnvelopeFrom, pattern)
-                                     || (o.LastError != null && EF.Functions.ILike(o.LastError, pattern))
-                                     || o.Recipients.Any(r => EF.Functions.ILike(r, pattern)));
+            query = query.Where(o => EF.Functions.ILike(o.Subject, pattern, "\\") || EF.Functions.ILike(o.EnvelopeFrom, pattern, "\\")
+                                     || (o.LastError != null && EF.Functions.ILike(o.LastError, pattern, "\\"))
+                                     || o.Recipients.Any(r => EF.Functions.ILike(r, pattern, "\\")));
         }
 
         if (Enum.TryParse(list.Status, out OutboundStatus status))

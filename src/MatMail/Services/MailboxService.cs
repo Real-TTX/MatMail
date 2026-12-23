@@ -552,8 +552,8 @@ public sealed class MailboxService
         {
             string pattern = Pager.ContainsPattern(query.Search);
             long[] people = query.People?.ToArray() ?? [];
-            boxes = boxes.Where(m => EF.Functions.ILike(m.Name, pattern)
-                                     || _db.MailboxAliases.Any(a => a.MailboxId == m.Id && EF.Functions.ILike(a.Address, pattern))
+            boxes = boxes.Where(m => EF.Functions.ILike(m.Name, pattern, "\\")
+                                     || _db.MailboxAliases.Any(a => a.MailboxId == m.Id && EF.Functions.ILike(a.Address, pattern, "\\"))
                                      || (m.OwnerUserId != null && people.Contains(m.OwnerUserId.Value))
                                      || _db.MailboxPermissions.Any(p => p.MailboxId == m.Id && people.Contains(p.UserId)));
         }

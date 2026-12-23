@@ -26,8 +26,8 @@ public class IndexModel(MatMailDbContext db) : PageModel
         if (!string.IsNullOrWhiteSpace(Search))
         {
             string pattern = Pager.ContainsPattern(Search);
-            query = query.Where(m => EF.Functions.ILike(m.Subject, pattern) || EF.Functions.ILike(m.FromAddress, pattern) || EF.Functions.ILike(m.FromName, pattern)
-                                     || (m.EnvelopeRecipients != null && EF.Functions.ILike(m.EnvelopeRecipients, pattern)));
+            query = query.Where(m => EF.Functions.ILike(m.Subject, pattern, "\\") || EF.Functions.ILike(m.FromAddress, pattern, "\\") || EF.Functions.ILike(m.FromName, pattern, "\\")
+                                     || (m.EnvelopeRecipients != null && EF.Functions.ILike(m.EnvelopeRecipients, pattern, "\\")));
         }
 
         query = Sort switch

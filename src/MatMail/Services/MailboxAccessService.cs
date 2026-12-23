@@ -207,7 +207,7 @@ public sealed class MailboxAccessService(
     /// the way from the mailbox to its owner does not find them.
     /// </summary>
     public async Task<IReadOnlyList<long>> FindPeopleAsync(string pattern, CancellationToken cancel = default)
-        => Manages(out long here) ? await PeopleOf(here).Where(u => EF.Functions.ILike(u.DisplayName, pattern)).Select(u => u.Id).ToListAsync(cancel) : [];
+        => Manages(out long here) ? await PeopleOf(here).Where(u => EF.Functions.ILike(u.DisplayName, pattern, "\\")).Select(u => u.Id).ToListAsync(cancel) : [];
 
     /// <summary>The people of the open tenant, guests too, who have no access to this mailbox yet; without a mailbox: who could own one, because they have none here.</summary>
     public async Task<IReadOnlyList<PickItem>> ListPeopleToPickAsync(long? mailboxId, CancellationToken cancel = default)

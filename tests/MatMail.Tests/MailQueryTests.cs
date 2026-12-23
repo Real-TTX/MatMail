@@ -150,6 +150,26 @@ public class MailQueryTests
     }
 }
 
+/// <summary>
+/// <c>_</c>, <c>%</c> and <c>\</c> are escaped in every pattern. PostgreSQL only knows about it when the comparison names the escape character:
+/// without it a search for "max_muster" finds nobody.
+/// </summary>
+public partial class SearchPatternTests
+{
+    [Fact]
+    public void Every_comparison_with_a_pattern_names_the_escape_character()
+    {
+        string[] without = Directory.EnumerateFiles(AppSource.Folder, "*.cs", SearchOption.AllDirectories)
+            .SelectMany(file => Comparison().Matches(File.ReadAllText(file)).Select(m => Path.GetFileName(file) + ": " + m.Value))
+            .Where(call => !call.EndsWith(@", ""\\"")", StringComparison.Ordinal)).ToArray();
+
+        Assert.Empty(without);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"EF\.Functions\.ILike\([^()]*\)")]
+    private static partial System.Text.RegularExpressions.Regex Comparison();
+}
+
 /// <summary>The search against real rows: who is found for which text.</summary>
 public class MailQueryDatabaseTests : IAsyncLifetime
 {
@@ -240,6 +260,27 @@ public class MailQueryDatabaseTests : IAsyncLifetime
         Assert.Equal(new[] { "Offer for hosting", "Re: Offer for hosting" }, await FindAsync("\"for hosting\""));
         Assert.Equal(new[] { "Offer for hosting" }, await FindAsync("pricelist"));   // only in the text
         Assert.Equal(new[] { "Lunch", "Offer for hosting" }, await FindAsync("berger"));
+    }
+
+    /// <summary>An underscore stands in many addresses and file names: it is looked for like any other letter, and is no placeholder either.</summary>
+    [DbFact]
+    public async Task Letters_with_a_meaning_for_the_database_are_looked_for_as_typed()
+    {
+        using (IServiceScope scope = _host.Scope())
+        {
+            byte[] raw = Plain("Max Muster", "max_muster@kunde.test", "Offer_2026", @"100% of the plan lies in N:\plans\2026");
+            await scope.ServiceProvider.GetRequiredService<MailStore>().AddAsync(_inbox, new NewMessage(raw) { IsRead = true });
+        }
+
+        foreach (string text in new[] { "max_muster", "offer_2026", "100%", @"\plans\", "from:max_muster@kunde.test", "subject:offer_2026" })
+        {
+            Assert.Equal((text, "Offer_2026"), (text, string.Join(", ", await FindAsync(text))));
+        }
+
+        foreach (string text in new[] { "off_r", "max%muster", "from:b_n" })
+        {
+            Assert.Equal((text, ""), (text, string.Join(", ", await FindAsync(text))));
+        }
     }
 
     [DbFact]

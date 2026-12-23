@@ -35,7 +35,7 @@ public class TargetsModel(MatMailDbContext db) : PageModel
         if (!string.IsNullOrWhiteSpace(Search))
         {
             string pattern = Pager.ContainsPattern(Search);
-            query = query.Where(t => EF.Functions.ILike(t.Name, pattern) || EF.Functions.ILike(t.Path, pattern) || (t.Host != null && EF.Functions.ILike(t.Host, pattern)));
+            query = query.Where(t => EF.Functions.ILike(t.Name, pattern, "\\") || EF.Functions.ILike(t.Path, pattern, "\\") || (t.Host != null && EF.Functions.ILike(t.Host, pattern, "\\")));
         }
 
         query = Kind switch

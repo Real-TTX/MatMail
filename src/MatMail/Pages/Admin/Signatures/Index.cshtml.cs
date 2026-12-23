@@ -37,7 +37,7 @@ public class IndexModel(MatMailDbContext db, IStringLocalizer<SharedResource> l)
         if (!string.IsNullOrWhiteSpace(Search))
         {
             string pattern = Pager.ContainsPattern(Search);
-            query = query.Where(s => EF.Functions.ILike(s.Name, pattern) || EF.Functions.ILike(s.Html, pattern));
+            query = query.Where(s => EF.Functions.ILike(s.Name, pattern, "\\") || EF.Functions.ILike(s.Html, pattern, "\\"));
         }
 
         if (Enum.TryParse(Kind, out SignatureKind kind))

@@ -118,9 +118,9 @@ public sealed class PeopleService(MatMailDbContext db, CurrentUser current, Acco
         {
             // The second name and the contact address are found only for people of this tenant: the row of a guest does not show them.
             string pattern = Pager.ContainsPattern(query.Search);
-            people = people.Where(u => EF.Functions.ILike(u.DisplayName, pattern) || EF.Functions.ILike(u.Email ?? u.Username!, pattern)
-                                       || (u.TenantId == here && ((u.Username != null && EF.Functions.ILike(u.Username, pattern))
-                                                                  || (u.ContactEmail != null && EF.Functions.ILike(u.ContactEmail, pattern)))));
+            people = people.Where(u => EF.Functions.ILike(u.DisplayName, pattern, "\\") || EF.Functions.ILike(u.Email ?? u.Username!, pattern, "\\")
+                                       || (u.TenantId == here && ((u.Username != null && EF.Functions.ILike(u.Username, pattern, "\\"))
+                                                                  || (u.ContactEmail != null && EF.Functions.ILike(u.ContactEmail, pattern, "\\")))));
         }
 
         if (query.RoleId is long roleId)

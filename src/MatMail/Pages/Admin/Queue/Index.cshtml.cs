@@ -44,9 +44,9 @@ public class IndexModel(MatMailDbContext db, OutboundQueue queue, IStringLocaliz
         if (!string.IsNullOrWhiteSpace(Search))
         {
             string pattern = Pager.ContainsPattern(Search);
-            query = query.Where(o => EF.Functions.ILike(o.Subject, pattern) || EF.Functions.ILike(o.EnvelopeFrom, pattern)
-                                     || (o.LastError != null && EF.Functions.ILike(o.LastError, pattern))
-                                     || o.Recipients.Any(r => EF.Functions.ILike(r, pattern)));
+            query = query.Where(o => EF.Functions.ILike(o.Subject, pattern, "\\") || EF.Functions.ILike(o.EnvelopeFrom, pattern, "\\")
+                                     || (o.LastError != null && EF.Functions.ILike(o.LastError, pattern, "\\"))
+                                     || o.Recipients.Any(r => EF.Functions.ILike(r, pattern, "\\")));
         }
 
         if (Status == "waiting")

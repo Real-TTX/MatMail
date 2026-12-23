@@ -46,7 +46,7 @@ public sealed class DomainService(MatMailDbContext db, AccountNames names, Curre
         if (!string.IsNullOrWhiteSpace(search))
         {
             string pattern = Pager.ContainsPattern(search);
-            query = query.Where(d => EF.Functions.ILike(d.Name, pattern) || (d.Notes != null && EF.Functions.ILike(d.Notes, pattern)));
+            query = query.Where(d => EF.Functions.ILike(d.Name, pattern, "\\") || (d.Notes != null && EF.Functions.ILike(d.Notes, pattern, "\\")));
         }
 
         query = status switch

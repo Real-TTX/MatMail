@@ -36,9 +36,9 @@ public class IndexModel(MatMailDbContext db, IAccountSyncRunner sync, IStringLoc
         if (!string.IsNullOrWhiteSpace(Search))
         {
             string pattern = Pager.ContainsPattern(Search);
-            query = query.Where(a => EF.Functions.ILike(a.Name, pattern) || EF.Functions.ILike(a.Address, pattern)
-                                     || (a.ReceiveHost != null && EF.Functions.ILike(a.ReceiveHost, pattern))
-                                     || (a.SendHost != null && EF.Functions.ILike(a.SendHost, pattern)));
+            query = query.Where(a => EF.Functions.ILike(a.Name, pattern, "\\") || EF.Functions.ILike(a.Address, pattern, "\\")
+                                     || (a.ReceiveHost != null && EF.Functions.ILike(a.ReceiveHost, pattern, "\\"))
+                                     || (a.SendHost != null && EF.Functions.ILike(a.SendHost, pattern, "\\")));
         }
 
         if (Enum.TryParse(Role, out MailAccountRole role))

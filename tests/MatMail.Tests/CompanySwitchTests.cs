@@ -188,6 +188,23 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         Assert.Equal(foreign, await OpenAsync(admin));
     }
 
+    /// <summary>The pages of the platform are about all companies: which one is open now is no news there, and nobody asked for it.</summary>
+    [DbFact]
+    public async Task Whoever_goes_to_the_platform_does_not_read_which_company_is_open()
+    {
+        (long foreign, long home) = (await CompanyAsync("Foreign"), await HomeAsync());
+        string notice = $"You are in {await NameAsync(home)} now.";
+        HttpClient admin = await AdministratorAsync();
+        foreach ((string target, bool says) in new[] { ("/Platform/Tenants", false), ("/Account", true) })
+        {
+            await SwitchAsync(admin, "/Account", foreign, "/Account");
+            await admin.GetStringAsync("/Account");
+            Assert.Equal(target, (await SwitchAsync(admin, "/Account", home, target)).Headers.Location!.OriginalString);
+            Assert.Equal((target, says), (target, WebUtility.HtmlDecode(await admin.GetStringAsync(target)).Contains(notice, StringComparison.Ordinal)));
+            Assert.Equal(home, await OpenAsync(admin));
+        }
+    }
+
     [DbFact]
     public async Task A_get_never_switches_except_a_page_of_the_platform_out_of_a_foreign_company()
     {

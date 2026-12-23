@@ -30,23 +30,24 @@ public class SwitchTenantModel(SignInService signIn, IStringLocalizer<SharedReso
             return StatusCode(switched ? StatusCodes.Status204NoContent : StatusCodes.Status409Conflict);
         }
 
-        if (switched)
+        string page = Url.WayBack(returnUrl);
+        PathString path = SignInPage.PathOf(page);
+        if (now is null || !MayOpen(now, path))
         {
-            this.Notify(string.Format(l["You are in {0} now."].Value, now?.TenantName));
+            page = "/";
         }
-        else
+
+        if (!switched)
         {
             this.Notify(l[MembershipService.CannotBeOpened].Value, NoticeKind.Warn);
         }
+        else if (page == "/" || !path.StartsWithSegments("/Platform"))   // whoever goes to the pages about all companies has left one, not entered one
+        {
+            this.Notify(string.Format(l["You are in {0} now."].Value, now?.TenantName));
+        }
 
-        return LocalRedirect(now is not null && Url.IsLocalUrl(returnUrl) ? WayBack(now, returnUrl) : "/");
+        return LocalRedirect(page);
     }
-
-    /// <summary>The address the browser goes to, the way the server will see it: without dots, and escaped, because a header takes nothing else.</summary>
-    private static string WayBack(SessionSnapshot open, string returnUrl)
-        => Uri.TryCreate(new Uri("http://localhost"), returnUrl, out Uri? address) && address.Host == "localhost" && MayOpen(open, PathString.FromUriComponent(address))
-            ? address.PathAndQuery + address.Fragment
-            : "/";
 
     /// <summary>
     /// Whether an address of this site is a page the person can use in the tenant that is open now. The pages decide for themselves who may see them;

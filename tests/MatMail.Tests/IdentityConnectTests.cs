@@ -496,7 +496,7 @@ public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassF
     [DbFact]
     public async Task The_page_somebody_wanted_may_have_any_letters()
     {
-        const string wanted = "/Mail?q=grün#日", escaped = "/Mail?q=gr%C3%BCn#%E6%97%A5";
+        const string wanted = "/Account/../Mail?q=grün#日", escaped = "/Mail?q=gr%C3%BCn#%E6%97%A5";   // and dots, which a browser takes out before it asks
         string query = "returnUrl=" + Uri.EscapeDataString(wanted);
         User person = await site.PersonAsync(await site.CompanyAsync("Letters"), "letters"), coded = await site.PersonAsync(await site.CompanyAsync("Letters"), "coded");
 
@@ -505,7 +505,10 @@ public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassF
         Assert.Equal(escaped, To(await SitePeople.SignInAsync(browser, person, "/Account/Login?local=1&" + query)));
         Assert.Equal(escaped, To(await browser.GetAsync("/Account/Login?" + query)));
         Assert.Equal(escaped, To(await SignIn.PostAsync(browser, "/Account", "/Account/Language", new() { ["culture"] = "en-US", ["returnUrl"] = wanted })));
-        Assert.Equal("/", To(await SignIn.PostAsync(browser, "/Account", "/Account/Language", new() { ["culture"] = "en-US", ["returnUrl"] = "//elsewhere.example/ü" })));
+        foreach (string elsewhere in new[] { "//elsewhere.example/ü", "/.//elsewhere.example", "/Account/..//elsewhere.example", "/\\elsewhere.example", "https://elsewhere.example/" })
+        {
+            Assert.Equal((elsewhere, "/"), (elsewhere, To(await SignIn.PostAsync(browser, "/Account", "/Account/Language", new() { ["culture"] = "en-US", ["returnUrl"] = elsewhere }))));
+        }
 
         byte[] key = await site.EnrolAsync(coded);
         browser = site.Browser();

@@ -44,14 +44,17 @@ public static class SignInPage
         return query.Length == 0 ? Path : Path + "?" + query;
     }
 
+    private static readonly Uri Site = new("http://localhost");
+
     /// <summary>
-    /// The page the person wanted, or the start: only a page of this site, and with every letter that is not ASCII escaped. The browser is sent on by a header,
-    /// which takes nothing else.
+    /// The page the person wanted, or the start: only a page of this site, the way the server will see the address. Without dots, and what is left of it is
+    /// looked at again (<c>/.//elsewhere</c> would be another site); escaped, because the browser is sent on by a header, which takes ASCII only.
     /// </summary>
     public static string WayBack(this IUrlHelper url, string? returnUrl)
-        => !string.IsNullOrEmpty(returnUrl) && url.IsLocalUrl(returnUrl)
-            ? string.Concat(returnUrl.EnumerateRunes().Select(letter => letter.IsAscii ? letter.ToString() : Uri.EscapeDataString(letter.ToString())))
-            : "/";
+        => url.IsLocalUrl(returnUrl) && Uri.TryCreate(Site, returnUrl, out Uri? page) && url.IsLocalUrl(page.PathAndQuery) ? page.PathAndQuery + page.Fragment : "/";
+
+    /// <summary>The path of such an address, without its query and its fragment.</summary>
+    public static PathString PathOf(string wayBack) => PathString.FromUriComponent(new Uri(Site, wayBack));
 
     /// <summary>Why somebody whom MatIdentity knows does not come in, and what to do about it: the key of the sentence.</summary>
     public static string SentenceOf(ExternalRefusal refusal) => refusal switch

@@ -586,7 +586,13 @@ the company.
 - **After the update** a platform administrator opens MatMail once under its public address (or sets `MAT_PUBLIC_URL`): links
   in its messages lead there. With several companies, also choose the *Account for messages of MatMail* in the server settings.
 - **Platform → Connections** shows and sets up MatIdentity. Whoever MatIdentity made before this update needs a new password
-  **before** anybody presses *Disconnect*.
+  **before** anybody presses *Disconnect*. With several companies, choose the one for new people there: until then they are turned away.
+- **Directories:** with several companies, somebody new signs in the first time on the page of the company (`/t/<name>`) or with an address
+  of one of its confirmed domains.
+- **Forwarding rules** made by somebody who is switched off or may not read mail here any more no longer forward. Somebody else saves
+  them again.
+- **Relay rules** no longer send as a domain that is confirmed for another company: make the rule there. A company that is switched off
+  sends nothing, its mail waits.
 - Nobody hands out rights they do not have themselves, not even with a role.
 - Three names changed: *Tenants* are *Companies*, *Users* are *People*, *Connected accounts* are *External accounts*.
 
@@ -669,6 +675,11 @@ so that nobody can lock your people out of their company accounts through MatMai
 threshold of the directory above five. Deleting a directory leaves its people here, but nobody can
 sign in as them until an administrator gives them a password. Name, address, title and phone are taken
 from the directory at every sign-in; a field the directory has no attribute for stays as it is.
+
+**A username given away again.** MatMail knows a person by the id of their entry (`entryUUID`, `objectGUID`). Somebody new under the
+username of somebody who has left, or an entry that was deleted and made again, does not get the account here with its mail: it
+stays blocked until an administrator deletes the old person. After moving to a new directory, enter its server on the page of the
+directory: everybody is then found by their username once more.
 
 ### Backup and restore in detail
 

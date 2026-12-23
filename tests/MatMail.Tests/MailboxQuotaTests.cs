@@ -604,6 +604,29 @@ public class MailboxQuotaWebTests : IAsyncLifetime
         Assert.Empty(await QuotaTestSupport.MessagesAsync(_host, _seed.UnassignedMailboxId));
         Assert.Equal(2, (await QuotaTestSupport.MessagesAsync(_host, _seed.Info.Id)).Count);
     }
+
+    [DbFact]
+    public async Task Other_unassigned_mail_comes_along_for_the_same_address_only()
+    {
+        foreach (string to in new[] { "ann@example.test", "Ann@example.test", "joann@example.test" })
+        {
+            using IServiceScope scope = _host.Scope();
+            await scope.ServiceProvider.GetRequiredService<MailDelivery>().DeliverAsync(
+                RawMail.Build("max@sender.test", to, to, "x"), new DeliverySource { EnvelopeRecipients = new[] { to } });
+        }
+
+        List<MailMessage> lost = [.. await QuotaTestSupport.MessagesAsync(_host, _seed.UnassignedMailboxId)];
+        Assert.Equal(3, lost.Count);
+        using (IServiceScope scope = _host.Scope())
+        {
+            AssignModel page = AssignOf(scope, lost.Single(m => m.Subject == "ann@example.test").Id);
+            page.Input = new AssignModel.InputModel { MailboxId = _seed.Info.Id };
+            Assert.IsType<RedirectToPageResult>(await page.OnPostAsync());
+        }
+
+        Assert.Equal(["Ann@example.test", "ann@example.test"], (await QuotaTestSupport.MessagesAsync(_host, _seed.Info.Id)).Select(m => m.Subject!).Order(StringComparer.Ordinal));
+        Assert.Equal("joann@example.test", Assert.Single(await QuotaTestSupport.MessagesAsync(_host, _seed.UnassignedMailboxId)).Subject);
+    }
 }
 
 /// <summary>The bar of a storage limit: how full it says it is and what colour it gets.</summary>

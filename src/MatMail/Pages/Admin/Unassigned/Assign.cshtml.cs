@@ -70,7 +70,7 @@ public class AssignModel(MatMailDbContext db, MailStore store, FolderService fol
                     .Where(m => m.Id != Id && m.Folder!.Mailbox!.Type == MailboxType.Unassigned && m.EnvelopeRecipients != null)
                     .Take(500).ToListAsync();
                 toMove.AddRange(candidates
-                    .Where(m => Addresses.Any(a => m.EnvelopeRecipients!.Contains(a, StringComparison.OrdinalIgnoreCase)))
+                    .Where(m => RecipientsOf(m).Any(Addresses.Contains))
                     .Select(m => m.Id));
             }
         }
@@ -100,11 +100,15 @@ public class AssignModel(MatMailDbContext db, MailStore store, FolderService fol
             return false;
         }
 
-        Addresses = (Message.EnvelopeRecipients ?? string.Empty)
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(MailAddresses.Normalize).Where(MailAddresses.IsValid).Distinct().ToList();
+        Addresses = RecipientsOf(Message);
         MailboxItems = await db.Mailboxes.AsNoTracking().Where(m => m.Type != MailboxType.Unassigned && m.IsActive).OrderBy(m => m.Name)
             .Select(m => new SelectListItem(m.Name, m.Id.ToString())).ToListAsync();
         return true;
     }
+
+    /// <summary>Whole addresses: "ann@" is a part of "joann@", and the mail of somebody else must not come along.</summary>
+    private static List<string> RecipientsOf(MailMessage message)
+        => (message.EnvelopeRecipients ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(MailAddresses.Normalize).Where(MailAddresses.IsValid).Distinct().ToList();
 }

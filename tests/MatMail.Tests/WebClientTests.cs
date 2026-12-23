@@ -180,7 +180,12 @@ public partial class ClientTextTests
         Assert.True(asked.Length > 100, $"only {asked.Length} texts found in the scripts");
         Assert.Superset(new HashSet<string> { "sharedMailboxes", "accessRead", "reportSpam", "belongsNoLonger" }, chosen.ToHashSet());
         Assert.DoesNotContain(asked, key => !texts.ContainsKey(key));
+        Assert.Empty(Written().Matches(scripts).Select(m => m.Value));
     }
+
+    /// <summary>A word that stands in a script itself is English in every language.</summary>
+    [GeneratedRegex("""(?:\b(?:text|title|label|ok|placeholder)|"(?:aria-label|data-tip|title|placeholder)"): "[A-Za-z][^"]*"|\b(?:toast|confirm|promptDialog)\("[A-Za-z][^"]*["]""")]
+    private static partial Regex Written();
 
     [Fact]
     public void What_is_counted_has_a_text_for_one_and_one_for_several()
@@ -220,6 +225,9 @@ public partial class ClientTextTests
         Assert.Equal("{0} Anhänge", german["attachmentsCount"]);
         Assert.Equal("Nachricht gesendet.", german["outboxSentOne"]);
         Assert.Equal("Entwurf gespeichert.", german["outboxSavedOne"]);
+
+        // What reads the same in both languages is a word German has taken over; anything else was forgotten.
+        Assert.Equal(["Bcc", "Catch-all", "Cc", "Link", "OK", "Spam"], english.Where(t => t.Value == german[t.Key]).Select(t => t.Value).Distinct().Order(StringComparer.Ordinal));
 
         // A placeholder that is lost in the translation would be a hole in the sentence.
         Assert.Empty(english.Where(t => Placeholders(t.Value) != Placeholders(german[t.Key])).Select(t => t.Key));

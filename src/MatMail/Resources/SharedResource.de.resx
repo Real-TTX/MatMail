@@ -99,6 +99,7 @@
   <data name="{0} app passwords still work." xml:space="preserve"><value>{0} App-Passwörter gelten weiter.</value></data>
   <data name="{0} asks for a code from your phone. Set it up now." xml:space="preserve"><value>{0} verlangt einen Code vom Smartphone. Richten Sie ihn jetzt ein.</value></data>
   <data name="{0} attachments" xml:space="preserve"><value>{0} Anhänge</value></data>
+  <data name="{0} belongs to another company." xml:space="preserve"><value>{0} gehört zu einer anderen Firma.</value></data>
   <data name="{0} belongs to no company here" xml:space="preserve"><value>{0} gehört hier zu keiner Firma</value></data>
   <data name="{0} blocked" xml:space="preserve"><value>{0} gesperrt</value></data>
   <data name="{0} can sign in again: the directory {1} lets them in." xml:space="preserve"><value>{0} kann sich wieder anmelden: Das Verzeichnis {1} lässt die Anmeldung zu.</value></data>

@@ -9,7 +9,7 @@ using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Admin.Relay;
 
-public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) : PageModel
+public class EditModel(MatMailDbContext db, RelayPolicy policy, CurrentUser current, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
@@ -76,6 +76,10 @@ public class EditModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) 
         if (domains.Any(d => !MailAddresses.IsValidDomain(d)))
         {
             ModelState.AddModelError("Input.AllowedSenderDomains", l["One of the domains is not valid."]);
+        }
+        else if (await policy.ForeignDomainAsync(domains, current.TenantId ?? 0) is { } foreign)
+        {
+            ModelState.AddModelError("Input.AllowedSenderDomains", l["{0} belongs to another company.", foreign]);
         }
 
         if (Input.SendAccountId is long accountId && !AccountItems.Any(a => a.Value == accountId.ToString()))

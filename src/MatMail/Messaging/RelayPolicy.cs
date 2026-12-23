@@ -15,16 +15,9 @@ public sealed class RelayPolicy
 
     public RelayPolicy(MatMailDbContext db) => _db = db;
 
-    /// <summary>The first enabled rule whose network contains the address, or null (the client is not trusted).</summary>
-    public async Task<RelayRule?> FindRuleAsync(IPAddress remote, CancellationToken cancel = default)
-    {
-        List<RelayRule> rules = await _db.RelayRules.IgnoreQueryFilters().AsNoTracking().Where(r => r.IsEnabled).OrderBy(r => r.Id).ToListAsync(cancel);
-        return rules.FirstOrDefault(r => Matches(r.Network, remote));
-    }
-
     /// <summary>
     /// May a trusted client of this rule send as this address? With "allowed sender domains" only those domains count; without, the
-    /// domains registered for the rule's tenant.
+    /// domains registered for the rule's tenant. A domain that is confirmed for another tenant never counts, whatever the rule says.
     /// </summary>
     public async Task<bool> IsSenderAllowedAsync(RelayRule rule, string senderAddress, CancellationToken cancel = default)
     {
@@ -35,6 +28,11 @@ public sealed class RelayPolicy
             return string.IsNullOrWhiteSpace(senderAddress);
         }
 
+        if (await ForeignDomainAsync([domain], rule.TenantId, cancel) is not null)
+        {
+            return false;
+        }
+
         if (rule.AllowedSenderDomains.Length > 0)
         {
             return rule.AllowedSenderDomains.Any(d => string.Equals(d.Trim(), domain, StringComparison.OrdinalIgnoreCase));
@@ -42,6 +40,11 @@ public sealed class RelayPolicy
 
         return await _db.Domains.IgnoreQueryFilters().AnyAsync(d => d.TenantId == rule.TenantId && d.Name == domain && d.IsActive, cancel);
     }
+
+    /// <summary>The first of the domains that is confirmed for another tenant than this one, or null: nobody but that tenant sends as it.</summary>
+    public Task<string?> ForeignDomainAsync(IReadOnlyCollection<string> domains, long tenantId, CancellationToken cancel = default)
+        => _db.Domains.IgnoreQueryFilters().Where(d => domains.Contains(d.Name) && d.TenantId != tenantId && d.VerifiedDate != null)
+            .OrderBy(d => d.Name).Select(d => d.Name).FirstOrDefaultAsync(cancel);
 
     /// <summary>Does the address lie in the network ("192.168.1.5", "192.168.1.0/24", "fd00::/8")?</summary>
     public static bool Matches(string network, IPAddress address)

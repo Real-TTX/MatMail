@@ -15,6 +15,20 @@ namespace MatMail.Tests;
 [Collection(PlatformWebCollection.Name)]
 public sealed class AdminPagesTests(PlatformFactory site) : PeoplePagesFixture(site), IClassFixture<PlatformFactory>
 {
+    // ---- what belongs to this company only --------------------------------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task A_relay_rule_takes_no_domain_of_another_company()
+    {
+        (Company company, Company other) = (await CompanyAsync(), await CompanyAsync());
+        async Task<HttpResponseMessage> SaveAsync(string domains) => await (await FormAsync(company.Browser, "/Admin/Relay/Edit"))
+            .With("Input.Name", "Office").With("Input.Network", "192.168.1.0/24").With("Input.AllowedSenderDomains", domains).SendAsync(company.Browser);
+
+        Assert.Equal($"{other.Domain} belongs to another company.", ErrorAt(await PageAsync(await SaveAsync($"{company.Domain}\n{other.Domain}")), "AllowedSenderDomains"));
+        Assert.Equal("/Admin/Relay", Target(await SaveAsync($"{company.Domain}\nprinters.test")));
+        Assert.Equal(1, await ReadAsync(db => db.RelayRules.IgnoreQueryFilters().CountAsync(r => r.TenantId == company.Id)));
+    }
+
     // ---- mail nobody could be found for ----------------------------------------------------------------------------------------------------
 
     /// <summary>A message in a folder of "Unassigned".</summary>

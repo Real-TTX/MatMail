@@ -801,6 +801,42 @@ public class SmtpServerTests : IAsyncLifetime
         Assert.Equal(_seed.Tenant.Id, queued.TenantId);
     }
 
+    [DbFact]
+    public async Task A_relay_rule_never_sends_as_a_domain_that_is_confirmed_for_another_company()
+    {
+        await AddCustomerTenantAsync();
+        await AddRelayRuleAsync("127.0.0.1", "printers.test", "customer.test");
+        Task<int> SendAsync(string from) => RelayAsync(client => client.SendMailAsync(from, ["friend@outside.test"], Text(RawMail.Build(from, "friend@outside.test", "Scan", "PDF"))));
+
+        Assert.Equal(250, await SendAsync("scanner@printers.test"));   // nobody has registered it here
+        await InDatabaseAsync(db => db.Domains.IgnoreQueryFilters().Where(d => d.Name == "customer.test").ExecuteUpdateAsync(s => s.SetProperty(d => d.VerifiedDate, DateTime.UtcNow)));
+        Assert.Equal(550, await SendAsync("boss@customer.test"));
+        Assert.Equal("scanner@printers.test", Assert.Single(await QueueAsync()).EnvelopeFrom);
+
+        // its own company may, from the same network
+        long customer = await InDatabaseAsync(db => db.Tenants.Where(t => t.Name == "Customer").Select(t => t.Id).SingleAsync());
+        await AddRelayRuleAsync(customer, "127.0.0.0/8", "customer.test");
+        Assert.Equal(250, await SendAsync("boss@customer.test"));
+        Assert.Equal(customer, (await QueueAsync()).Last().TenantId);
+    }
+
+    /// <summary>Something a client of the relay port does; returns the code of the last answer.</summary>
+    private async Task<int> RelayAsync(Func<RawSmtpClient, Task<SmtpReplyLines>> talk)
+    {
+        (RawSmtpClient client, _) = await RawSmtpClient.ConnectAsync(_server.RelayPort);
+        await using (client)
+        {
+            await client.EhloAsync("printer.local");
+            return (await talk(client)).Code;
+        }
+    }
+
+    private async Task<T> InDatabaseAsync<T>(Func<MatMailDbContext, Task<T>> work)
+    {
+        using IServiceScope scope = _host.Scope();
+        return await work(scope.ServiceProvider.GetRequiredService<MatMailDbContext>());
+    }
+
     // -------------------------------------------------------------------------------------------------------------------
     // Limits, protocol details
     // -------------------------------------------------------------------------------------------------------------------

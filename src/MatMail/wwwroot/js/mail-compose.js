@@ -647,7 +647,7 @@
       }).catch(function (e) {
         if (App.outbox.isNetworkError(e)) { return queueWindow(win, "send"); }   // kept on the device, sent as soon as the connection is back
         hold(win, false);
-        say(win, e.message, true);
+        say(win, e.message === T("somethingWrong") ? T("notSent") : e.message, true);   // the server gave no reason: then at least what did not happen
         if (e.wrongCompany) { App.fail(e); }   // on a phone the window covers the bar that says so
       });
     };

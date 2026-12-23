@@ -96,6 +96,7 @@ public class IndexModel(CurrentUser current, IStringLocalizer<SharedResource> l)
             ["confirmEmpty"] = l["Delete all messages in this folder for good?"],
             ["loadFailed"] = l["The mail could not be loaded."],
             ["tryAgain"] = l["Try again"],
+            ["notSent"] = l["The message could not be sent."],
             ["somethingWrong"] = l["Something went wrong"],
             ["noAnswer"] = l["The server does not answer. Check your connection."],
             ["signInAgain"] = l[TwoFactorService.SignInAgainMessage],

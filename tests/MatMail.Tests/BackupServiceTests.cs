@@ -139,7 +139,9 @@ public class BackupServiceTests : IAsyncLifetime
     {
         Directory.CreateDirectory(Path.Combine(DataDir, "config"));
         File.WriteAllText(Path.Combine(DataDir, "config", "app.json"), "{}");
-        _host = await TestHost.CreateAsync(config => config.DataDir = DataDir);
+        _host = await TestHost.CreateAsync(
+            config => config.DataDir = DataDir,
+            services => services.Configure<Microsoft.Extensions.Localization.LocalizationOptions>(o => o.ResourcesPath = "Resources"));   // as in Program.cs: with the German texts
         _seed = await _host.SeedAsync();
     }
 
@@ -387,6 +389,24 @@ public class BackupServiceTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task Every_administrator_is_told_in_their_own_language()
+    {
+        await MakeAdministratorAsync(_seed.Alice.Id, "de-DE");
+        await MakeAdministratorAsync(_seed.Bob.Id, "en-US");
+        string blocked = Path.Combine(Targets, "blocked");
+        Directory.CreateDirectory(Targets);
+        File.WriteAllText(blocked, "a file where the folder should be");
+        BackupPlan plan = await AddPlanAsync(await AddLocalTargetAsync("Blocked", blocked));
+
+        await Service.RunAsync(plan.Id, BackupRunKind.Scheduled, CancellationToken.None);
+
+        Assert.Equal([$"Backup „{plan.Name}“ ist fehlgeschlagen"], await MessagesOfAsync(_seed.AliceMailbox.Id));
+        Assert.Equal([$"Backup “{plan.Name}” failed"], await MessagesOfAsync(_seed.BobMailbox.Id));
+        Assert.Contains("MatMail versucht es in 30 Minuten noch einmal.", await TextOfAsync(_seed.AliceMailbox.Id));
+        Assert.Contains("MatMail tries again in 30 minutes.", await TextOfAsync(_seed.BobMailbox.Id));
+    }
+
+    [DbFact]
     public async Task A_plan_can_do_without_the_message()
     {
         await MakeAdministratorAsync(_seed.Alice.Id);
@@ -617,11 +637,11 @@ public class BackupServiceTests : IAsyncLifetime
         await db.BackupPlans.Where(p => p.Id == id).ExecuteUpdateAsync(s => s.SetProperty(p => p.NextRunDate, next));
     }
 
-    private async Task MakeAdministratorAsync(long userId)
+    private async Task MakeAdministratorAsync(long userId, string? culture = null)
     {
         using IServiceScope scope = _host.Scope();
         var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
-        await db.Users.IgnoreQueryFilters().Where(u => u.Id == userId).ExecuteUpdateAsync(s => s.SetProperty(u => u.IsSystemAdmin, true));
+        await db.Users.IgnoreQueryFilters().Where(u => u.Id == userId).ExecuteUpdateAsync(s => s.SetProperty(u => u.IsSystemAdmin, true).SetProperty(u => u.Culture, culture));
     }
 
     private async Task<string[]> MessagesOfAsync(long mailboxId)
@@ -629,5 +649,12 @@ public class BackupServiceTests : IAsyncLifetime
         using IServiceScope scope = _host.Scope();
         var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
         return await db.MailMessages.IgnoreQueryFilters().AsNoTracking().Where(m => m.MailboxId == mailboxId).OrderBy(m => m.Id).Select(m => m.Subject).ToArrayAsync();
+    }
+
+    private async Task<string> TextOfAsync(long mailboxId)
+    {
+        using IServiceScope scope = _host.Scope();
+        var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+        return await db.MailMessageContents.IgnoreQueryFilters().AsNoTracking().Where(c => c.Message!.MailboxId == mailboxId).Select(c => c.SearchText!).SingleAsync();
     }
 }

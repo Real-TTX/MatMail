@@ -1,10 +1,10 @@
+using System.Globalization;
 using MatMail.Configuration;
 using MatMail.Data;
-using MatMail.Messaging;
 using MatMail.Services;
 using MatMail.Versioning;
 using Microsoft.EntityFrameworkCore;
-using MimeKit;
+using Microsoft.Extensions.Localization;
 
 namespace MatMail.Backup;
 
@@ -374,51 +374,49 @@ public sealed class BackupService
         }
     }
 
-    /// <summary>A message in the mailbox of every system administrator, delivered inside the gateway (it needs no mail provider to arrive).</summary>
+    /// <summary>A message in the own mailbox of every platform administrator, each in their language, delivered inside the gateway (it needs no mail provider to arrive).</summary>
     private async Task NotifyAsync(MatMailDbContext db, BackupPlan plan, BackupRun run, bool givenUp)
     {
         try
         {
-            List<string> addresses = await db.MailboxAliases.IgnoreQueryFilters()
-                .Where(a => a.IsPrimary && a.Mailbox!.IsActive && a.Mailbox.OwnerUser != null && a.Mailbox.OwnerUser.IsSystemAdmin && a.Mailbox.OwnerUser.IsActive)
-                .Select(a => a.Address)
-                .Distinct()
+            // Of the whole installation: the backups belong to the platform, whatever company its administrators are at home in.
+            var administrators = await db.Users.IgnoreQueryFilters().AsNoTracking()
+                .Where(u => u.IsSystemAdmin && u.IsActive)
+                .Select(u => new { u.Id, u.Culture })
                 .ToListAsync();
-            if (addresses.Count == 0)
-            {
-                return;
-            }
-
-            string host = string.IsNullOrWhiteSpace(_config.Server.Hostname) ? "localhost" : _config.Server.Hostname;
-            var message = new MimeMessage();
-            message.From.Add(new MailboxAddress("MatMail", "postmaster@" + host));
-            foreach (string address in addresses)
-            {
-                message.To.Add(MailboxAddress.Parse(address));
-            }
-
-            message.Subject = $"[MatMail] Backup “{plan.Name}” failed";
-            message.Date = DateTimeOffset.UtcNow;
-            message.MessageId = MimeKit.Utils.MimeUtils.GenerateMessageId(host);
-            message.Body = new TextPart("plain")
-            {
-                Text = $"The scheduled backup “{plan.Name}” to “{run.TargetName}” failed.\r\n\r\n{run.Message}\r\n\r\n"
-                       + (givenUp
-                           ? $"It was tried {plan.ConsecutiveFailures} times; the next try is at the next regular time of the plan.\r\n"
-                           : "It is tried again in 30 minutes.\r\n")
-                       + "\r\nBackups: Administration → Backups.\r\n",
-            };
-
-            using var stream = new MemoryStream();
-            message.WriteTo(stream);
             using IServiceScope scope = _scopes.CreateScope();
-            scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAsSystem();
-            await scope.ServiceProvider.GetRequiredService<MailDelivery>().DeliverAsync(stream.ToArray(), new DeliverySource { EnvelopeRecipients = addresses.ToArray() });
+            var mail = scope.ServiceProvider.GetRequiredService<SystemMail>();
+            var l = scope.ServiceProvider.GetRequiredService<IStringLocalizer<SharedResource>>();
+            foreach (var administrator in administrators)
+            {
+                await TellAsync(mail, l, administrator.Id, mail.CultureOf(administrator.Culture), plan, run, givenUp);
+            }
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "The administrators could not be told about the failed backup.");
         }
+    }
+
+    private static async Task TellAsync(SystemMail mail, IStringLocalizer l, long userId, CultureInfo culture, BackupPlan plan, BackupRun run, bool givenUp)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = culture;   // of this task only: it flows down, never back up
+        string plain = SystemMail.Plain(plan.Name);
+        var lines = new List<string>
+        {
+            string.Format(culture, l["The scheduled backup “{0}” to “{1}” failed."].Value, plain, SystemMail.Plain(run.TargetName)),
+            LogTexts.Show(run.Message, l),
+        };
+        if (LogTexts.Answer(run.Message) is string answer)
+        {
+            lines.Add(answer);
+        }
+
+        lines.Add(givenUp
+            ? string.Format(culture, l["It was tried {0} times. The next try is at the next planned time."].Value, plan.ConsecutiveFailures)
+            : l["MatMail tries again in 30 minutes."].Value);
+        lines.Add(l["In MatMail, open “Platform” and “Backups”."].Value);
+        await mail.DeliverAsync(userId, string.Format(culture, l["Backup “{0}” failed"].Value, plain), string.Join("\r\n\r\n", lines) + "\r\n");
     }
 
     /// <summary>Connects to a target (not saved yet, or saved) and says what it found.</summary>

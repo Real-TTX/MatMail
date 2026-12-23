@@ -30,19 +30,19 @@ public static class Permissions
     public static readonly IReadOnlyList<PermissionInfo> Catalogue = new[]
     {
         new PermissionInfo(MailUse, "Mail", "Use the web mail client, IMAP and SMTP"),
-        new PermissionInfo(UnassignedManage, "Mail", "Work with the \"Unassigned\" mailbox and distribute its messages"),
-        new PermissionInfo(UsersManage, "Administration", "Manage users"),
+        new PermissionInfo(UnassignedManage, "Mail", "Open and assign mail that has no mailbox"),
+        new PermissionInfo(UsersManage, "Administration", "Manage people"),
         new PermissionInfo(RolesManage, "Administration", "Manage roles and permissions"),
         new PermissionInfo(DomainsManage, "Administration", "Manage domains"),
-        new PermissionInfo(MailboxesManage, "Administration", "Manage mailboxes, addresses and delegation"),
-        new PermissionInfo(AccountsManage, "Administration", "Manage connected provider accounts"),
+        new PermissionInfo(MailboxesManage, "Administration", "Manage mailboxes, addresses and access"),
+        new PermissionInfo(AccountsManage, "Administration", "Manage external accounts"),
         new PermissionInfo(SignaturesManage, "Administration", "Manage signatures, footers and mail templates"),
         new PermissionInfo(RelayManage, "Administration", "Manage SMTP relay rules"),
         new PermissionInfo(QueueManage, "Administration", "Manage the outgoing queue"),
         new PermissionInfo(LogsView, "Administration", "View the activity log"),
-        new PermissionInfo(BrandingManage, "Administration", "Manage the branding of the tenant: name, logo and colour"),
-        new PermissionInfo(SecurityManage, "Administration", "Manage the security settings of the tenant, such as two-factor authentication"),
-        new PermissionInfo(DirectoriesManage, "Administration", "Manage the directories that people sign in with, such as Active Directory or LDAP"),
+        new PermissionInfo(BrandingManage, "Administration", "Manage the branding of the company"),
+        new PermissionInfo(SecurityManage, "Administration", "Manage the security settings of the company"),
+        new PermissionInfo(DirectoriesManage, "Administration", "Manage the directories people sign in with"),
     };
 
     public static readonly IReadOnlyList<string> All = Catalogue.Select(p => p.Key).ToArray();

@@ -52,20 +52,17 @@ public sealed class InvitationNotice(IServiceScopeFactory scopes, TryLimiter tri
 
         string? name = await db.Users.AsNoTracking().Where(u => u.Id == invitedBy).Select(u => u.DisplayName).FirstOrDefaultAsync();
         string inviter = SystemMail.Plain(string.IsNullOrWhiteSpace(name) ? company : name);
-        CultureInfo culture = CultureOf(person.Culture);
+        var mail = scope.ServiceProvider.GetRequiredService<SystemMail>();
+        CultureInfo culture = mail.CultureOf(person.Culture);
         CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = culture;   // of this task only: it flows down, never back up
         string until = TimeZoneInfo.ConvertTimeFromUtc(invitation.ExpiresDate, ZoneOf(person.TimeZone)).ToString("d", culture);
-        await scope.ServiceProvider.GetRequiredService<SystemMail>().DeliverAsync(
+        await mail.DeliverAsync(
             userId,
             string.Format(culture, l["{0} has invited you"].Value, inviter),
             string.Format(
                 culture, l["{0} has invited you to work in {1}. In MatMail, open “Companies and mailboxes” to accept or decline. The invitation is valid until {2}."].Value,
                 inviter, SystemMail.Plain(company), until));
     }
-
-    private CultureInfo CultureOf(string? chosen)
-        => CultureInfo.GetCultures(CultureTypes.SpecificCultures).FirstOrDefault(c => c.Name == (string.IsNullOrWhiteSpace(chosen) ? config.Display.Culture : chosen))
-           ?? CultureInfo.InvariantCulture;
 
     private TimeZoneInfo ZoneOf(string? chosen)
         => TimeZoneInfo.TryFindSystemTimeZoneById(string.IsNullOrWhiteSpace(chosen) ? config.Display.TimeZone : chosen, out TimeZoneInfo? zone) ? zone : TimeZoneInfo.Utc;

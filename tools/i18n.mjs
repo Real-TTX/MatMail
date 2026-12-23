@@ -160,7 +160,8 @@ function usedKeys() {
       }
     }
 
-    const inServices = /[\\/](Services|Messaging|Api)[\\/]/.test(file) || /Permissions\.cs$/.test(file);
+    // LogTexts.cs lists sentences as they are stored beside the texts shown for them: only the texts (TextKey) are keys.
+    const inServices = (/[\\/](Services|Messaging|Api)[\\/]/.test(file) || /Permissions\.cs$/.test(file)) && !/LogTexts\.cs$/.test(file);
     if (inServices) {
       const sentence = /"((?:[^"\\\n]|\\.)+)"/g;
       while ((m = sentence.exec(text))) {

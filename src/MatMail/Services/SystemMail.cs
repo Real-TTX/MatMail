@@ -44,6 +44,11 @@ public sealed class SystemMail
 
     private string Host => string.IsNullOrWhiteSpace(_config.Server.Hostname) ? "localhost" : _config.Server.Hostname;
 
+    /// <summary>The language of a person, for whoever has the words: the one they chose, else the one of the installation.</summary>
+    public CultureInfo CultureOf(string? chosen)
+        => CultureInfo.GetCultures(CultureTypes.SpecificCultures).FirstOrDefault(c => c.Name == (string.IsNullOrWhiteSpace(chosen) ? _config.Display.Culture : chosen))
+           ?? CultureInfo.InvariantCulture;
+
     /// <summary>
     /// Sends a message out of the server at once: through the account of the server settings, else – while there is only one tenant – through its
     /// first account that can send, else directly. Returns whether a server took it; nothing is tried again.

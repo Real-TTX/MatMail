@@ -14,7 +14,19 @@
 
 @if (Model.SetupRequired)
 {
-    <mm-alert kind="warn">@L["Your account needs a code from your phone. Set it up now."]</mm-alert>
+    <mm-alert kind="warn">
+        <div class="mm-next">
+            <span>@string.Format(L["{0} asks for a code from your phone. Set it up now."].Value, Model.Demanding)</span>
+            @if (Model.OnlyVisited)
+            {
+                <form method="post" action="/Account/SwitchTenant">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="tenantId" value="@Model.HomeId" />
+                    <mm-button variant="secondary" small="true" icon="back">@string.Format(L["Back to {0}"].Value, Model.HomeName)</mm-button>
+                </form>
+            }
+        </div>
+    </mm-alert>
 }
 
 @* Without a password here, a fresh sign-in shows that it is them: said once, and nothing that needs it is offered before. *@

@@ -307,16 +307,24 @@ app.MapGet("/manifest.webmanifest", async (HttpContext http, BrandingService bra
 
 // A tenant's own address: /t/<name>. It is its sign-in page. Whoever is signed in already goes to its mail when they belong to it; a link never changes the
 // tenant of a session, so the mail client asks first.
-app.MapGet("/t/{slug}", async (string slug, HttpContext http, CurrentUser user, BrandingService branding, Microsoft.Extensions.Localization.IStringLocalizer<SharedResource> l, CancellationToken cancel) =>
+app.MapGet("/t/{slug}", async (string slug, HttpContext http, CurrentUser user, BrandingService branding, MembershipService members, Microsoft.Extensions.Localization.IStringLocalizer<SharedResource> l, CancellationToken cancel) =>
 {
     if (!user.IsAuthenticated)
     {
         return Results.Redirect("/Account/Login?t=" + Uri.EscapeDataString(slug));
     }
 
-    if ((await branding.FindBySlugAsync(slug, cancel))?.TenantId is long tenant && user.Companies.Any(c => c.Id == tenant))
+    if ((await branding.FindBySlugAsync(slug, cancel))?.TenantId is long tenant)
     {
-        return Results.Redirect(user.Can(Permissions.MailUse) ? $"/Mail?company={tenant}" : "/Account/Companies");
+        if (user.Companies.Any(c => c.Id == tenant))
+        {
+            return Results.Redirect(user.Can(Permissions.MailUse) ? $"/Mail?company={tenant}" : "/Account/Companies");
+        }
+
+        if ((await members.ListOffersAsync()).Any(offer => offer.TenantId == tenant))
+        {
+            return Results.Redirect("/Account/Companies");   // they are invited: that page asks for the answer
+        }
     }
 
     http.Notify(l[MembershipService.CannotBeOpened].Value, NoticeKind.Warn);

@@ -102,6 +102,7 @@
   <data name="{0} answers." xml:space="preserve"><value>{0} antwortet.</value></data>
   <data name="{0} answers. People who can sign in: {3}." xml:space="preserve"><value>{0} antwortet. Personen, die sich anmelden können: {3}.</value></data>
   <data name="{0} app passwords still work." xml:space="preserve"><value>{0} App-Passwörter gelten weiter.</value></data>
+  <data name="{0} asks for a code from your phone. Set it up now." xml:space="preserve"><value>{0} verlangt einen Code vom Smartphone. Richten Sie ihn jetzt ein.</value></data>
   <data name="{0} attachment(s)" xml:space="preserve"><value>{0} Anhang/Anhänge</value></data>
   <data name="{0} belongs to no company here" xml:space="preserve"><value>{0} gehört hier zu keiner Firma</value></data>
   <data name="{0} blocked" xml:space="preserve"><value>{0} gesperrt</value></data>
@@ -2601,6 +2602,7 @@
   <data name="You have {0} invitations." xml:space="preserve"><value>Sie haben {0} Einladungen.</value></data>
   <data name="You have asked for many links. Try again later." xml:space="preserve"><value>Sie haben viele Links angefordert. Versuchen Sie es später noch einmal.</value></data>
   <data name="You have looked up many people. Try again later." xml:space="preserve"><value>Sie haben viele Personen abgefragt. Versuchen Sie es später noch einmal.</value></data>
+  <data name="You have no access in {0}." xml:space="preserve"><value>In {0} dürfen Sie diese Seite nicht öffnen.</value></data>
   <data name="You have no access yourself." xml:space="preserve"><value>Sie selbst haben keinen Zugriff.</value></data>
   <data name="You have no drafts." xml:space="preserve"><value>Sie haben keine Entwürfe.</value></data>
   <data name="You have no e-mail for signing in yet." xml:space="preserve"><value>Sie haben noch keine E-Mail zum Anmelden.</value></data>

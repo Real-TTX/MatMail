@@ -66,7 +66,16 @@ public class SecurityModel(
     public TwoFactorStatus Status => Overview.Status;
 
     /// <summary>The own company demands the second factor, or the one that is open right now does of its guests: until it is set up, everything leads to this page.</summary>
-    public bool SetupRequired => Status.SetupRequired || (!Status.Enabled && currentUser.TwoFactorSetupRequired);
+    public bool SetupRequired => Status.SetupRequired || OnlyVisited;
+
+    /// <summary>It is the company they work in as a guest that demands it: at home they need none, so going there is a way on.</summary>
+    public bool OnlyVisited => !Status.Required && !Status.Enabled && currentUser.TwoFactorSetupRequired;
+
+    /// <summary>The company that demands it.</summary>
+    public string? Demanding => OnlyVisited ? currentUser.TenantName : currentUser.HomeTenantName;
+
+    public long? HomeId => currentUser.HomeTenantId;
+    public string? HomeName => currentUser.HomeTenantName;
 
     /// <summary>App passwords make no sense before the second factor exists if the rules demand it: they would be a way around it.</summary>
     public bool CanCreateAppPasswords => !SetupRequired;

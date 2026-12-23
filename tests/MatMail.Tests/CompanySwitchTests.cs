@@ -269,6 +269,13 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
             Assert.Equal(north, await OpenAsync(bob));
         }
 
+        // invited there: the page that asks for the answer, and no word about what cannot be opened
+        await InviteAsync(west, stranger.Email!);
+        await bob.GetStringAsync("/Account");
+        Assert.Equal(Page, await LeadsToAsync(bob, "/t/" + slug));
+        Assert.DoesNotContain("This company cannot be opened.", await bob.GetStringAsync(Page));
+        Assert.Equal("/", await LeadsToAsync(bob, "/t/no-such-company"));
+
         // without the right to use mail where they are now: the page with the companies
         await WorkAsync((_, db) => db.UserRoles.IgnoreQueryFilters().Where(r => r.UserId == member.Id && r.Role!.TenantId == north).ExecuteDeleteAsync());
         site.Services.GetRequiredService<SessionCache>().InvalidateUser(member.Id);

@@ -285,21 +285,34 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
     [DbFact]
     public async Task A_guest_reads_why_everything_leads_to_the_security_page()
     {
-        const string notice = "Your account needs a code from your phone. Set it up now.", newProgram = "handler=CreateAppPassword";
-        User guest = await site.PersonAsync(await site.CompanyAsync("Relaxed"), "guest");
-        Tenant strict = await site.CompanyAsync("Strict");
+        const string newProgram = "handler=CreateAppPassword";
+        Tenant relaxed = await site.CompanyAsync("Relaxed"), strict = await site.CompanyAsync("Strict");
+        User guest = await site.PersonAsync(relaxed, "guest"), own = await site.PersonAsync(strict, "own");
         await site.WorkAsync((_, db) => db.Tenants.Where(t => t.Id == strict.Id).ExecuteUpdateAsync(set => set.SetProperty(t => t.TwoFactorMode, TwoFactorMode.Everyone)));
         await site.JoinAsync(guest, strict);
+        string notice = $"{strict.Name} asks for a code from your phone. Set it up now.", home = $"Back to {relaxed.Name}";
 
         HttpClient browser = await site.SignedInAsync(guest);
         string page = await browser.ReadAsync("/Account/Security");
-        Assert.DoesNotContain(notice, page);
+        Assert.DoesNotContain("asks for a code from your phone", page);
         Assert.Contains(newProgram, page);
 
         await SignIn.PostAsync(browser, "/Account", "/Account/SwitchTenant", new() { ["tenantId"] = strict.Id.ToString(CultureInfo.InvariantCulture), ["returnUrl"] = "/Account" });
         page = await browser.ReadAsync("/Account");
         Assert.Contains(notice, page);
         Assert.DoesNotContain(newProgram, page);   // it would be a way around the code
+
+        // the way out stands beside it: at home they need none
+        Assert.Contains(home, page);
+        HttpResponseMessage left = await PageDriver.SubmitAsync(browser, "/Account/Security", home);
+        Assert.Contains($"You are in {relaxed.Name} now.", await browser.FollowAsync(left));
+        Assert.DoesNotContain("asks for a code from your phone", await browser.ReadAsync("/Account/Security"));
+
+        // whose own company demands it has nowhere else to go
+        browser = site.Browser();
+        page = await browser.FollowAsync(await SitePeople.SignInAsync(browser, own));
+        Assert.Contains(notice, page);
+        Assert.DoesNotContain("Back to ", page);
     }
 
     /// <summary>A page of the one company opened while the other is open: "no access" alone leaves somebody who works in both without a clue.</summary>
@@ -311,13 +324,16 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
         HttpClient browser = await site.SignedInAsync(person);
         string page = await browser.ReadAsync("/Admin/Users");
         Assert.Contains("You are not allowed to open this page.", page);
-        Assert.DoesNotContain("You are in", page);
+        Assert.DoesNotContain("You have no access in", page);
         Assert.DoesNotContain("href=\"/Account/Companies\"", page);
 
         await site.JoinAsync(person, await site.CompanyAsync("Second office"));
         page = await browser.ReadAsync("/Admin/Users");
-        Assert.Contains($"You are in {home.Name}.", page);
+        Assert.Contains($"You have no access in {home.Name}.", page);
         Assert.Contains("href=\"/Account/Companies\"", page);
+
+        // the page alone, without a session: there is nobody to say it to
+        Assert.Equal("/Account/Login", (await site.Browser().GetAsync("/Account/AccessDenied")).Headers.Location?.OriginalString);
     }
 
     // ---- mail programs ---------------------------------------------------------------------------------------------------------------------

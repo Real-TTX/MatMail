@@ -184,6 +184,9 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
         page = await browser.ReadAsync("/Account/Password");
         Assert.Contains("Change your password in the directory Office.", page);
         Assert.DoesNotContain("type=\"password\"", page);
+        page = await browser.ReadAsync("/Account/Security");
+        Assert.Contains("Your password from the directory Office", page);   // the one that is asked for
+        Assert.DoesNotContain("Your MatMail password", page);
     }
 
     /// <summary>A page from before the update knows the field by another name; it stays open for days in some browsers.</summary>

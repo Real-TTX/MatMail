@@ -32,7 +32,8 @@ public sealed record Reauthentication(string? Password, string? Code, Guid? Sess
 /// <param name="Password">Theirs, here or in the directory.</param>
 /// <param name="Code">They have a second factor.</param>
 /// <param name="SignInAgain">They have no password here, and their sign-in through MatIdentity is too old to stand in for one.</param>
-public sealed record IdentityQuestion(bool Password, bool Code, bool SignInAgain);
+/// <param name="Directory">The name of the directory the password is from; null: the one they have here.</param>
+public sealed record IdentityQuestion(bool Password, bool Code, bool SignInAgain, string? Directory = null);
 
 /// <summary>What the security page shows about the signed-in user.</summary>
 /// <param name="PendingSecret">The secret of a set-up that was started a moment ago and waits for its first code.</param>
@@ -416,7 +417,9 @@ public sealed class TwoFactorService
         User? user = await FindUserAsync(userId, cancel);
         bool password = user is not null && HasPassword(user);
         bool code = await _db.UserTotps.AnyAsync(t => t.UserId == userId && t.ConfirmedDate != null, cancel);
-        return new IdentityQuestion(password, code, !password && !await CameFromIdentityJustNowAsync(userId, session, cancel));
+        string? directory = user?.DirectoryId is not long id ? null
+            : await _db.DirectoryConnections.IgnoreQueryFilters().Where(d => d.Id == id && d.TenantId == user.TenantId).Select(d => d.Name).FirstOrDefaultAsync(cancel);
+        return new IdentityQuestion(password, code, !password && !await CameFromIdentityJustNowAsync(userId, session, cancel), directory);
     }
 
     private static bool HasPassword(User user) => user.HasPassword || user.DirectoryId is not null;

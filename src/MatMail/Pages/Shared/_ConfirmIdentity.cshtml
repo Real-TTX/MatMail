@@ -22,7 +22,7 @@ else
 {
     @if (Model.Question.Password)
     {
-        <mm-field asp-for="Password" kind="password" label='@L["Your MatMail password"]' autocomplete="current-password" required="true" reveal="true" />
+        <mm-field asp-for="Password" kind="password" label='@(Model.Question.Directory is { } directory ? L["Your password from the directory {0}", directory] : L["Your MatMail password"])' autocomplete="current-password" required="true" reveal="true" />
     }
     @if (Model.Question.Code)
     {

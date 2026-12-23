@@ -24,21 +24,21 @@
     {
         if (known.LastSyncDate is not null)
         {
-            <mm-alert kind="@(known.LastSyncOk == false ? "danger" : "ok")" icon="@(known.LastSyncOk == false ? "alert" : "refresh")" title='@L["Last comparison"]'>
+            <mm-alert kind="@(known.LastSyncOk == false ? "danger" : "ok")" title='@L["Last comparison"]'>
                 @Fmt.DateTimeText(known.LastSyncDate)
                 @if (!string.IsNullOrEmpty(known.LastSyncMessage)) { <span> – @LogTexts.ShowAll(known.LastSyncMessage, L)</span> }
             </mm-alert>
         }
         else if (known.LastCheckOk == false)
         {
-            <mm-alert kind="danger" icon="alert" title='@L["Last check"]'>@LogTexts.ShowAll(known.LastCheckMessage, L) <span class="mat-muted">@Fmt.DateTimeText(known.LastCheckDate)</span></mm-alert>
+            <mm-alert kind="danger" title='@L["Last check"]'>@LogTexts.ShowAll(known.LastCheckMessage, L) <span class="mat-muted mat-nowrap">@Fmt.DateTimeText(known.LastCheckDate)</span></mm-alert>
         }
     }
 
     <mm-tabs>
         <mm-tab-panel title='@L["Server"]' icon="server">
             <mm-form-section columns="2">
-                <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" placeholder='@L["e.g. Company Active Directory"]' autofocus="autofocus" />
+                <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" placeholder='@L["e.g. Company Active Directory"]' autofocus="@(Model.IsEdit ? null : "autofocus")" />
                 <mm-field asp-for="Input.Preset" kind="select" label='@L["Usual values"]' asp-items="Model.PresetItems"
                           help='@L["Fills in the filter and the attributes; you can change them."]' />
                 <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' help='@L["Inactive: people of this directory cannot sign in."]' full="true" />

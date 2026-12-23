@@ -24,7 +24,7 @@
     }
 
     <mm-form-section>
-        <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" placeholder='@L["e.g. NAS in the basement"]' autofocus="autofocus" />
+        <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" placeholder='@L["e.g. NAS in the basement"]' autofocus="@(Model.IsEdit ? null : "autofocus")" />
         <mm-field asp-for="Input.Kind" kind="select" label='@L["Type"]' asp-items="Model.KindItems" />
         <mm-field asp-for="Input.LocalFolder" label='@L["Folder"]' required="true" placeholder="/backups" help='@L["The full path on this server, for example of a mounted disk."]'
                   show-when-field="Input.Kind" show-when-value="Local" />

@@ -10,7 +10,7 @@
     <input type="hidden" asp-for="Id" />
 
     <mm-form-section>
-        <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" autofocus="autofocus" />
+        <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" autofocus="@(Model.IsEdit ? null : "autofocus")" />
         <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Active"]' />
         <mm-field asp-for="Input.Html" kind="richtext" label='@L["Text"]' required="true" placeholders="@Model.Placeholders" preview="true"
                   sample-body='@L["Dear Ms Example, the nightly backup finished without errors. Best regards"]'

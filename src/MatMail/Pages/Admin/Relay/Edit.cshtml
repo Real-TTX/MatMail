@@ -10,7 +10,7 @@
     <input type="hidden" asp-for="Id" />
 
     <mm-form-section>
-        <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" placeholder='@L["e.g. Office printers"]' autofocus="autofocus" />
+        <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" placeholder='@L["e.g. Office printers"]' autofocus="@(Model.IsEdit ? null : "autofocus")" />
         <mm-field asp-for="Input.Network" label='@L["Network or address"]' required="true" placeholder="192.168.1.0/24"
                   help='@L["One device (192.168.1.20) or a whole network (192.168.1.0/24)."]' />
         <mm-field asp-for="Input.AllowedSenderDomains" kind="textarea" rows="2" label='@L["Sender domains"]' placeholder="example.com"

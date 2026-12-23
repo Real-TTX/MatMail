@@ -45,7 +45,7 @@
             @foreach (var file in Model.Files)
             {
                 <tr>
-                    <td class="mat-table__primary">
+                    <td class="mat-table__primary mat-nowrap">
                         <div class="mat-table__name mm-named"><div class="mat-nowrap">@Fmt.DateTimeText(file.CreatedUtc)@if (file.Encrypted) { <span class="mat-muted" role="img" aria-label="@L["Encrypted"]" data-tip="@L["Encrypted"]"> <mm-icon name="lock" /></span> }</div></div>
                     </td>
                     <td class="mat-table__keep-label"><span class="mm-names">@file.MadeBy</span></td>

@@ -31,7 +31,7 @@
                     </td>
                     <td class="mat-hide-sm"><span class="mm-names">@(session.IpAddress ?? "–")</span></td>
                     <td class="mat-nowrap mat-table__keep-label" title="@Fmt.DateTimeText(session.LastSeenDate)">@Fmt.Ago(session.LastSeenDate)</td>
-                    <td class="mat-hide-sm">@Fmt.DateTimeText(session.CreateDate)</td>
+                    <td class="mat-hide-sm mat-nowrap">@Fmt.DateTimeText(session.CreateDate)</td>
                     <td class="mat-table__cell-actions">
                         <div class="mat-table__actions">
                             @if (session.Token != Model.CurrentToken)

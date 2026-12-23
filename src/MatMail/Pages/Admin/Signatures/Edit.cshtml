@@ -10,7 +10,7 @@
     <input type="hidden" asp-for="Id" />
 
     <mm-form-section>
-        <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" autofocus="autofocus" />
+        <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" autofocus="@(Model.IsEdit ? null : "autofocus")" />
         <div class="mat-form__grid">
             <div class="mm-hints">
                 <mm-field asp-for="Input.Kind" kind="select" label='@L["Type"]' asp-items="Model.KindItems" />

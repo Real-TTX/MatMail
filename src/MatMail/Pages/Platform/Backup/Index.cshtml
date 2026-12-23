@@ -79,7 +79,7 @@
         @foreach (var run in Model.Paged.Rows)
         {
             <tr>
-                <td class="mat-table__primary">
+                <td class="mat-table__primary mat-nowrap">
                     <div class="mat-table__name mm-named"><div class="mat-nowrap">@Fmt.DateTimeText(run.StartedDate)@if (run.Kind == BackupRunKind.Manual) { <small>@L["started by hand"]</small> }</div></div>
                 </td>
                 <td class="mat-table__keep-label"><span class="mm-names">@run.PlanName</span></td>

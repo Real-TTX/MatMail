@@ -323,7 +323,7 @@
   <data name="Add target" xml:space="preserve"><value>Ziel hinzufügen</value></data>
   <data name="Add template" xml:space="preserve"><value>Vorlage hinzufügen</value></data>
   <data name="Add the account MatMail fetches your mail from." xml:space="preserve"><value>Fügen Sie das Konto hinzu, von dem MatMail Ihre E-Mails abholt.</value></data>
-  <data name="Add the domain if it is new" xml:space="preserve"><value>Neue Domäne gleich hinzufügen</value></data>
+  <data name="Add the domain if it is new" xml:space="preserve"><value>Domäne anlegen, falls sie fehlt</value></data>
   <data name="Add the label “{0}”" xml:space="preserve"><value>Das Label „{0}“ hinzufügen</value></data>
   <data name="Add your domain." xml:space="preserve"><value>Fügen Sie Ihre Domäne hinzu.</value></data>
   <data name="Add yourself to {0} as an administrator?" xml:space="preserve"><value>Sich selbst als Administrator zu {0} hinzufügen?</value></data>

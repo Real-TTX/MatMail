@@ -31,7 +31,7 @@
 
     <mm-form-section>
         <div class="mat-form__grid">
-            <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" placeholder='@L["e.g. Strato"]' autofocus="autofocus" />
+            <mm-field asp-for="Input.Name" label='@L["Name"]' required="true" placeholder='@L["e.g. Strato"]' autofocus="@(Model.IsEdit ? null : "autofocus")" />
             <mm-field asp-for="Input.Address" kind="email" label='@L["E-mail address"]' required="true" placeholder="info@example.com" />
         </div>
         <div class="mm-hints">

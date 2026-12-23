@@ -13,7 +13,7 @@
     </div>
 
     <form method="post" class="mat-form" novalidate>
-        <mm-field asp-for="Input.Code" label='@L["Code"]' help='@L["Lost your phone? Enter a recovery code."]' autocomplete="one-time-code" autofocus="autofocus"
+        <mm-field asp-for="Input.Code" label='@L["Code"]' help='@L["Lost your phone? Enter a recovery code."]' required="true" autocomplete="one-time-code" autofocus="autofocus"
                   autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="123 456" inputmode="text" />
 
         <mm-button-row class="mat-btn-row--plain">

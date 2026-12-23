@@ -88,6 +88,15 @@ public sealed class AdminPagesTests(PlatformFactory site) : PeoplePagesFixture(s
         Assert.Equal(1, await ReadAsync(db => db.RelayRules.IgnoreQueryFilters().CountAsync(r => r.TenantId == company.Id)));
     }
 
+    [DbFact]
+    public async Task A_change_of_the_branding_stands_in_the_log_of_the_company()
+    {
+        Company company = await CompanyAsync();
+        Assert.Equal("/Admin/Branding", Target(await (await FormAsync(company.Browser, "/Admin/Branding")).With("Input.BrandName", "Our name").SendAsync(company.Browser)));
+        Assert.Equal([company.Id], await ReadAsync(db => db.ActivityLogs.IgnoreQueryFilters()
+            .Where(a => a.UserId == company.Ada.Id && a.Message == "The branding of the tenant was changed.").Select(a => a.TenantId).ToArrayAsync()));
+    }
+
     // ---- mail nobody could be found for ----------------------------------------------------------------------------------------------------
 
     /// <summary>A message in a folder of "Unassigned".</summary>

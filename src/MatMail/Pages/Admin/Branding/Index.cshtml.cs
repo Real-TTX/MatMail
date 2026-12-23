@@ -79,7 +79,7 @@ public class IndexModel(BrandingService branding, CurrentUser currentUser, Activ
             return Page();
         }
 
-        await log.InfoAsync(ActivityCategory.Admin, "The branding of the tenant was changed.", userId: currentUser.UserId);
+        await log.InfoAsync(ActivityCategory.Admin, "The branding of the tenant was changed.", tenantId: currentUser.TenantId, userId: currentUser.UserId);
         this.Notify(l["The branding was saved."].Value);
         return RedirectToPage();
     }

@@ -45,6 +45,7 @@ public sealed class DirectoryProvisioner
     public static readonly string HereAlready = Texts.TextKey("There is already a person with this address.");
     public static readonly string HasDirectory = Texts.TextKey("This person signs in through a directory already.");
     public static readonly string NotStorable = Texts.TextKey("What the directory says could not be saved.");
+    public static readonly string MoreRights = Texts.TextKey("Only somebody with the same rights can change this directory.");
 
     private const int MaxLoginLength = 320;
 
@@ -82,11 +83,32 @@ public sealed class DirectoryProvisioner
         => _db.DirectoryConnections.IgnoreQueryFilters().AnyAsync(d => d.IsActive && d.CreateUsersOnSignIn, cancel);
 
     /// <summary>
-    /// Whether the person at the page may change or delete a directory. One that signs in a platform administrator belongs to the platform: whoever
-    /// points it at a server of their own signs in as that person.
+    /// Why the person at the page may not change or delete a directory (a key), or null when they may. One that signs in a platform administrator belongs
+    /// to the platform, and one that signs in somebody with more rights to those who have them: whoever points it at a server of their own signs in as that person.
     /// </summary>
-    public async Task<bool> MayChangeAsync(long directoryId, CancellationToken cancel = default)
-        => _current.IsSystemAdmin || !await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.DirectoryId == directoryId && u.IsSystemAdmin, cancel);
+    public async Task<string?> FixedBecauseAsync(long directoryId, CancellationToken cancel = default)
+    {
+        if (_current.IsSystemAdmin)
+        {
+            return null;
+        }
+
+        if (await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.DirectoryId == directoryId && u.IsSystemAdmin, cancel))
+        {
+            return UserService.OnlyPlatform;
+        }
+
+        List<string[]> held = await _db.UserRoles.IgnoreQueryFilters().Where(ur => ur.User!.DirectoryId == directoryId && ur.Role!.TenantId == ur.User.TenantId)
+            .Select(ur => ur.Role!.Permissions).ToListAsync(cancel);
+        return held.TrueForAll(HoldsAll) ? null : MoreRights;
+    }
+
+    /// <summary>Whether the person at the page holds what these roles of the open company give: a directory is no way to rights that nobody gave them.</summary>
+    public async Task<bool> MayHandOutAsync(long[] roleIds, CancellationToken cancel = default)
+        => (await _db.Roles.Where(r => roleIds.Contains(r.Id)).Select(r => r.Permissions).ToListAsync(cancel)).TrueForAll(HoldsAll);
+
+    /// <summary>Mail alone does not count: whoever manages the directory may have none.</summary>
+    private bool HoldsAll(string[] permissions) => _current.IsSystemAdmin || permissions.All(p => p == Permissions.MailUse || _current.Can(p));
 
     /// <summary>The name the directory knows the person by.</summary>
     private static string LoginOf(User user) => user.Username ?? user.AccountName;
@@ -520,6 +542,7 @@ public sealed class DirectoryProvisioner
             : user.DirectoryId is not null ? HasDirectory
             : user.TenantId != dir.TenantId ? MailboxService.NotInCompany
             : user.IsSystemAdmin && !_current.IsSystemAdmin ? UserService.OnlyPlatform   // the directory of a company would say who signs in as the platform
+            : await UserService.HasMoreRightsAsync(_db, _current, user.Id, user.TenantId, cancel) ? UserService.MoreRights
             : login == user.Username ? null
             : await CheckLoginAsync(dir, login, user.Id, cancel);
 
@@ -533,16 +556,23 @@ public sealed class DirectoryProvisioner
     /// </summary>
     private async Task<string?> SaveAsync(DirectoryConnection dir, string login, long? userId, CancellationToken cancel)
     {
+        string why = AccountNames.TextTooLong;
         try
         {
-            return await _names.SaveAsync(cancel);
+            string? refusal = await _names.SaveAsync(cancel);
+            if (refusal != AccountNames.TextTooLong)
+            {
+                return refusal;
+            }
         }
         catch (DbUpdateException ex)
         {
             _db.ChangeTracker.Clear();
-            await _log.WarnAsync(ActivityCategory.Admin, $"What the directory '{dir.Name}' says of '{login}' could not be saved.", ex.InnerException?.Message ?? ex.Message, dir.TenantId, userId);
-            return NotStorable;
+            why = ex.InnerException?.Message ?? ex.Message;
         }
+
+        await _log.WarnAsync(ActivityCategory.Admin, $"What the directory '{dir.Name}' says of '{login}' could not be saved.", why, dir.TenantId, userId);
+        return NotStorable;
     }
 
     private async Task SetRolesAsync(User user, long[] wanted, CancellationToken cancel)

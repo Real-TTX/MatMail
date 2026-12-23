@@ -1121,6 +1121,55 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         Assert.True((await SignInAsync("alice", "directory-secret")).Succeeded);
     }
 
+    [DbFact]
+    public async Task A_directory_is_no_way_to_more_rights()
+    {
+        Role administrators = await _host.ReadAsync(db => db.Roles.IgnoreQueryFilters().SingleAsync(r => r.TenantId == _seed.Tenant.Id && r.Name == TenantService.AdministratorRoleName));
+        await _host.WriteAsync(db =>
+        {
+            db.UserRoles.Add(new UserRole { UserId = _seed.Alice.Id, RoleId = administrators.Id });
+            return Task.CompletedTask;
+        });
+        _directory.AddPerson("alice", "Alice Directory", password: "directory-secret");
+        _directory.AddPerson("fry", "Philip Fry");
+
+        // whoever manages the directories only: no administrator from it, neither now nor at the first sign-in, and no administrator taken over by it
+        using (IServiceScope scope = _host.ScopeAs(_seed.Bob, Permissions.DirectoriesManage))
+        {
+            ImportModel import = ImportOf(scope, _connectionId);
+            import.Input = new ImportModel.ImportInput { Selected = ["fry"], RoleIds = [administrators.Id], CreateMailbox = false };
+            await import.OnPostAsync();
+            Assert.Null(await UserAsync("fry"));
+
+            EditModel edit = EditOf(scope, "ldap.example.test");
+            edit.Input.DefaultRoleIds = [administrators.Id];
+            Assert.IsType<PageResult>(await edit.OnPostAsync());
+            Assert.Single(edit.ModelState["Input.DefaultRoleIds"]!.Errors);
+        }
+
+        Assert.Contains(UserService.MoreRights, await ImportAsync(switchExisting: true, asPlatform: false, "alice"));
+        Assert.Null((await _host.ReloadAsync(_seed.Alice)).DirectoryId);
+
+        // and one that signs in an administrator stays as it is
+        Assert.StartsWith("Added: 0. Switched to the directory: 1.", await ImportAsync(switchExisting: true, asPlatform: true, "alice"));
+        using (IServiceScope scope = _host.ScopeAs(_seed.Bob, Permissions.DirectoriesManage))
+        {
+            EditModel edit = EditOf(scope, "ldap.evil.test");
+            Assert.IsType<RedirectToPageResult>(await edit.OnPostAsync());
+            Assert.Equal(DirectoryProvisioner.MoreRights, edit.TempData[NoticeExtensions.TextKey]);
+        }
+
+        using (IServiceScope scope = _host.ScopeAs(_seed.Bob, [.. Permissions.All]))
+        {
+            EditModel edit = EditOf(scope, "ldap2.example.test");
+            edit.Input.DefaultRoleIds = [administrators.Id];
+            await edit.OnPostAsync();
+        }
+
+        DirectoryConnection now = await _host.ReadAsync(db => db.DirectoryConnections.IgnoreQueryFilters().SingleAsync(d => d.Id == _connectionId));
+        Assert.Equal(("ldap2.example.test", administrators.Id), (now.Host, Assert.Single(now.DefaultRoleIds)));
+    }
+
     private static T Prepare<T>(T page) where T : PageModel
     {
         var http = new DefaultHttpContext();

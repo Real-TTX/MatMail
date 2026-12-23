@@ -370,7 +370,7 @@ public sealed class UserService
         List<Role> roles = (await _db.Roles.IgnoreQueryFilters().AsNoTracking().Where(r => r.TenantId == user.TenantId).ToListAsync())
             .FindAll(r => r.Permissions.Contains(Permissions.UsersManage));
         long[] held = await _db.UserRoles.Where(ur => ur.UserId == user.Id).Select(ur => ur.RoleId).ToArrayAsync();
-        return !roles.Exists(r => (r.Permissions.All(_current.Can) ? roleIds : held).Contains(r.Id));
+        return roles.Exists(r => held.Contains(r.Id)) && !roles.Exists(r => (r.Permissions.All(_current.Can) ? roleIds : held).Contains(r.Id));
     }
 
     /// <summary>

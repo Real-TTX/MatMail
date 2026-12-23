@@ -9,9 +9,15 @@
 <mm-form>
     <input type="hidden" asp-for="Id" />
 
-    @if (!Model.MayChange)
+    @if (Model.FixedBecause is { } reason)
     {
-        <mm-alert kind="info" icon="lock" id="directory-of-the-platform">@L["A platform administrator signs in through this directory."] @L["Only platform administrators can do this."]</mm-alert>
+        <mm-alert kind="info" icon="lock" id="directory-of-the-platform">
+            @if (reason == UserService.OnlyPlatform)
+            {
+                @L["A platform administrator signs in through this directory."]
+            }
+            @L[reason]
+        </mm-alert>
     }
 
     @if (Model.IsEdit && Model.Connection is { } known)

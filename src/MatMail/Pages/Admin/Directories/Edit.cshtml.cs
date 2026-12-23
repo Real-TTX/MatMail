@@ -28,8 +28,10 @@ public partial class EditModel(
     /// <summary>How many users sign in through this directory.</summary>
     public int LinkedUsers { get; private set; }
 
-    /// <summary>A directory that signs in a platform administrator is changed on the platform only (<see cref="DirectoryProvisioner.MayChangeAsync"/>).</summary>
-    public bool MayChange { get; private set; } = true;
+    /// <summary>A directory that signs in somebody with more rights is not changed here (<see cref="DirectoryProvisioner.FixedBecauseAsync"/>).</summary>
+    public string? FixedBecause { get; private set; }
+
+    public bool MayChange => FixedBecause is null;
 
     public bool HasStoredPassword => !string.IsNullOrEmpty(Connection?.BindPasswordProtected);
     public IReadOnlyList<SelectListItem> RoleItems { get; private set; } = Array.Empty<SelectListItem>();
@@ -212,7 +214,7 @@ public partial class EditModel(
 
     private RedirectToPageResult Refuse()
     {
-        this.Notify(l[UserService.OnlyPlatform].Value, NoticeKind.Danger);
+        this.Notify(l[FixedBecause ?? UserService.OnlyPlatform].Value, NoticeKind.Danger);
         return RedirectToPage(new { Id });
     }
 
@@ -226,7 +228,7 @@ public partial class EditModel(
         {
             Connection = await db.DirectoryConnections.AsNoTracking().FirstOrDefaultAsync(d => d.Id == Id);
             LinkedUsers = await db.Users.CountAsync(u => u.DirectoryId == Id);
-            MayChange = Connection is null || await provisioner.MayChangeAsync(Id);   // one of another company does not exist here, and nothing is said about it
+            FixedBecause = Connection is null ? null : await provisioner.FixedBecauseAsync(Id);   // one of another company does not exist here, and nothing is said about it
         }
     }
 
@@ -283,6 +285,10 @@ public partial class EditModel(
         if ((Input.DefaultRoleIds ?? Array.Empty<long>()).Any(id => !known.Contains(id)))
         {
             ModelState.AddModelError("Input.DefaultRoleIds", l["The role does not exist."]);
+        }
+        else if (!await provisioner.MayHandOutAsync(Input.DefaultRoleIds ?? []))
+        {
+            ModelState.AddModelError("Input.DefaultRoleIds", l["You cannot hand out a role with permissions you do not hold yourself."]);
         }
     }
 

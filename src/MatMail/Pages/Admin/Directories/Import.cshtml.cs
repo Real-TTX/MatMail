@@ -90,6 +90,12 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
 
         DirectoryConnection dir = Connection!;
         long[] roles = (Input.RoleIds ?? Array.Empty<long>()).Distinct().ToArray();
+        if (!await provisioner.MayHandOutAsync(roles, HttpContext.RequestAborted))
+        {
+            this.Notify(l["You cannot hand out a role with permissions you do not hold yourself."].Value, NoticeKind.Danger);
+            return RedirectToPage(new { Id, Search });
+        }
+
         var problems = new List<string>();
         var people = new List<DirectoryUser>();
         try

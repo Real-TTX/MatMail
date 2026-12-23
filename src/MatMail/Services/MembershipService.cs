@@ -267,7 +267,7 @@ public sealed class MembershipService(
 
     /// <summary>
     /// The tenants a person belongs to (home first, then by name; tenants that are switched off are left out): what the session knows and the switcher
-    /// offers. Only their own, also for a platform administrator – every tenant of the installation is the business of the platform.
+    /// offers. Only their own, also for a platform administrator: the others are not theirs (<see cref="OthersOfAsync"/>).
     /// </summary>
     public static async Task<List<CompanyChoice>> CompaniesOfAsync(MatMailDbContext db, User user, CancellationToken cancel = default)
     {
@@ -290,6 +290,22 @@ public sealed class MembershipService(
                 t.Id, t.Name, t.Id == user.TenantId, addresses.FirstOrDefault(a => a.TenantId == t.Id)?.Address,
                 roles.Where(r => r.TenantId == t.Id).Select(r => RoleLabel.Of(r.Name, r.IsBuiltIn, r.Permissions)).ToList()))
             .ToList();
+    }
+
+    /// <summary>
+    /// The tenants of the installation that are switched on beside the person's own: a platform administrator may open them as such, and finds them in the
+    /// switcher while they are few (at most <paramref name="most"/> are read). Nobody else learns that there are others.
+    /// </summary>
+    public static async Task<List<CompanyChoice>> OthersOfAsync(MatMailDbContext db, User user, IReadOnlyList<CompanyChoice> own, int most, CancellationToken cancel = default)
+    {
+        if (!user.IsSystemAdmin)
+        {
+            return [];
+        }
+
+        long[] ids = own.Select(c => c.Id).ToArray();
+        var others = await db.Tenants.AsNoTracking().Where(t => t.IsActive && !ids.Contains(t.Id)).OrderBy(t => t.Id).Take(most).Select(t => new { t.Id, t.Name }).ToListAsync(cancel);
+        return others.OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase).Select(t => new CompanyChoice(t.Id, t.Name, false, null, [])).ToList();
     }
 
     /// <summary>How many open invitations a person has.</summary>

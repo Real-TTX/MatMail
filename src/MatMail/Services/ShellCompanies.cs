@@ -5,7 +5,8 @@ namespace MatMail.Services;
 
 /// <summary>A company in the popup of the switcher.</summary>
 /// <param name="Line">What tells it apart: the own address there, else the role; "as platform administrator" where the person does not belong.</param>
-public sealed record ShellCompany(long Id, string Name, string? Line, bool IsOpen);
+/// <param name="ReturnUrl">Where the change leads.</param>
+public sealed record ShellCompany(long Id, string Name, string? Line, bool IsOpen, string ReturnUrl);
 
 /// <summary>
 /// What the shell says about the person and their companies: who they are (the address they sign in with), where they work, what they are there, and where
@@ -42,17 +43,28 @@ public sealed class ShellCompanies(CurrentUser user, IHttpContextAccessor http, 
     public string TitleOf(string page)
         => page + " · " + (!IsPlatform && (user.Companies.Count > 1 || user.IsInForeignCompany) ? user.TenantName : Ui.App.Name);
 
-    /// <summary>The companies to choose from: one that is only looked into stands first, then home, then the others by name. On the platform none is open.</summary>
+    /// <summary>
+    /// The companies to choose from: home, then the others the person belongs to, then those a platform administrator may open as such. The last are listed
+    /// while the popup has room for all of them; else only the one that is open, and the list of the platform has the rest (<see cref="HasMore"/>). Whoever
+    /// opens one of these comes to administer it. On the platform none is open.
+    /// </summary>
     public IReadOnlyList<ShellCompany> Choices()
     {
-        var choices = user.Companies.Select(c => new ShellCompany(c.Id, c.Name, LineOf(c), c.Id == user.TenantId && !IsPlatform)).ToList();
-        if (user.IsInForeignCompany && user.TenantId is long open)
+        var others = (HasMore ? [] : user.OtherCompanies).Select(c => (c.Id, c.Name)).ToList();
+        if (user.IsInForeignCompany && user.TenantId is long open && others.All(o => o.Id != open))
         {
-            choices.Insert(0, new ShellCompany(open, user.TenantName ?? string.Empty, AsPlatformAdministrator, !IsPlatform));
+            others.Add((open, user.TenantName ?? string.Empty));
         }
 
-        return choices;
+        return
+        [
+            .. user.Companies.Select(c => new ShellCompany(c.Id, c.Name, LineOf(c), IsOpen(c.Id), ReturnUrl)),
+            .. others.Select(o => new ShellCompany(o.Id, o.Name, AsPlatformAdministrator, IsOpen(o.Id), "/Admin")),
+        ];
     }
+
+    /// <summary>There are more companies than the popup shows at once.</summary>
+    public bool HasMore => user.OtherCompanies.Count > 0 && user.Companies.Count + user.OtherCompanies.Count > ShownAtOnce;
 
     /// <summary>How many invitations wait for an answer; null: none.</summary>
     public NavBadge? Invitations => user.OpenInvitations > 0
@@ -64,8 +76,10 @@ public sealed class ShellCompanies(CurrentUser user, IHttpContextAccessor http, 
 
     public string Names(IEnumerable<RoleLabel> roles) => RoleText.Names(roles, l);
 
+    private bool IsOpen(long company) => company == user.TenantId && !IsPlatform;
+
     /// <summary>Where a change of the company leads from this page: a page about something in the company that is left is not one of them.</summary>
-    public string ReturnUrl => ReturnUrlFrom(Path);
+    private string ReturnUrl => ReturnUrlFrom(Path);
 
     public static string ReturnUrlFrom(PathString path)
         => path.StartsWithSegments("/Account/Rules") ? "/Account/Rules"

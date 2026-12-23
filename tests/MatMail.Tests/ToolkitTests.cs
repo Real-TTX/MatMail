@@ -291,7 +291,7 @@ public partial class ToolkitTests
         return new ShellMenus(user, new ShellCompanies(user, accessor, new EchoLocalizer()), new EchoLocalizer()).ForUser();
     }
 
-    private sealed class EchoLocalizer : Microsoft.Extensions.Localization.IStringLocalizer<SharedResource>
+    internal sealed class EchoLocalizer : Microsoft.Extensions.Localization.IStringLocalizer<SharedResource>
     {
         public Microsoft.Extensions.Localization.LocalizedString this[string name] => new(name, name);
 

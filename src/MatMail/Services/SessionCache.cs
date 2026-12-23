@@ -10,6 +10,7 @@ namespace MatMail.Services;
 /// <param name="Companies">The tenants the person belongs to, home first.</param>
 /// <param name="IsGuest">The open tenant is not the home of the person, but they are a member of it.</param>
 /// <param name="HasMailbox">There is a mailbox in the open tenant that is theirs or that they fully control.</param>
+/// <param name="OtherCompanies">For a platform administrator: tenants they do not belong to; more than the switcher shows at once when there are that many.</param>
 public sealed record SessionSnapshot(
     long UserId,
     long TenantId,
@@ -38,7 +39,8 @@ public sealed record SessionSnapshot(
     IReadOnlyList<CompanyChoice>? Companies = null,
     int OpenInvitations = 0,
     bool IsGuest = false,
-    bool HasMailbox = false);
+    bool HasMailbox = false,
+    IReadOnlyList<CompanyChoice>? OtherCompanies = null);
 
 /// <summary>
 /// Short-lived cache in front of the session table, so the mail client's frequent background requests do not each cost a

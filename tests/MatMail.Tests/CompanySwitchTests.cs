@@ -138,7 +138,7 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         await SwitchAsync(admin, "/Account", south, "/Account");
         html = await admin.GetStringAsync("/Account");
         Assert.Equal((await NameAsync(south), "My account"), Place(html));
-        Assert.Equal("As platform administrator", Lines(html)[0]);
+        Assert.Equal("As platform administrator", Lines(html)[^1]);
         Assert.Contains("Platform administrator", Small(Between(html, "class=\"mat-menu__head\"", "<a ")));
     }
 
@@ -190,8 +190,7 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
                 Assert.DoesNotContain("<form", bar);
             }
 
-            Assert.Equal(foreign, Choices(html)[0].Id);   // the popup names it first, marked, although they do not belong to it
-            Assert.True(Choices(html)[0].IsOpen);
+            Assert.Equal([(home, false), (foreign, true)], Choices(html).Where(c => c.Id == home || c.Id == foreign));   // the popup names it below their own, marked
         }
 
         // the platform is about all companies: no bar, and none of them is marked
@@ -203,6 +202,50 @@ public sealed partial class CompanySwitchTests(PlatformFactory site) : IClassFix
         // the button of the bar leads home
         await SwitchAsync(admin, "/Mail", home, "/Mail");
         Assert.DoesNotContain(Bar, await admin.GetStringAsync("/Mail"));
+    }
+
+    /// <summary>
+    /// A platform administrator finds the companies they do not belong to in the switcher as well, or the way to the list when there are many of them. Who
+    /// belongs where is still told apart, and nobody else learns that there are others.
+    /// </summary>
+    [DbFact]
+    public async Task A_platform_administrator_comes_from_the_switcher_into_every_company()
+    {
+        (long foreign, long closed, long home) = (await CompanyAsync("Foreign"), await CompanyAsync("Closed"), await HomeAsync());
+        await WorkAsync((_, db) => db.Tenants.Where(t => t.Id == closed).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, false)));
+        for (int more = 0; more < ShellCompanies.ShownAtOnce; more++)
+        {
+            await CompanyAsync("More");
+        }
+
+        // what the session is told: all others that are switched on, and only for somebody of the platform
+        User member = await PersonAsync(foreign, "mia");
+        await WorkAsync(async (_, db) =>
+        {
+            User administrator = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Username == PlatformFactory.AdminUser);
+            List<CompanyChoice> own = await MembershipService.CompaniesOfAsync(db, administrator), others = await MembershipService.OthersOfAsync(db, administrator, own, int.MaxValue);
+            Assert.Contains(others, o => o.Id == foreign && o.Address is null && !o.IsHome);
+            Assert.DoesNotContain(others, o => o.Id == closed || own.Any(c => c.Id == o.Id));
+            Assert.Equal(2, (await MembershipService.OthersOfAsync(db, administrator, own, 2)).Count);
+            Assert.Empty(await MembershipService.OthersOfAsync(db, member, [], int.MaxValue));
+            return true;
+        });
+
+        // too many for the popup: their own, and the way to all of them; the one that is open stands there, and it leads to its administration
+        HttpClient admin = site.Browser();
+        await SignIn.LocalAsync(admin, "/Account/Login");
+        string html = await admin.GetStringAsync("/Mail");
+        Assert.Equal([(home, true)], Choices(html));
+        Assert.Contains("href=\"/Platform/Tenants\"", Between(html, Group, "</div>"));
+        Assert.Contains("mm-topbar-company", html);
+        await SwitchAsync(admin, "/Mail", foreign, "/Admin");
+        html = await admin.GetStringAsync("/Mail");
+        Assert.Equal([(home, false), (foreign, true)], Choices(html));
+        Assert.Equal(["/Mail", "/Admin"], Regex.Matches(Between(html, Group, "</div>"), "name=\"returnUrl\" value=\"([^\"]*)\"").Select(m => m.Groups[1].Value));
+
+        html = await (await SignedInAsync(member)).GetStringAsync("/Mail");
+        Assert.DoesNotContain(Group, html);
+        Assert.DoesNotContain("/Platform", html);
     }
 
     // ---- what changes the company of a session, and what does not ---------------------------------------------------------------------------

@@ -540,7 +540,8 @@ public sealed class SignInService
             companies,
             await MembershipService.CountOffersAsync(_db, user),
             isGuest,
-            hasMailbox);
+            hasMailbox,
+            await MembershipService.OthersOfAsync(_db, user, companies, ShellCompanies.ShownAtOnce + 1));
     }
 
     public static ClaimsPrincipal BuildPrincipal(SessionSnapshot snapshot, Guid token)

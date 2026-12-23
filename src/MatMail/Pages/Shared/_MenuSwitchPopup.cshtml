@@ -3,7 +3,8 @@
 @inject Toolkit Toolkit
 @*
     The popup of the switcher (SHELL-15), once at the end of the page: the button at the foot of the menu and the company in the top bar open the same. First the
-    areas of the person, then the companies, last what concerns the open company and the platform. Changing the company changes what the whole app shows, so every
+    areas of the person, then the companies, last what concerns the open company and the platform. A platform administrator finds the companies of others below
+    the own ones while all of them are few; else the last entry opens the list of the platform. Changing the company changes what the whole app shows, so every
     company is the button of a form; an area is a link to its start page, and the page that loads draws its own menu.
 *@
 @{
@@ -24,7 +25,7 @@
     {
         Entry(menu);
     }
-    @if (companies.Count > 1)
+    @if (companies.Count > 1 || Companies.HasMore)
     {
         <button type="button" class="mat-menu__item mat-menu__parent" role="menuitem" aria-expanded="@(open ? "true" : "false")" aria-controls="nav-switch-companies" data-nav-group>
             @Toolkit.Icon("building")<span>@L["Company"]</span>@Toolkit.Icon("chevron-down", "mat-menu__chev")
@@ -35,12 +36,16 @@
                 <form class="mat-menu__form" method="post" action="/Account/SwitchTenant">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="tenantId" value="@company.Id" />
-                    <input type="hidden" name="returnUrl" value="@Companies.ReturnUrl" />
+                    <input type="hidden" name="returnUrl" value="@company.ReturnUrl" />
                     <button type="submit" class="mat-menu__item mat-menu__item--sub" role="menuitemradio" aria-checked="@(company.IsOpen ? "true" : "false")">
                         <span>@company.Name@if (company.Line is not null) {<small class="mm-menu-line">@company.Line</small>}</span>
                         @Toolkit.Icon("check", "mat-menu__check")
                     </button>
                 </form>
+            }
+            @if (Companies.HasMore)
+            {
+                <a class="mat-menu__item mat-menu__item--sub" role="menuitem" href="/Platform/Tenants"><span>@L["All companies"]</span></a>
             }
         </div>
     }

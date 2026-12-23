@@ -102,8 +102,11 @@ public sealed class CurrentUser
     /// <summary>A platform administrator has a tenant open they do not belong to.</summary>
     public bool IsInForeignCompany => Snapshot is { IsGuest: false } open && open.IsSystemAdmin && open.TenantId != open.HomeTenantId;
 
-    /// <summary>There are tenants to choose from: the person belongs to several, or only looks into the open one and has a way home.</summary>
-    public bool HasSeveralCompanies => Companies.Count > 1 || IsInForeignCompany;
+    /// <summary>Tenants a platform administrator may open although they do not belong there. All of them only while they are few.</summary>
+    public IReadOnlyList<CompanyChoice> OtherCompanies => Snapshot?.OtherCompanies ?? [];
+
+    /// <summary>There are tenants to choose from: the person belongs to several, may open others as a platform administrator, or is in one of these and has a way home.</summary>
+    public bool HasSeveralCompanies => Companies.Count > 1 || OtherCompanies.Count > 0 || IsInForeignCompany;
 
     /// <summary>
     /// The session of the request. Null without one and while this scope acts as somebody else: what is done for another person inside a request must

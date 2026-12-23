@@ -68,7 +68,7 @@
 
     <mm-form-section title='@L["What they get"]' icon="user-plus">
         <mm-picker asp-for="Input.RoleIds" asp-items="Model.RoleItems" multiple="true" label='@L["Roles"]'
-                   placeholder='@L["Add role…"]' help='@L["Empty: the role “Mail only”."]' />
+                   placeholder='@L["Add role…"]' help='@string.Format(L["Empty: the role “{0}”."].Value, Model.RoleOfEverybody)' />
         <mm-field asp-for="Input.CreateMailbox" kind="checkbox"
                   label='@L["Create a mailbox"]' help='@L["With the address from the directory when its domain is one of yours."]' />
         <mm-field asp-for="Input.SwitchExisting" kind="checkbox"

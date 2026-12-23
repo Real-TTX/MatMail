@@ -602,7 +602,7 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
 
         Assert.Equal("Office, User", await RolesOfBenAsync());
         Assert.EndsWith("> User", "> " + (await OfferedAsync()).Split("/> ")[^1]);
-        foreach (string address in new[] { New, page, "/Admin/Roles", "/Admin/Users", $"/Admin/Users/Edit?id={ben.Id}" })
+        foreach (string address in new[] { New, page, "/Admin/Roles", "/Admin/Users", $"/Admin/Users/Edit?id={ben.Id}", "/Admin/Directories/Edit" })
         {
             string html = await company.Browser.GetStringAsync(address);
             Assert.False(html.Contains("Mail only") || html.Contains("manages nothing") || html.Contains("no administration"), address);

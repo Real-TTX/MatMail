@@ -27,6 +27,9 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
     public DirectoryConnection? Connection { get; private set; }
     public IReadOnlyList<PersonRow> People { get; private set; } = Array.Empty<PersonRow>();
     public IReadOnlyList<SelectListItem> RoleItems { get; private set; } = Array.Empty<SelectListItem>();
+
+    /// <summary>What people get when no role is chosen, by its name.</summary>
+    public string RoleOfEverybody { get; private set; } = string.Empty;
     public bool Truncated { get; private set; }
 
     [BindProperty]
@@ -90,7 +93,7 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
 
         DirectoryConnection dir = Connection!;
         long[] roles = (Input.RoleIds ?? Array.Empty<long>()).Distinct().ToArray();
-        if (!await provisioner.MayHandOutAsync(roles, HttpContext.RequestAborted))
+        if (!await provisioner.MayHandOutAsync(roles, dir, HttpContext.RequestAborted))
         {
             this.Notify(l["You cannot hand out a role with permissions you do not hold yourself."].Value, NoticeKind.Danger);
             return RedirectToPage(new { Id, Search });
@@ -204,8 +207,8 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
             return false;
         }
 
-        RoleItems = (await db.Roles.AsNoTracking().OrderBy(r => r.Name).Select(r => new { r.Id, r.Name, r.IsBuiltIn }).ToListAsync())
-            .Select(r => new SelectListItem(RoleText.Name(new RoleLabel(r.Name, r.IsBuiltIn), l), r.Id.ToString())).ToList();
+        RoleItems = (await provisioner.ListRolesAsync(Connection, HttpContext.RequestAborted)).Select(r => new SelectListItem(RoleText.Name(RoleLabel.Of(r), l), r.Id.ToString())).ToList();
+        RoleOfEverybody = RoleText.Name(await provisioner.RoleOfEverybodyAsync(HttpContext.RequestAborted), l);
         return true;
     }
 

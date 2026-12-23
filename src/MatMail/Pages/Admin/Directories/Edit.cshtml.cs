@@ -36,6 +36,9 @@ public partial class EditModel(
     public bool HasStoredPassword => !string.IsNullOrEmpty(Connection?.BindPasswordProtected);
     public IReadOnlyList<SelectListItem> RoleItems { get; private set; } = Array.Empty<SelectListItem>();
 
+    /// <summary>What people get when no role is chosen, by its name.</summary>
+    public string RoleOfEverybody { get; private set; } = string.Empty;
+
     public IReadOnlyList<SelectListItem> PresetItems => new[]
     {
         new SelectListItem(l["Fill in the usual values for …"].Value, string.Empty),
@@ -221,14 +224,15 @@ public partial class EditModel(
 
     private async Task LoadAsync()
     {
-        RoleItems = (await db.Roles.AsNoTracking().OrderBy(r => r.Name).Select(r => new { r.Id, r.Name, r.IsBuiltIn }).ToListAsync())
-            .Select(r => new SelectListItem(RoleText.Name(new RoleLabel(r.Name, r.IsBuiltIn), l), r.Id.ToString())).ToList();
         if (IsEdit)
         {
             Connection = await db.DirectoryConnections.AsNoTracking().FirstOrDefaultAsync(d => d.Id == Id);
             LinkedUsers = await db.Users.CountAsync(u => u.DirectoryId == Id);
             FixedBecause = Connection is null ? null : await provisioner.FixedBecauseAsync(Id);   // one of another company does not exist here, and nothing is said about it
         }
+
+        RoleItems = (await provisioner.ListRolesAsync(Connection)).Select(r => new SelectListItem(RoleText.Name(RoleLabel.Of(r), l), r.Id.ToString())).ToList();
+        RoleOfEverybody = RoleText.Name(await provisioner.RoleOfEverybodyAsync(), l);
     }
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9.;-]{0,99}$")]
@@ -280,12 +284,12 @@ public partial class EditModel(
         CheckAttribute(nameof(Input.MobileAttribute), Input.MobileAttribute, required: false);
         CheckAttribute(nameof(Input.DepartmentAttribute), Input.DepartmentAttribute, required: false);
 
-        long[] known = RoleItems.Select(r => long.Parse(r.Value)).ToArray();
-        if ((Input.DefaultRoleIds ?? Array.Empty<long>()).Any(id => !known.Contains(id)))
+        long[] wanted = (Input.DefaultRoleIds ?? []).Distinct().ToArray();
+        if (await db.Roles.CountAsync(r => wanted.Contains(r.Id)) != wanted.Length)
         {
             ModelState.AddModelError("Input.DefaultRoleIds", l["The role does not exist."]);
         }
-        else if (!await provisioner.MayHandOutAsync(Input.DefaultRoleIds ?? []))
+        else if (!await provisioner.MayHandOutAsync(wanted))
         {
             ModelState.AddModelError("Input.DefaultRoleIds", l["You cannot hand out a role with permissions you do not hold yourself."]);
         }

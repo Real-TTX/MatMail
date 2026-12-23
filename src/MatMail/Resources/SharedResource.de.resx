@@ -772,6 +772,7 @@
   <data name="Empty: the e-mail above." xml:space="preserve"><value>Leer: die E-Mail von oben.</value></data>
   <data name="Empty: the password you typed." xml:space="preserve"><value>Leer: das Passwort, das Sie eingegeben haben.</value></data>
   <data name="Empty: the person gets an invitation and signs in through MatIdentity." xml:space="preserve"><value>Leer: Die Person bekommt eine Einladung und meldet sich über MatIdentity an.</value></data>
+  <data name="Empty: the role “{0}”." xml:space="preserve"><value>Leer: die Rolle „{0}“.</value></data>
   <data name="Empty: the role “Mail only”." xml:space="preserve"><value>Leer: die Rolle „Nur E-Mail“.</value></data>
   <data name="Empty: the role “User”." xml:space="preserve"><value>Leer: die Rolle „Benutzer“.</value></data>
   <data name="Enabled" xml:space="preserve"><value>Aktiv</value></data>

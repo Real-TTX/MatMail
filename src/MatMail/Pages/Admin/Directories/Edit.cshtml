@@ -97,7 +97,7 @@
             <mm-form-section title='@L["New people"]' icon="user-plus">
                 <mm-field asp-for="Input.CreateUsersOnSignIn" kind="checkbox" label='@L["Add people at their first sign-in"]' />
                 <mm-picker asp-for="Input.DefaultRoleIds" asp-items="Model.RoleItems" multiple="true" label='@L["Roles"]'
-                           placeholder='@L["Add role…"]' help='@L["Empty: the role “Mail only”."]' />
+                           placeholder='@L["Add role…"]' help='@string.Format(L["Empty: the role “{0}”."].Value, Model.RoleOfEverybody)' />
                 <mm-field asp-for="Input.CreateMailbox" kind="checkbox"
                           label='@L["Create a mailbox"]' help='@L["With the address from the directory when its domain is one of yours."]' />
             </mm-form-section>

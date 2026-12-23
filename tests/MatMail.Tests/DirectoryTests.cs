@@ -1299,6 +1299,96 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         Assert.Equal(("ldap2.example.test", administrators.Id), (now.Host, Assert.Single(now.DefaultRoleIds)));
     }
 
+    /// <summary>A role that gives more than mail, and – as somebody who holds it has decided – what the directory gives to new people.</summary>
+    private async Task<Role> OfficeAsync(bool isDefault)
+    {
+        Role office = await _host.CreateRoleAsync(_seed.Tenant.Id, "Office", requiresTwoFactor: false, Permissions.UsersManage);
+        if (isDefault)
+        {
+            await _host.WriteAsync(async db => (await db.DirectoryConnections.SingleAsync(d => d.Id == _connectionId)).DefaultRoleIds = [office.Id]);
+        }
+
+        return office;
+    }
+
+    private Task<Role> BuiltInAsync(string name) => _host.ReadAsync(db => db.Roles.IgnoreQueryFilters().SingleAsync(r => r.TenantId == _seed.Tenant.Id && r.Name == name));
+
+    [DbFact]
+    public async Task A_directory_offers_the_roles_one_may_hand_out_and_those_it_gives_already()
+    {
+        Role administrators = await BuiltInAsync(TenantService.AdministratorRoleName), mail = await BuiltInAsync(TenantService.UserRoleName);
+        Role office = await OfficeAsync(isDefault: false);
+        async Task<(string[] Edit, string[] Import)> OfferedAsync(params string[] permissions)
+        {
+            using IServiceScope scope = _host.ScopeAs(_seed.Bob, permissions);
+            EditModel edit = EditOf(scope, "ldap.example.test");
+            ImportModel import = ImportOf(scope, _connectionId);
+            Assert.IsType<PageResult>(await edit.OnGetAsync());
+            Assert.IsType<PageResult>(await import.OnGetAsync());
+            return ([.. edit.RoleItems.Select(r => r.Value).Order()], [.. import.RoleItems.Select(r => r.Value).Order()]);
+        }
+
+        async Task CheckAsync(string[] permissions, params Role[] expected)
+        {
+            (string[] onEdit, string[] onImport) = await OfferedAsync(permissions);
+            Assert.Equal(expected.Select(r => r.Id.ToString()).Order(), onEdit);
+            Assert.Equal(onEdit, onImport);
+        }
+
+        await CheckAsync([Permissions.DirectoriesManage], mail);
+        await CheckAsync([Permissions.DirectoriesManage, Permissions.UsersManage], mail, office);
+        await CheckAsync([.. Permissions.All], administrators, mail, office);
+
+        await _host.WriteAsync(async db => (await db.DirectoryConnections.SingleAsync(d => d.Id == _connectionId)).DefaultRoleIds = [office.Id]);
+        await CheckAsync([Permissions.DirectoriesManage], mail, office);
+    }
+
+    [DbFact]
+    public async Task Whoever_imports_people_gives_them_what_the_directory_gives_and_nothing_beyond_it()
+    {
+        Role administrators = await BuiltInAsync(TenantService.AdministratorRoleName), office = await OfficeAsync(isDefault: true);
+        _directory.AddPerson("fry", "Philip Fry");
+        _directory.AddPerson("leela", "Turanga Leela");
+        using (IServiceScope scope = _host.ScopeAs(_seed.Bob, Permissions.DirectoriesManage))
+        {
+            foreach ((string login, long[] roles) in new[] { ("fry", new[] { office.Id }), ("leela", [office.Id, administrators.Id]) })
+            {
+                ImportModel import = ImportOf(scope, _connectionId);
+                import.Input = new ImportModel.ImportInput { Selected = [login], RoleIds = roles, CreateMailbox = false };
+                await import.OnPostAsync();
+            }
+        }
+
+        User fry = (await UserAsync("fry"))!;
+        Assert.Equal([office.Id], await _host.ReadAsync(db => db.UserRoles.IgnoreQueryFilters().Where(r => r.UserId == fry.Id).Select(r => r.RoleId).ToListAsync()));
+        Assert.Null(await UserAsync("leela"));
+    }
+
+    /// <summary>Whoever answers for the directory says who the new people are: with a server of one's own that would be oneself.</summary>
+    [DbFact]
+    public async Task A_directory_that_gives_more_rights_to_new_people_is_pointed_elsewhere_only_by_somebody_who_holds_them()
+    {
+        Role office = await OfficeAsync(isDefault: true);
+        Task<DirectoryConnection> ConnectionAsync() => _host.ReadAsync(db => db.DirectoryConnections.IgnoreQueryFilters().AsNoTracking().SingleAsync(d => d.Id == _connectionId));
+        using (IServiceScope scope = _host.ScopeAs(_seed.Bob, Permissions.DirectoriesManage))
+        {
+            EditModel edit = EditOf(scope, "ldap.evil.test");
+            edit.Input.DefaultRoleIds = [office.Id];
+            Assert.IsType<RedirectToPageResult>(await edit.OnPostAsync());
+            Assert.Equal(DirectoryProvisioner.MoreRights, edit.TempData[NoticeExtensions.TextKey]);
+        }
+
+        Assert.NotEqual("ldap.evil.test", (await ConnectionAsync()).Host);
+        using (IServiceScope scope = _host.ScopeAs(_seed.Bob, Permissions.DirectoriesManage, Permissions.UsersManage))
+        {
+            EditModel edit = EditOf(scope, "ldap2.example.test");
+            edit.Input.DefaultRoleIds = [office.Id];
+            await edit.OnPostAsync();
+        }
+
+        Assert.Equal("ldap2.example.test", (await ConnectionAsync()).Host);
+    }
+
     private static T Prepare<T>(T page) where T : PageModel
     {
         var http = new DefaultHttpContext();

@@ -84,7 +84,8 @@ public sealed class DirectoryProvisioner
 
     /// <summary>
     /// Why the person at the page may not change or delete a directory (a key), or null when they may. One that signs in a platform administrator belongs
-    /// to the platform, and one that signs in somebody with more rights to those who have them: whoever points it at a server of their own signs in as that person.
+    /// to the platform, and one that signs in somebody with more rights, or gives them to new people, to those who have them: whoever points it at a server
+    /// of their own signs in as that person, or as somebody new with these rights.
     /// </summary>
     public async Task<string?> FixedBecauseAsync(long directoryId, CancellationToken cancel = default)
     {
@@ -100,7 +101,8 @@ public sealed class DirectoryProvisioner
 
         List<string[]> held = await _db.UserRoles.IgnoreQueryFilters().Where(ur => ur.User!.DirectoryId == directoryId && ur.Role!.TenantId == ur.User.TenantId)
             .Select(ur => ur.Role!.Permissions).ToListAsync(cancel);
-        return held.TrueForAll(HoldsAll) ? null : MoreRights;
+        long[]? given = await _db.DirectoryConnections.Where(d => d.Id == directoryId).Select(d => d.DefaultRoleIds).FirstOrDefaultAsync(cancel);
+        return held.TrueForAll(HoldsAll) && (given is null || await MayHandOutAsync(given, cancel: cancel)) ? null : MoreRights;
     }
 
     /// <summary>
@@ -127,8 +129,24 @@ public sealed class DirectoryProvisioner
     }
 
     /// <summary>Whether the person at the page holds what these roles of the open company give: a directory is no way to rights that nobody gave them.</summary>
-    public async Task<bool> MayHandOutAsync(long[] roleIds, CancellationToken cancel = default)
-        => (await _db.Roles.Where(r => roleIds.Contains(r.Id)).Select(r => r.Permissions).ToListAsync(cancel)).TrueForAll(HoldsAll);
+    /// <param name="already">A directory that gives new people its roles anyway: those are no question any more, somebody who holds them has decided it.</param>
+    public async Task<bool> MayHandOutAsync(long[] roleIds, DirectoryConnection? already = null, CancellationToken cancel = default)
+    {
+        HashSet<long> given = already is null ? [] : (await RolesOfAsync(already.DefaultRoleIds, cancel)).Select(r => r.Id).ToHashSet();
+        return (await RolesOfAsync(roleIds, cancel)).TrueForAll(r => given.Contains(r.Id) || HoldsAll(r.Permissions));
+    }
+
+    /// <summary>The roles of the open company the person at the page may choose for the people of a directory: what they may hand out, and what it gives already.</summary>
+    public async Task<IReadOnlyList<Role>> ListRolesAsync(DirectoryConnection? directory, CancellationToken cancel = default)
+        => (await _db.Roles.AsNoTracking().OrderBy(r => r.Name).ToListAsync(cancel)).FindAll(r => HoldsAll(r.Permissions) || directory?.DefaultRoleIds.Contains(r.Id) == true);
+
+    /// <summary>The role people get when none is chosen.</summary>
+    public async Task<RoleLabel> RoleOfEverybodyAsync(CancellationToken cancel = default)
+        => (await RolesOfAsync([], cancel)).FirstOrDefault() is { } role ? RoleLabel.Of(role) : new RoleLabel(TenantService.UserRoleName, IsBuiltIn: true);
+
+    /// <summary>What <see cref="SetRolesAsync"/> would give: these roles of the open company, or the one of everybody when there are none.</summary>
+    private Task<List<Role>> RolesOfAsync(long[] roleIds, CancellationToken cancel)
+        => _db.Roles.AsNoTracking().Where(r => roleIds.Length == 0 ? r.Name == TenantService.UserRoleName : roleIds.Contains(r.Id)).ToListAsync(cancel);
 
     /// <summary>Mail alone does not count: whoever manages the directory may have none.</summary>
     private bool HoldsAll(string[] permissions) => _current.IsSystemAdmin || permissions.All(p => p == Permissions.MailUse || _current.Can(p));

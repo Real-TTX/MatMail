@@ -124,6 +124,24 @@ public partial class AccountServiceTests : IAsyncLifetime
         Assert.Null(await ConfirmAsync(_seed.Alice, TokenOf(Assert.Single(Sent()))));
     }
 
+    [DbFact]
+    public async Task A_platform_administrator_reads_what_to_do_about_a_link_nobody_took()
+    {
+        _outside.RecipientReply = address => $"550 5.1.1 {address} unknown";
+        await _host.WriteAsync(db => db.Users.IgnoreQueryFilters().Where(u => u.Id == _seed.Alice.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.IsSystemAdmin, true)));
+        User boss = await _host.ReloadAsync(_seed.Alice);
+        Assert.Equal(new EmailRequest(EmailRequestStatus.Refused, SystemMail.LinkNeedsAccount), await RequestAsync(boss, "wrong@outside.test"));
+
+        await _host.WriteAsync(async db =>
+        {
+            var account = new MailAccount { TenantId = boss.TenantId, Name = "System", Address = "system@example.test", SendHost = "127.0.0.1", IsEnabled = false };
+            db.MailAccounts.Add(account);
+            await db.SaveChangesAsync();
+            await SystemSettings.SetAsync(db, SystemSettings.SystemMailAccount, account.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        });
+        Assert.Equal(new EmailRequest(EmailRequestStatus.Refused, SystemMail.LinkAccountFails), await RequestAsync(boss, "wrong@outside.test"));
+    }
+
     public enum End { ADay, ItsUse, AnotherAddress, AnotherRequest, TakenMeanwhile, DomainOfAnotherCompany, DomainOfTheOwnCompany, Cancelled, Directory }
 
     [DbTheory]
@@ -582,7 +600,7 @@ public partial class AccountServiceTests : IAsyncLifetime
     private async Task<T> AsAsync<T>(User user, Func<AccountService, Task<T>> act, long? open = null)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
-        using IServiceScope scope = _host.Scope(c => c.RunAs(user.Id, open ?? user.TenantId, displayName: user.DisplayName));
+        using IServiceScope scope = _host.Scope(c => c.RunAs(user.Id, open ?? user.TenantId, user.IsSystemAdmin, displayName: user.DisplayName));
         return await act(scope.ServiceProvider.GetRequiredService<AccountService>());
     }
 

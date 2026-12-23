@@ -367,12 +367,18 @@ public sealed class AccountService(
         // The request opens when a server has taken the link. One that nobody got changes nothing: a request from before, or from another tab, stays open.
         if (!await SendLinkAsync(user, address))
         {
-            return Refused(SystemMail.LinkNotSent);
+            return Refused(await NotSentAsync(home, cancel));
         }
 
         int opened = await home.Db.Users.Where(u => u.Id == user.Id && u.Email == before).ExecuteUpdateAsync(set => set.SetProperty(u => u.PendingEmail, address));
         return opened == 1 ? new EmailRequest(EmailRequestStatus.LinkSent) : Refused(OutOfDate);
     }
+
+    /// <summary>Why nobody got the link: a platform administrator reads what to do, everybody else whom to tell.</summary>
+    private async Task<string> NotSentAsync(Home home, CancellationToken cancel)
+        => !current.IsSystemAdmin ? SystemMail.LinkNotSent
+            : await home.Service<SystemMailSetting>().ChosenAsync(cancel) is null ? SystemMail.LinkNeedsAccount
+            : SystemMail.LinkAccountFails;
 
     /// <summary>The address a link is about, to be shown before somebody confirms it; null: it is not good, or not for whoever is signed in.</summary>
     public async Task<string?> AddressOfLinkAsync(string? token, CancellationToken cancel = default)

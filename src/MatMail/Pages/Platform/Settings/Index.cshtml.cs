@@ -29,6 +29,9 @@ public class IndexModel(
     /// <summary>The accounts messages of MatMail can leave through, each with its tenant: its administrators read what is sent there.</summary>
     public IReadOnlyList<SelectListItem> SystemMailItems { get; private set; } = [];
 
+    /// <summary>What stands below that choice: what becomes of the messages as it is now, else how to choose.</summary>
+    public string SystemMailHelp { get; private set; } = string.Empty;
+
     public class InputModel
     {
         public string Hostname { get; set; } = "localhost";
@@ -112,9 +115,20 @@ public class IndexModel(
     }
 
     private async Task LoadAccountsAsync()
-        => SystemMailItems = (await systemMail.ChoicesAsync(HttpContext.RequestAborted))
-            .Select(a => new SelectListItem($"{a.Address} – {a.Company}", a.Id.ToString(CultureInfo.InvariantCulture)))
+    {
+        IReadOnlyList<SystemMailChoice> choices = await systemMail.ChoicesAsync(HttpContext.RequestAborted);
+        SystemMailItems = choices.Select(a => new SelectListItem($"{a.Address} – {a.Company}{Mark(a)}", a.Id.ToString(CultureInfo.InvariantCulture)))
             .Prepend(new SelectListItem(l["Automatic"].Value, string.Empty)).ToList();
+
+        SystemMailChoice? chosen = choices.FirstOrDefault(a => a.Id == Input.SystemMailAccountId);
+        SystemMailHelp = chosen is { Sends: false } ? l["Nothing goes out through this account. Choose another one."].Value
+            : chosen is null && await systemMail.AutomaticFindsNoneAsync(HttpContext.RequestAborted)
+                ? l["With several companies MatMail chooses no account by itself. Links to confirm an address go out directly then."].Value
+            : l["Choose one only platform administrators can read."].Value;
+    }
+
+    private string Mark(SystemMailChoice account)
+        => account.Sends ? string.Empty : $" ({(account.IsOn ? l["no outgoing server"].Value : l["switched off"].Value)})";
 
     private void Validate()
     {

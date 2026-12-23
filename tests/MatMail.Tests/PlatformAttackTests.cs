@@ -259,15 +259,33 @@ public sealed class PlatformAttackTests(PlatformFactory site) : IClassFixture<Pl
         });
 
         // its company makes it an account for backups: MatMail goes on using it, so the page must not say "Automatic"
-        await _pages.WorkAsync((_, db) => db.MailAccounts.IgnoreQueryFilters().Where(a => a.Id == id).ExecuteUpdateAsync(s => s.SetProperty(a => a.Role, MailAccountRole.Backup).SetProperty(a => a.IsEnabled, false)));
+        const string nothing = "Nothing goes out through this account. Choose another one.", choose = "Choose one only platform administrators can read.";
+        await _pages.WorkAsync((_, db) => db.MailAccounts.IgnoreQueryFilters().Where(a => a.Id == id).ExecuteUpdateAsync(s => s.SetProperty(a => a.Role, MailAccountRole.Backup)));
         HttpClient admin = await _pages.SignedInAsync();
-        Assert.Contains($"{address} – {company.Name}", await PageDriver.TextAsync(admin, "/Platform/Settings"));
+        string text = await PageDriver.TextAsync(admin, "/Platform/Settings");
+        Assert.Contains($"{address} – {company.Name}", text);
+        Assert.Contains(choose, text);
+        Assert.DoesNotContain(nothing, text);
         Assert.Equal(id, await _pages.WorkAsync((services, _) => services.GetRequiredService<SystemMailSetting>().ChosenAsync()));
+
+        // it switches it off: nothing else takes its place, and nothing goes out. The page says both.
+        await _pages.WorkAsync((_, db) => db.MailAccounts.IgnoreQueryFilters().Where(a => a.Id == id).ExecuteUpdateAsync(s => s.SetProperty(a => a.IsEnabled, false)));
+        text = await PageDriver.TextAsync(admin, "/Platform/Settings");
+        Assert.Contains($"{address} – {company.Name} (switched off)", text);
+        Assert.Contains(nothing, text);
+        Assert.Equal(id, await _pages.WorkAsync((services, _) => services.GetRequiredService<SystemMailSetting>().ChosenAsync()));
+        await _pages.WorkAsync((_, db) => db.MailAccounts.IgnoreQueryFilters().Where(a => a.Id == id).ExecuteUpdateAsync(s => s.SetProperty(a => a.IsEnabled, true).SetProperty(a => a.SendHost, (string?)null)));
+        text = await PageDriver.TextAsync(admin, "/Platform/Settings");
+        Assert.Contains($"{address} – {company.Name} (no outgoing server)", text);
+        Assert.Contains(nothing, text);
 
         // it goes, and the choice with it
         await _pages.WorkAsync((_, db) => db.MailAccounts.IgnoreQueryFilters().Where(a => a.Id == id).ExecuteDeleteAsync());
         Assert.Null(await _pages.WorkAsync((services, _) => services.GetRequiredService<SystemMailSetting>().ChosenAsync()));
-        Assert.DoesNotContain(address, await PageDriver.TextAsync(admin, "/Platform/Settings"));
+        text = await PageDriver.TextAsync(admin, "/Platform/Settings");
+        Assert.DoesNotContain(address, text);
+        Assert.Contains("With several companies MatMail chooses no account by itself. Links to confirm an address go out directly then.", text);
+        Assert.DoesNotContain(choose, text);
     }
 
     // ---- the dashboard and the branding of a company -----------------------------------------------------------------------------------------

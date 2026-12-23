@@ -75,7 +75,7 @@
                 <mm-field asp-for="Input.QueueMaxAgeHours" kind="number" label='@L["Give up after"]' suffix='@L["hours"]' />
                 <mm-field asp-for="Input.QueueAllowDirectDelivery" kind="checkbox" label='@L["Deliver directly to the recipient’s server when no external account applies"]' full="true" />
                 <mm-field asp-for="Input.SystemMailAccountId" kind="select" label='@L["Account for messages of MatMail"]' asp-items="Model.SystemMailItems" full="true"
-                          help='@L["Choose one only platform administrators can read."]' />
+                          help="@Model.SystemMailHelp" />
             </mm-form-section>
             <mm-form-section title='@L["External accounts"]' icon="refresh" columns="2">
                 <mm-field asp-for="Input.SyncEnabled" kind="checkbox" label='@L["Fetch mail from external accounts"]' full="true" />

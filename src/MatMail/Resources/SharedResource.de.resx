@@ -1328,6 +1328,7 @@
   <data name="No messages match your search." xml:space="preserve"><value>Keine Nachrichten entsprechen Ihrer Suche.</value></data>
   <data name="No messages match." xml:space="preserve"><value>Keine passenden Nachrichten.</value></data>
   <data name="No new messages" xml:space="preserve"><value>Keine neuen Nachrichten</value></data>
+  <data name="no outgoing server" xml:space="preserve"><value>ohne Postausgang</value></data>
   <data name="No owner" xml:space="preserve"><value>Kein Besitzer</value></data>
   <data name="No people match." xml:space="preserve"><value>Keine passenden Personen.</value></data>
   <data name="No platform administrators." xml:space="preserve"><value>Keine Plattform-Admins.</value></data>
@@ -1392,6 +1393,7 @@
   <data name="Not spam" xml:space="preserve"><value>Kein Spam</value></data>
   <data name="Not starred" xml:space="preserve"><value>Ohne Stern</value></data>
   <data name="Notes" xml:space="preserve"><value>Notizen</value></data>
+  <data name="Nothing goes out through this account. Choose another one." xml:space="preserve"><value>Über dieses Konto geht nichts hinaus. Wählen Sie ein anderes.</value></data>
   <data name="Nothing happened yet." xml:space="preserve"><value>Noch ist nichts passiert.</value></data>
   <data name="Nothing here." xml:space="preserve"><value>Hier ist nichts.</value></data>
   <data name="Nothing is backed up yet." xml:space="preserve"><value>Es wird noch nichts gesichert.</value></data>
@@ -1892,6 +1894,7 @@
   <data name="Switch people who are here already" xml:space="preserve"><value>Vorhandene Personen umstellen</value></data>
   <data name="Switch this off if administrators are to see who wrote to whom, but not what about." xml:space="preserve"><value>Schalten Sie das aus, wenn Administratoren sehen sollen, wer wem geschrieben hat, aber nicht worüber.</value></data>
   <data name="Switch to {0}" xml:space="preserve"><value>Zu {0} wechseln</value></data>
+  <data name="switched off" xml:space="preserve"><value>ausgeschaltet</value></data>
   <data name="Switched off in the directory: {0}." xml:space="preserve"><value>Im Verzeichnis ausgeschaltet: {0}.</value></data>
   <data name="Synchronisation" xml:space="preserve"><value>Synchronisierung</value></data>
   <data name="Synchronise now" xml:space="preserve"><value>Jetzt synchronisieren</value></data>
@@ -2079,6 +2082,8 @@
   <data name="The last backup of “{0}” failed." xml:space="preserve"><value>Das letzte Backup von „{0}“ ist fehlgeschlagen.</value></data>
   <data name="The last successful backup is from {0}." xml:space="preserve"><value>Das letzte erfolgreiche Backup ist vom {0}.</value></data>
   <data name="The limit must be between 0 and 100000 gigabytes (empty: no limit)." xml:space="preserve"><value>Das Limit muss zwischen 0 und 100000 Gigabyte liegen (leer: kein Limit).</value></data>
+  <data name="The link could not be sent. Check the account for messages of MatMail in the server settings." xml:space="preserve"><value>Der Link konnte nicht gesendet werden. Prüfen Sie in den Servereinstellungen das Konto für Nachrichten von MatMail.</value></data>
+  <data name="The link could not be sent. Choose an account for messages of MatMail in the server settings." xml:space="preserve"><value>Der Link konnte nicht gesendet werden. Wählen Sie in den Servereinstellungen ein Konto für Nachrichten von MatMail.</value></data>
   <data name="The link could not be sent. Tell your administrator." xml:space="preserve"><value>Der Link konnte nicht gesendet werden. Sagen Sie Ihrem Administrator Bescheid.</value></data>
   <data name="The list shows one row per conversation; opening it shows all its messages." xml:space="preserve"><value>Die Liste zeigt eine Zeile pro Unterhaltung; beim Öffnen sehen Sie alle ihre Nachrichten.</value></data>
   <data name="The list shows one row per conversation." xml:space="preserve"><value>Die Liste zeigt eine Zeile je Unterhaltung.</value></data>
@@ -2544,6 +2549,7 @@
   <data name="With a rule the template is only for the mail that came in through it." xml:space="preserve"><value>Mit einer Regel gilt die Vorlage nur für E-Mails, die über diese Regel kamen.</value></data>
   <data name="With errors" xml:space="preserve"><value>Mit Fehlern</value></data>
   <data name="With MatIdentity" xml:space="preserve"><value>Mit MatIdentity</value></data>
+  <data name="With several companies MatMail chooses no account by itself. Links to confirm an address go out directly then." xml:space="preserve"><value>Mit mehreren Firmen wählt MatMail kein Konto von selbst. Links zum Bestätigen gehen dann direkt hinaus.</value></data>
   <data name="With the address from the directory when its domain is one of yours." xml:space="preserve"><value>Mit der Adresse aus dem Verzeichnis, wenn ihre Domäne Ihnen gehört.</value></data>
   <data name="With the same username or address: they sign in through the directory, their old password stops working." xml:space="preserve"><value>Bei gleichem Benutzernamen oder gleicher Adresse: Sie melden sich über das Verzeichnis an, ihr altes Passwort endet.</value></data>
   <data name="With your password" xml:space="preserve"><value>Mit Ihrem Passwort</value></data>

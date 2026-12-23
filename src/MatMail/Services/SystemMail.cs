@@ -19,6 +19,10 @@ public sealed class SystemMail
 {
     public const string LinkNotSent = "The link could not be sent. Tell your administrator.";
 
+    // … and what a platform administrator reads, who is that administrator:
+    public static readonly string LinkNeedsAccount = Texts.TextKey("The link could not be sent. Choose an account for messages of MatMail in the server settings.");
+    public static readonly string LinkAccountFails = Texts.TextKey("The link could not be sent. Check the account for messages of MatMail in the server settings.");
+
     private const int MaxNameLength = 60;
     private static readonly TimeSpan MaxDuration = TimeSpan.FromSeconds(20);
 
@@ -139,7 +143,7 @@ public sealed class SystemMail
         if (long.TryParse(await SystemSettings.GetAsync(db, SystemSettings.SystemMailAccount, cancel), NumberStyles.None, CultureInfo.InvariantCulture, out long chosen)
             && await accounts.FirstOrDefaultAsync(a => a.Id == chosen, cancel) is { } account)
         {
-            return account;   // also when it is switched off: another one would be read by other people than the platform chose
+            return account;   // also when it is switched off, though nothing goes out then: another one would be read by other people than the platform chose
         }
 
         // The account of a tenant is read by its administrators: automatically only while there is nobody else.

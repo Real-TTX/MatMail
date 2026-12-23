@@ -526,6 +526,27 @@ public class ComposeTests : IAsyncLifetime
         }
     }
 
+    /// <summary>The pictures get into the text after it was cleaned: what the sender wrote as the type of one must not end up in the page as more than that.</summary>
+    [DbTheory]
+    [InlineData("image/png\" onerror=\"alert(1)")]
+    [InlineData("image/\"><script>alert(1)</script>")]
+    [InlineData("image/svg+xml\"onload=\"alert(1)")]
+    [InlineData("image/png'><b onclick=alert(1)>")]
+    [InlineData("\"image/png\\\" onerror=\\\"alert(1)\"")]
+    public async Task The_type_of_a_picture_brings_nothing_into_the_page(string type)
+    {
+        string raw = "From: c@outside.test\r\nTo: alice@example.test\r\nSubject: Picture\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=\"r\"\r\n\r\n"
+            + $"--r\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Look:<img src=\"cid:p\"></p>\r\n--r\r\nContent-Type: {type}\r\nContent-ID: <p>\r\nContent-Transfer-Encoding: base64\r\n\r\n{Png}\r\n--r--\r\n";
+        (MailUser alice, IServiceScope scope) = await ScopeAsync(_seed.Alice);
+        using (scope)
+        {
+            long id = await ArriveAsync(scope, _seed.AliceMailbox.Id, System.Text.Encoding.UTF8.GetBytes(raw));
+            string html = (await scope.ServiceProvider.GetRequiredService<ComposeService>().PrepareReplyAsync(alice, id, "forward"))!.Html!;
+            Assert.Contains("Look:", html);
+            Assert.DoesNotContain("alert", html);
+        }
+    }
+
     /// <summary>A picture can also be the background of a table or the mark of a list. The page would load it, and the sender would know that somebody reads.</summary>
     [DbTheory]
     [InlineData("reply")]

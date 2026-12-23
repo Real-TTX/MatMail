@@ -34,8 +34,9 @@ public sealed record MailboxAccessRow(
 public sealed record CompanyMailboxes(CompanyChoice Company, bool IsOpen, IReadOnlyList<MailboxAccessRow> Mailboxes);
 
 /// <summary>Somebody who can open a mailbox. The rest reads as in <see cref="MailboxAccessRow"/>.</summary>
+/// <param name="IsOff">Cannot sign in, so the access is only kept for them. Never said of a guest: that is the business of their home tenant.</param>
 public sealed record MailboxPerson(
-    long UserId, string Name, string? AccountName, bool IsGuest, MailboxAccess Access, AccessReason Reason, RoleLabel? Role, string? GivenBy, DateTime? GivenDate);
+    long UserId, string Name, string? AccountName, bool IsGuest, MailboxAccess Access, AccessReason Reason, RoleLabel? Role, string? GivenBy, DateTime? GivenDate, bool IsOff);
 
 /// <summary>A person or a mailbox to choose from a list.</summary>
 /// <param name="Detail">What tells two of the same name apart: the account name of a person, the address of a mailbox.</param>
@@ -154,20 +155,25 @@ public sealed class MailboxAccessService(
         bool unassigned = boxes.Exists(b => b.Type == MailboxType.Unassigned);
         List<(long UserId, RoleLabel Role, bool ComesIn)> byRole = unassigned ? (await RolesThatOpenUnassignedAsync(db, here, cancel)).FindAll(r => r.ComesIn) : [];
         long[] platform = unassigned
-            ? await PeopleOf(here).Where(u => u.IsSystemAdmin && u.IsActive && u.DirectoryDisabledDate == null).Select(u => u.Id).ToArrayAsync(cancel)
+            ? await PeopleOf(here).Where(u => u.IsSystemAdmin && (u.TenantId != here || (u.IsActive && u.DirectoryDisabledDate == null))).Select(u => u.Id).ToArrayAsync(cancel)
             : [];
 
         // Without the filter: a guest is a row of another tenant, and today's owner may be one.
         long[] ids = [.. boxes.Select(b => b.OwnerUserId).OfType<long>(), .. given.Select(p => p.UserId), .. byRole.Select(r => r.UserId), .. platform];
         var people = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => ids.Contains(u.Id))
-            .Select(u => new { u.Id, u.DisplayName, AccountName = u.Email ?? u.Username, IsGuest = u.TenantId != here }).ToDictionaryAsync(u => u.Id, cancel);
+            .Select(u => new
+            {
+                u.Id, u.DisplayName, AccountName = u.Email ?? u.Username, IsGuest = u.TenantId != here,
+                IsOff = u.TenantId == here && (!u.IsActive || u.DirectoryDisabledDate != null),
+            })
+            .ToDictionaryAsync(u => u.Id, cancel);
         Dictionary<long, string> givers = await MembershipService.NamesHereAsync(db, here, given.Select(p => p.CreateUserId), l, cancel);
 
         MailboxPerson Person(long userId, MailboxAccess access, AccessReason reason, RoleLabel? role = null, string? givenBy = null, DateTime? date = null)
         {
             var person = people[userId];
             string name = string.IsNullOrWhiteSpace(person.DisplayName) ? person.AccountName ?? string.Empty : person.DisplayName;
-            return new MailboxPerson(userId, name, person.AccountName, person.IsGuest, access, reason, role, givenBy, date);
+            return new MailboxPerson(userId, name, person.AccountName, person.IsGuest, access, reason, role, givenBy, date, person.IsOff);
         }
 
         var result = new Dictionary<long, IReadOnlyList<MailboxPerson>>();
@@ -331,7 +337,7 @@ public sealed class MailboxAccessService(
         => db.Users.IgnoreQueryFilters().AsNoTracking()
             .Where(u => u.TenantId == tenantId || db.TenantMemberships.Any(m => m.TenantId == tenantId && m.UserId == u.Id));
 
-    /// <summary>Who holds a role of the tenant that opens "Unassigned", with that role, and whether they may sign in.</summary>
+    /// <summary>Who holds a role of the tenant that opens "Unassigned", with that role, and whether they may sign in (a guest always: nothing is told of their home).</summary>
     private static async Task<List<(long UserId, RoleLabel Role, bool ComesIn)>> RolesThatOpenUnassignedAsync(MatMailDbContext context, long tenantId, CancellationToken cancel)
     {
         List<Role> roles = (await context.Roles.IgnoreQueryFilters().AsNoTracking().Where(r => r.TenantId == tenantId).OrderBy(r => r.Name).ToListAsync(cancel))
@@ -339,7 +345,7 @@ public sealed class MailboxAccessService(
         long[] roleIds = roles.Select(r => r.Id).ToArray();
         var held = await context.UserRoles.IgnoreQueryFilters().AsNoTracking()
             .Where(ur => roleIds.Contains(ur.RoleId))
-            .Select(ur => new { ur.UserId, ur.RoleId, ComesIn = ur.User!.IsActive && ur.User.DirectoryDisabledDate == null }).ToListAsync(cancel);
+            .Select(ur => new { ur.UserId, ur.RoleId, ComesIn = ur.User!.TenantId != tenantId || (ur.User.IsActive && ur.User.DirectoryDisabledDate == null) }).ToListAsync(cancel);
         return held.Select(h => (h.UserId, Role: roles.Find(r => r.Id == h.RoleId)!, h.ComesIn))
             .OrderBy(h => h.Role.Name, StringComparer.Ordinal)
             .Select(h => (h.UserId, new RoleLabel(h.Role.Name, h.Role.IsBuiltIn), h.ComesIn))

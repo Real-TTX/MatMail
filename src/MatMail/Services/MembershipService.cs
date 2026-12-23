@@ -212,7 +212,14 @@ public sealed class MembershipService(
         HashSet<long> ofTenant = tenantRoles.Select(r => r.Id).ToHashSet();
 
         List<UserRole> held = await db.UserRoles.Where(ur => ur.UserId == userId && ofTenant.Contains(ur.RoleId)).ToListAsync();
-        db.UserRoles.RemoveRange(held.Where(ur => !allowed.Contains(ur.RoleId) && !untouchable.Contains(ur.RoleId)));
+        List<UserRole> lost = held.FindAll(ur => !allowed.Contains(ur.RoleId) && !untouchable.Contains(ur.RoleId));
+        long[] after = [.. allowed, .. held.Except(lost).Select(ur => ur.RoleId)];
+        if (userId == current.UserId && !current.IsSystemAdmin && !tenantRoles.Exists(r => after.Contains(r.Id) && r.Permissions.Contains(Permissions.UsersManage)))
+        {
+            return UserService.OwnRole;
+        }
+
+        db.UserRoles.RemoveRange(lost);
         HashSet<long> have = held.Select(ur => ur.RoleId).ToHashSet();
         foreach (long roleId in allowed.Where(id => !have.Contains(id)))
         {
@@ -226,7 +233,8 @@ public sealed class MembershipService(
         }
 
         cache.InvalidateUser(userId);
-        await log.InfoAsync(ActivityCategory.Admin, "The roles of a member of the tenant were changed.", tenantId: tenantId, userId: current.UserId);
+        string? person = await db.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => u.Email ?? u.Username).FirstOrDefaultAsync();
+        await log.InfoAsync(ActivityCategory.Admin, $"The roles of '{person}' were changed.", tenantId: tenantId, userId: current.UserId);
         return null;
     }
 

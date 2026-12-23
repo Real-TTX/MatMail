@@ -17,16 +17,19 @@ public class AccessModel(MailboxService mailboxes, MailboxAccessService access, 
     public string? Address { get; private set; }
     public IReadOnlyList<MailboxPerson> People { get; private set; } = [];
 
+    /// <summary>Switched off: the access stays as it is, but nobody can open it.</summary>
+    public bool IsActive { get; private set; }
+
     /// <summary>Roles decide about "Unassigned"; there is nothing to give.</summary>
     public bool CanGive => Type != MailboxType.Unassigned;
 
     /// <summary>A shared mailbox of the own company that the administrator cannot open: they made it, and wonder where it is.</summary>
-    public bool LocksMeOut => Type == MailboxType.Shared && !current.IsInForeignCompany && People.All(p => p.UserId != current.UserId);
+    public bool LocksMeOut => Type == MailboxType.Shared && IsActive && !current.IsInForeignCompany && People.All(p => p.UserId != current.UserId);
 
-    /// <summary>Where a row leads: a given access is changed, the owner has their own page, a role is only told.</summary>
+    /// <summary>Where a row leads: a given access is changed (for "Unassigned", from before, only taken away), the owner has their own page, a role is only told.</summary>
     public string? PageOf(MailboxPerson person) => person.Reason switch
     {
-        AccessReason.Given when CanGive => $"/Admin/Mailboxes/Delegate?mailboxId={Id}&userId={person.UserId}",
+        AccessReason.Given => $"/Admin/Mailboxes/Delegate?mailboxId={Id}&userId={person.UserId}",
         _ when current.Can(Permissions.UsersManage) => $"/Admin/Users/Edit?id={person.UserId}",
         _ => null,
     };
@@ -38,7 +41,7 @@ public class AccessModel(MailboxService mailboxes, MailboxAccessService access, 
             return this.Gone(l);
         }
 
-        (MailboxName, Type) = (MailboxText.Name(mailbox.Name, mailbox.Type, l), mailbox.Type);
+        (MailboxName, Type, IsActive) = (MailboxText.Name(mailbox.Name, mailbox.Type, l), mailbox.Type, mailbox.IsActive);
         Address = (await mailboxes.GetAddressesAsync(Id, HttpContext.RequestAborted)).FirstOrDefault();
         People = await access.ListPeopleAsync(Id, HttpContext.RequestAborted);
         return Page();

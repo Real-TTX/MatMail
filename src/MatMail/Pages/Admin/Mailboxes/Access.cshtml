@@ -12,6 +12,11 @@
     <partial name="_MailboxTabs" model='(Model.Id, "access")' />
 }
 
+@if (!Model.IsActive)
+{
+    <mm-alert kind="warn">@L["This mailbox is switched off. Nobody can open it."]</mm-alert>
+}
+
 @if (Model.LocksMeOut)
 {
     <mm-alert kind="info" icon="lock">
@@ -26,7 +31,7 @@
 }
 
 <mm-list>
-    @if (Model.People.Count > 0)
+    @if (Model.People.Count > 0 && Model.IsActive)
     {
         <p class="mat-muted">@L["These people may use the mailbox."]</p>
     }
@@ -47,6 +52,7 @@
                         <div class="mat-table__name mm-named">
                             <div>@if (target is null) { @person.Name } else { <a href="@target">@person.Name</a> }<small>@person.AccountName</small></div>
                             @if (person.IsGuest) { <mm-badge kind="muted">@L["Guest"]</mm-badge> }
+                            @if (person.IsOff) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }
                         </div>
                     </td>
                     <td>@L[MailboxAccessService.LevelText(person.Access)]</td>

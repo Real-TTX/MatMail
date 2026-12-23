@@ -82,7 +82,7 @@ public class GuestModel(
         Guest = guest;
         Roles = await people.ListRolesAsync(HttpContext.RequestAborted);
         Mailboxes = !current.Can(Permissions.MailboxesManage) ? null
-            : new PersonMailboxes(Id, guest.Name, guest.Mailbox is not null, true, await access.ListForPersonAsync(Id, HttpContext.RequestAborted));
+            : new PersonMailboxes(Id, guest.Name, guest.Mailbox, true, await access.ListForPersonAsync(Id, HttpContext.RequestAborted));
         return true;
     }
 }

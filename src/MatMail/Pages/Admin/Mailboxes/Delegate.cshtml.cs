@@ -30,6 +30,9 @@ public class DelegateModel(MailboxService mailboxes, MailboxAccessService access
 
     /// <summary>Both are known: an access that is there already.</summary>
     public bool IsEdit => MailboxId != 0 && UserId != 0;
+
+    /// <summary>"Unassigned" is opened by a role; what somebody was given there before can only be taken away.</summary>
+    public bool RolesDecide { get; private set; }
     public string MailboxName { get; private set; } = string.Empty;
     public string PersonName { get; private set; } = string.Empty;
 
@@ -115,13 +118,12 @@ public class DelegateModel(MailboxService mailboxes, MailboxAccessService access
             return (await LoadPersonAsync() ? null : this.Gone(l), null);
         }
 
-        // "Unassigned" is opened by a role; what somebody was given there before can still be taken away.
         if (await mailboxes.GetAsync(MailboxId, HttpContext.RequestAborted) is not { } mailbox || (!IsEdit && mailbox.Type == MailboxType.Unassigned))
         {
             return (this.Gone(l), null);
         }
 
-        MailboxName = MailboxText.Name(mailbox.Name, mailbox.Type, l);
+        (MailboxName, RolesDecide) = (MailboxText.Name(mailbox.Name, mailbox.Type, l), mailbox.Type == MailboxType.Unassigned);
         if (!IsEdit)
         {
             Items = ItemsOf(await access.ListPeopleToPickAsync(MailboxId, HttpContext.RequestAborted));

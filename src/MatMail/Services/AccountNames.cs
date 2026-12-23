@@ -35,6 +35,7 @@ public sealed class AccountNames(MatMailDbContext db)
     public const string UsernameTaken = "This username is already in use.";
     public const string UsernameInvalid = "A username has only letters, digits, dots, dashes and underscores.";
     public const string AddressSignsIn = "Somebody signs in with this address.";
+    public const string TextTooLong = "The text is too long.";
 
     private const int MaxLength = 320;
 
@@ -77,8 +78,8 @@ public sealed class AccountNames(MatMailDbContext db)
     }
 
     /// <summary>
-    /// Saves what was changed. A name that somebody else has all the same (a writer without the lock) is a refusal with the usual sentence instead
-    /// of an error; the changes are forgotten then, so that the next save does not try them again.
+    /// Saves what was changed. A name that somebody else has all the same (a writer without the lock), or a text longer than its column, is a refusal
+    /// with the usual sentence instead of an error; the changes are forgotten then, so that the next save does not try them again.
     /// </summary>
     public async Task<string?> SaveAsync(CancellationToken cancel = default)
     {
@@ -99,13 +100,13 @@ public sealed class AccountNames(MatMailDbContext db)
         => Normalize(typed) is not { Length: > 0 } name ? (null, null) : name.Contains('@') ? (name, null) : (null, name);
 
     private static string? RefusalOf(DbUpdateException ex)
-        => ex.InnerException is not PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } error ? null
-            : error.ConstraintName switch
-            {
-                "IX_User_Email" => EmailTaken,
-                "IX_User_Username" => UsernameTaken,
-                _ => null,
-            };
+        => ex.InnerException switch
+        {
+            PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_User_Email" } => EmailTaken,
+            PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_User_Username" } => UsernameTaken,
+            PostgresException { SqlState: PostgresErrorCodes.StringDataRightTruncation } => TextTooLong,
+            _ => null,
+        };
 
     // ---- finding a person ------------------------------------------------------------------------------------------------------------------
 

@@ -43,7 +43,7 @@
             }
 
             <mm-form-section>
-                <mm-field asp-for="Input.DisplayName" label='@L["Name"]' autocomplete="off" help='@(Model.InDirectory ? L["Comes from the directory."].Value : null)' />
+                <mm-field asp-for="Input.DisplayName" label='@L["Name"]' autocomplete="off" maxlength="@UserService.NameLength" help='@(Model.InDirectory ? L["Comes from the directory."].Value : null)' />
                 <mm-field asp-for="Input.Email" kind="email" label='@L["E-mail"]' autocomplete="off"
                           help='@(Model.Account.Email is null && Model.Person.Mailbox?.Address is not null ? L["Suggested: the address of the mailbox."].Value : null)' />
                 @if (Model.Account.Email is { } email && email == Model.Input.Email && !Model.Person.EmailIsProven)

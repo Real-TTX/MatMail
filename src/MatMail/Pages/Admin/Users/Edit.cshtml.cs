@@ -128,6 +128,13 @@ public class EditModel(
             return Refuse(nameof(Input.Password), unreadable);
         }
 
+        string typed = AccountNames.Normalize(Input.Email);
+        if (typed.Length > 0 && typed != Account.Email && !await people.MayAskAboutAsync(typed, HttpContext.RequestAborted))
+        {
+            Kept = kept.Keep(password);
+            return Refuse(nameof(Input.Email), PeopleService.TooManyMessage);
+        }
+
         UserInput input = Input.ToUserInput(password, Input.RoleIds);
         input.IsActive = IsSelf || Input.IsActive;
         input.IsSystemAdmin = Account.IsSystemAdmin;   // decided on the platform, never here
@@ -234,7 +241,7 @@ public class EditModel(
         WorksElsewhere = await users.HasOtherCompaniesAsync(Id, HttpContext.RequestAborted);
         RoleIsDecided = identity is not null && Account.ExternalSubject is { } subject && await identity.IsDecidedAsync(subject, HttpContext.RequestAborted);
         Mailboxes = !current.Can(Permissions.MailboxesManage) ? null
-            : new PersonMailboxes(Id, person.User.DisplayName, person.Mailbox is not null, person.State != PersonState.Inactive, await access.ListForPersonAsync(Id, HttpContext.RequestAborted));
+            : new PersonMailboxes(Id, person.User.DisplayName, person.Mailbox, person.State != PersonState.Inactive, await access.ListForPersonAsync(Id, HttpContext.RequestAborted));
         return true;
     }
 }

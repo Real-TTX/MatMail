@@ -284,8 +284,10 @@ public class MailboxAccessTests : IAsyncLifetime
                     Assert.Equal(row.Reason == AccessReason.Role, row.Role is not null);
                 }
 
-                // The mailbox names everybody who can open it, for the same reason. Who may not sign in is there only with what is theirs or was given.
-                bool comesIn = user.Id != off.Id && user.Id != gone.Id;
+                // The mailbox names everybody who can open it, for the same reason. Who may not sign in is there only with what is theirs or was given,
+                // and marked; that a guest may not (at home) is told nowhere.
+                bool comesIn = user.Id != off.Id;
+                Assert.All(lists.Values.SelectMany(l => l).Where(p => p.UserId == user.Id), p => Assert.Equal(!comesIn, p.IsOff));
                 Assert.Equal(
                     where + string.Join(" ", rows.Where(r => comesIn || r.Reason is AccessReason.Own or AccessReason.Given).OrderBy(r => r.MailboxId).Select(r => (r.MailboxId, r.Access, r.Reason, r.Role, r.GivenBy))),
                     where + string.Join(" ", lists.Where(l => on.Contains(l.Key)).OrderBy(l => l.Key).SelectMany(l => l.Value.Where(p => p.UserId == user.Id).Select(p => (l.Key, p.Access, p.Reason, p.Role, p.GivenBy)))));

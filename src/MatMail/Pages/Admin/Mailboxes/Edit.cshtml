@@ -26,7 +26,7 @@
     <mm-form-section>
         @if (Model.IsEdit)
         {
-            <mm-field asp-for="Input.Name" label='@L["Name"]' />
+            <mm-field asp-for="Input.Name" label='@L["Name"]' maxlength="@UserService.NameLength" />
             @if (Model.Type == MailboxType.Personal)
             {
                 <mm-picker asp-for="Input.OwnerUserId" asp-items="Model.OwnerItems" label='@L["Owner"]' placeholder='@L["Choose a person…"]' />
@@ -66,7 +66,7 @@
                            show-when-field="Input.Type" show-when-value="Personal" />
             }
 
-            <mm-field asp-for="Input.Name" label='@L["Name"]' autocomplete="off" />
+            <mm-field asp-for="Input.Name" label='@L["Name"]' autocomplete="off" maxlength="@UserService.NameLength" />
             @if (Model.Domains.Count > 0)
             {
                 <mm-field asp-for="Input.Address" kind="email" label='@L["Address"]' autocomplete="off" placeholder="@($"name@{Model.Domains[0]}")" />

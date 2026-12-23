@@ -103,7 +103,7 @@ public class PeopleTests : IAsyncLifetime
             ("eva@example.org", null, null, "Eva", Password, "This e-mail address is taken or belongs to another company."),
             ($"alice@{TestHost.Domain}", null, null, "Eva", Password, "This e-mail address is taken or belongs to another company."),
             ("eva@outside.test", null, null, "Eva", Password, "The mailbox needs an address of your company."),
-            ("eva@example.test", null, "eva@example.org", "Eva", Password, "This domain belongs to another company."),
+            ("eva@example.test", null, "eva@example.org", "Eva", Password, "The mailbox needs an address of your company."),   // not whose it is
             ("eva@example.test", null, $"info@{TestHost.Domain}", "Eva", Password, "This address is already in use."),
         ];
         var before = await CountAsync();
@@ -229,6 +229,7 @@ public class PeopleTests : IAsyncLifetime
 
         Assert.Null(await mailboxes.SetOwnerAsync(mailbox, carol.Id));
         Assert.Equal((carol.Id, false), (await OwnerAsync(mailbox), await IsActiveAsync(rule)));
+        Assert.Single(await LogsAsync(), l => l.Message == "The owner of the mailbox 'Alice' was changed from alice to carol." && l.TenantId == _a && l.UserId == _admin.Id);
         Assert.Equal(carol.Id, (await _host.SignInAsync($"alice@{TestHost.Domain}", Password, SignInPurpose.Web)).User?.Id);
 
         // the person who has none any more can have a new one, once

@@ -168,7 +168,7 @@ public class DomainTests : IAsyncLifetime
         Assert.Equal("Add a domain first.", (await CreateSharedAsync(_boss, "sales@company-b.example")).Error);
         await AddAsync(_boss, "company-b.example");
         Assert.Equal("The mailbox needs an address of your company.", (await CreateSharedAsync(_boss, "sales@gmail.example")).Error);
-        Assert.Equal("This domain belongs to another company.", (await CreateSharedAsync(_boss, "sales@example.test")).Error);
+        Assert.Equal("The mailbox needs an address of your company.", (await CreateSharedAsync(_boss, "sales@example.test")).Error);   // that somebody else has it is not told
         Assert.Equal("The e-mail address is not valid.", (await CreateSharedAsync(_boss, "sales")).Error);
         Assert.Equal("Name is required.", (await CreateSharedAsync(_boss, "sales@company-b.example", name: " ")).Error);
         Assert.Equal(0, await _host.ReadAsync(db => db.Mailboxes.CountAsync(m => m.TenantId == _b.Id && m.Type != MailboxType.Unassigned)));

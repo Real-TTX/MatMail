@@ -57,6 +57,9 @@ public sealed record WaitingMailbox(long Id, string Name, int Messages, IReadOnl
 /// </summary>
 public sealed class UserService
 {
+    /// <summary>What the column of a name takes, of a person and of a mailbox; the forms stop there.</summary>
+    public const int NameLength = 200;
+
     /// <summary>What a person is told who tries to set the password of somebody a directory (Active Directory, LDAP) signs in.</summary>
     public const string DirectoryPasswordMessage = "The password is managed in the directory.";
 
@@ -65,6 +68,8 @@ public sealed class UserService
     public const string NoSuchPerson = "The person does not exist.";
     public const string EmailMissing = "Enter an e-mail address.";
     public const string NameMissing = "Name is required.";
+    public const string NameTooLong = "The name is too long.";
+    public const string OwnRole = "Only somebody else can take this role away from you.";
     public const string ContactInvalid = "The contact address is not valid.";
     public const string MailboxWaits = "There is a mailbox without an owner with this address.";
     public const string MailboxWaitsForSomebody = "A mailbox without an owner has this address. Ask somebody who manages the mailboxes.";
@@ -96,7 +101,7 @@ public sealed class UserService
     /// <summary>The property of <see cref="UserInput"/> an error belongs to, so that a page can show it at its field; null: none of them.</summary>
     public static string? FieldOf(string? error) => error switch
     {
-        NameMissing => nameof(UserInput.DisplayName),
+        NameMissing or NameTooLong => nameof(UserInput.DisplayName),
         EmailMissing or AccountNames.EmailInvalid or AccountNames.EmailTaken => nameof(UserInput.Email),
         AccountNames.UsernameTaken or AccountNames.UsernameInvalid or DirectoryUsername => nameof(UserInput.Username),
         ContactInvalid => nameof(UserInput.ContactEmail),
@@ -328,8 +333,27 @@ public sealed class UserService
             return "You cannot deactivate your own account.";
         }
 
+        if (_current.UserId == user.Id && await GivesUpPeopleAsync(user, input.RoleIds))
+        {
+            return OwnRole;
+        }
+
         bool stops = user.IsSystemAdmin && (!input.IsSystemAdmin || (user.IsActive && !input.IsActive));
         return stops && !await OtherPlatformAdministratorAsync(user.Id) ? LastPlatformAdministrator : null;
+    }
+
+    /// <summary>Whether somebody would no longer manage the people after this: they could not take it back, and perhaps nobody else is there who can.</summary>
+    private async Task<bool> GivesUpPeopleAsync(User user, long[] roleIds)
+    {
+        if (_current.IsSystemAdmin || !_current.Can(Permissions.UsersManage))
+        {
+            return false;
+        }
+
+        List<Role> roles = (await _db.Roles.IgnoreQueryFilters().AsNoTracking().Where(r => r.TenantId == user.TenantId).ToListAsync())
+            .FindAll(r => r.Permissions.Contains(Permissions.UsersManage));
+        long[] held = await _db.UserRoles.Where(ur => ur.UserId == user.Id).Select(ur => ur.RoleId).ToArrayAsync();
+        return !roles.Exists(r => (r.Permissions.All(_current.Can) ? roleIds : held).Contains(r.Id));
     }
 
     private Task<bool> OtherPlatformAdministratorAsync(long userId)
@@ -496,6 +520,11 @@ public sealed class UserService
         if (string.IsNullOrWhiteSpace(input.DisplayName))
         {
             return NameMissing;
+        }
+
+        if (input.DisplayName.Trim().Length > NameLength)
+        {
+            return NameTooLong;
         }
 
         string? contact = Clean(input.ContactEmail);

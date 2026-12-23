@@ -44,6 +44,7 @@ public sealed class MailboxService
 {
     public const string NoMailbox = "The mailbox does not exist.";
     public const string NameMissing = "Name is required.";
+    public const string NameTooLong = "The name is too long.";
     public const string AddressTaken = "This address is already in use.";
     public const string NoDomainYet = "Add a domain first.";
     public const string NotOurDomain = "The mailbox needs an address of your company.";
@@ -120,7 +121,7 @@ public sealed class MailboxService
     {
         long tenant = _current.TenantId ?? throw new InvalidOperationException("No tenant to create the mailbox in");
         await using IDbContextTransaction? own = await _names.BeginAsync(cancel);
-        string? error = string.IsNullOrWhiteSpace(name) ? NameMissing : ownerUserId is long owner ? await CheckOwnerAsync(owner, tenant, cancel) : null;
+        string? error = NameErrorOf(name) ?? (ownerUserId is long owner ? await CheckOwnerAsync(owner, tenant, cancel) : null);
         error ??= address is null ? null : await CheckAddressAsync(address, tenant, ownerUserId, cancel: cancel);
         if (error is not null)
         {
@@ -143,13 +144,17 @@ public sealed class MailboxService
         return (mailbox.Id, null);
     }
 
+    /// <summary>What is wrong with the name of a mailbox (a key), or null.</summary>
+    public static string? NameErrorOf(string? name)
+        => string.IsNullOrWhiteSpace(name) ? NameMissing : name.Trim().Length > UserService.NameLength ? NameTooLong : null;
+
     /// <summary>Saves the general data of a mailbox of the open tenant. Returns what is wrong (a key) or null.</summary>
     public async Task<string?> SaveAsync(long id, MailboxInput input, CancellationToken cancel = default)
     {
         Mailbox? mailbox = await _db.Mailboxes.FirstOrDefaultAsync(m => m.Id == id && m.Type != MailboxType.Unassigned, cancel);
-        if (mailbox is null || string.IsNullOrWhiteSpace(input.Name))
+        if (mailbox is null || NameErrorOf(input.Name) is not null)
         {
-            return mailbox is null ? NoMailbox : NameMissing;
+            return mailbox is null ? NoMailbox : NameErrorOf(input.Name);
         }
 
         bool switched = mailbox.IsActive != input.IsActive;
@@ -255,8 +260,9 @@ public sealed class MailboxService
         }
 
         long? domainOf = await _db.Domains.IgnoreQueryFilters().Where(d => d.Name == domain).Select(d => (long?)d.TenantId).FirstOrDefaultAsync(cancel);
-        if (domainOf is null && !registerDomain)
+        if (domainOf != tenantId && !registerDomain)
         {
+            // Whether another tenant has the domain is not told: anybody could find out here who else is on this server.
             return await _db.Domains.IgnoreQueryFilters().AnyAsync(d => d.TenantId == tenantId, cancel) ? NotOurDomain : NoDomainYet;
         }
 
@@ -421,11 +427,19 @@ public sealed class MailboxService
 
         if (change is not null)
         {
+            string from = await AccountNameAsync(change.Before, cancel), to = await AccountNameAsync(change.After, cancel);
+            await _log.InfoAsync(
+                ActivityCategory.Admin, $"The owner of the mailbox '{change.Forwarding.Mailbox}' was changed from {from} to {to}.",
+                tenantId: change.Forwarding.TenantId, userId: _current.UserId);
             await TellAsync(change);
         }
 
         return null;
     }
+
+    /// <summary>What somebody signs in with, for the log; "–": nobody.</summary>
+    private async Task<string> AccountNameAsync(long? userId, CancellationToken cancel)
+        => (userId is long id ? await _db.Users.IgnoreQueryFilters().Where(u => u.Id == id).Select(u => u.Email ?? u.Username).FirstOrDefaultAsync(cancel) : null) ?? "–";
 
     /// <summary>
     /// Whether a personal mailbox may go to this person (null: to nobody). Returns what is wrong (a key) or null, and which address of the mailbox somebody

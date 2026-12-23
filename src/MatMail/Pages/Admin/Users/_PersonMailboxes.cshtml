@@ -3,12 +3,21 @@
     string PageOf(MailboxAccessRow row) => row.Reason switch
     {
         AccessReason.Own => $"/Admin/Mailboxes/Edit?id={row.MailboxId}",
-        AccessReason.Given when row.Type != MailboxType.Unassigned => $"/Admin/Mailboxes/Delegate?from=person&mailboxId={row.MailboxId}&userId={Model.UserId}",
+        AccessReason.Given => $"/Admin/Mailboxes/Delegate?from=person&mailboxId={row.MailboxId}&userId={Model.UserId}",
         _ => $"/Admin/Mailboxes/Access?id={row.MailboxId}",
     };
 }
 <mm-list>
-    @if (!Model.HasOwn)
+    @if (Model.Own is { IsActive: false } off)
+    {
+        <mm-alert kind="warn">
+            <div class="mm-next">
+                <span>@string.Format(L["The mailbox of {0} is switched off."].Value, Model.Name)</span>
+                <mm-button variant="secondary" small="true" href="@($"/Admin/Mailboxes/Edit?id={off.Id}")">@L["Open"]</mm-button>
+            </div>
+        </mm-alert>
+    }
+    else if (Model.Own is null)
     {
         <mm-alert kind="info" icon="inbox">
             <div class="mm-next">
@@ -55,7 +64,7 @@
     }
 
     <mm-list-actions>
-        <mm-button variant="@(Model.HasOwn ? "primary" : "secondary")" href="@($"/Admin/Mailboxes/Delegate?from=person&userId={Model.UserId}")" icon="user-plus">@L["Give access"]</mm-button>
+        <mm-button variant="@(Model.Own is null ? "secondary" : "primary")" href="@($"/Admin/Mailboxes/Delegate?from=person&userId={Model.UserId}")" icon="user-plus">@L["Give access"]</mm-button>
         <mm-button variant="secondary" href="/Admin/Users" icon="back">@L["Back"]</mm-button>
     </mm-list-actions>
 </mm-list>

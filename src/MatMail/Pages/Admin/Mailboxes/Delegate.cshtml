@@ -22,6 +22,10 @@
         {
             <p>@(Model.FromPerson ? L["There is no other mailbox."] : L["Everybody already has access."])</p>
         }
+        else if (Model.RolesDecide)
+        {
+            <p>@L[MailboxAccessService.RolesDecide]</p>
+        }
         else
         {
             @if (!Model.IsEdit)
@@ -46,7 +50,7 @@
     </mm-form-section>
 
     <mm-button-row>
-        @if (!nothingLeft)
+        @if (!nothingLeft && !Model.RolesDecide)
         {
             <mm-button variant="primary" icon="@(Model.IsEdit ? "save" : "user-plus")">@(Model.IsEdit ? L["Save"] : L["Give access"])</mm-button>
         }

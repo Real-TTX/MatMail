@@ -31,10 +31,10 @@ public class IndexModel(MailboxService mailboxes, MailboxAccessService access) :
     /// <summary>Who can open the mailboxes of this page, guests too.</summary>
     private Dictionary<long, IReadOnlyList<MailboxPerson>> People { get; set; } = [];
 
-    /// <summary>"Jana Beispiel, Lena Sommer, +2"; empty: nobody.</summary>
+    /// <summary>"Jana Beispiel, Lena Sommer, +2"; empty: nobody. Without those who cannot sign in: they stand on the page of the mailbox.</summary>
     public string NamesOf(long mailboxId)
     {
-        IReadOnlyList<MailboxPerson> people = People.GetValueOrDefault(mailboxId) ?? [];
+        List<MailboxPerson> people = (People.GetValueOrDefault(mailboxId) ?? []).Where(p => !p.IsOff).ToList();
         int shown = people.Count == NamesShown + 1 ? people.Count : NamesShown;   // "+1" would take as much room as the name
         IEnumerable<string> names = people.Take(shown).Select(p => p.Name);
         return string.Join(", ", people.Count > shown ? names.Append($"+{people.Count - shown}") : names);

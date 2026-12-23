@@ -368,7 +368,160 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
         Assert.Equal(other.Id, (await UserAsync(gina.Email!))!.TenantId);
     }
 
+    [DbFact]
+    public async Task Nobody_takes_the_people_away_from_themselves()
+    {
+        (Company company, Company other) = (await CompanyAsync(), await CompanyAsync());
+        Task<long> IdAsync(Company at, string role) => ReadAsync(db => RoleAsync(db, at.Id, role));
+
+        // at home: another role without the people is refused at the top of the page, and the role is still there
+        string page = $"/Admin/Users/Edit?id={company.Ada.Id}";
+        PageForm form = (await FormAsync(company.Browser, page)).With("Input.RoleIds", await IdAsync(company, TenantService.UserRoleName));
+        Assert.Contains(UserService.OwnRole, Text(await PageAsync(await form.SendAsync(company.Browser))));
+        Assert.Contains(Rows(await company.Browser.GetStringAsync("/Admin/Users")), r => r.StartsWith($"Ada {company.Ada.Email} | Administrator"));
+        Assert.Equal("/Admin/Users", Target(await (await FormAsync(company.Browser, page)).With("Input.JobTitle", "Boss").SendAsync(company.Browser)));
+
+        // the same as a guest who manages the other company
+        await JoinAsync(company.Ada, other.Id);
+        (long administrator, long mail) = (await IdAsync(other, TenantService.AdministratorRoleName), await IdAsync(other, TenantService.UserRoleName));
+        PageForm guest = await FormAsync(other.Browser, $"/Admin/Users/Guest?id={company.Ada.Id}");
+        Assert.Equal("/Admin/Users", Target(await guest.With("RoleIds", administrator).SendAsync(other.Browser)));
+        PageForm visit = new(await company.Browser.GetStringAsync("/Account/Companies"), $"value=\"{other.Id}\"");
+        await visit.SendAsync(company.Browser);
+        PageForm own = await FormAsync(company.Browser, $"/Admin/Users/Guest?id={company.Ada.Id}");
+        Assert.Contains(UserService.OwnRole, Text(await PageAsync(await own.With("RoleIds", mail).SendAsync(company.Browser))));
+
+        // somebody else can
+        guest = await FormAsync(other.Browser, $"/Admin/Users/Guest?id={company.Ada.Id}");
+        Assert.Equal("/Admin/Users", Target(await guest.With("RoleIds", mail).SendAsync(other.Browser)));
+        Assert.Contains(await ReadAsync(db => db.ActivityLogs.IgnoreQueryFilters().Where(a => a.TenantId == other.Id).Select(a => a.Message).ToListAsync()),
+            m => m == $"The roles of '{company.Ada.Email}' were changed.");
+    }
+
+    [DbFact]
+    public async Task A_text_that_is_too_long_is_refused_and_not_an_error_page()
+    {
+        Company company = await CompanyAsync();
+        (string tooLong, string email) = (new string('a', 201), $"long@{company.Domain}");
+        PageForm Person(PageForm form) => form.With("Input.DisplayName", "Long").With("Input.Email", email).With("Input.Password", Password);
+
+        Assert.Equal(UserService.NameTooLong, ErrorAt(await PageAsync(await Person(await FormAsync(company.Browser, New)).With("Input.DisplayName", tooLong).SendAsync(company.Browser)), "DisplayName"));
+        Assert.Contains(AccountNames.TextTooLong, Text(await PageAsync(await Person(await FormAsync(company.Browser, New)).With("Input.Salutation", tooLong).SendAsync(company.Browser))));
+        Assert.Null(await UserAsync(email));
+
+        string page = $"/Admin/Users/Edit?id={company.Ada.Id}";
+        Assert.Contains(AccountNames.TextTooLong, Text(await PageAsync(await (await FormAsync(company.Browser, page)).With("Input.Department", tooLong).SendAsync(company.Browser))));
+
+        PageForm mailbox = (await FormAsync(company.Browser, "/Admin/Mailboxes/Edit")).With("Input.Address", email);
+        Assert.Equal(MailboxService.NameTooLong, ErrorAt(await PageAsync(await mailbox.With("Input.Name", tooLong).SendAsync(company.Browser)), "Name"));
+        long box = await SharedAsync(company.Id, "Info", $"info@{company.Domain}");
+        PageForm change = await FormAsync(company.Browser, $"/Admin/Mailboxes/Edit?id={box}");
+        Assert.Equal(MailboxService.NameTooLong, ErrorAt(await PageAsync(await change.With("Input.Name", tooLong).SendAsync(company.Browser)), "Name"));
+
+        PageForm role = await FormAsync(company.Browser, "/Admin/Roles/Edit");
+        Assert.Equal(UserService.NameTooLong, ErrorAt(await PageAsync(await role.With("Input.Name", new string('a', 101)).SendAsync(company.Browser)), "Name"));
+    }
+
+    [DbFact]
+    public async Task A_new_address_for_somebody_counts_as_a_look_up()
+    {
+        (Company company, Company other) = (await CompanyAsync(), await CompanyAsync());
+        User ben = await PersonAsync(company.Id, $"ben@{company.Domain}", "Ben");
+        string page = $"/Admin/Users/Edit?id={ben.Id}";
+        async Task<string> TypeAsync(string email) => ErrorAt(await PageAsync(await (await FormAsync(company.Browser, page)).With("Input.Email", email).SendAsync(company.Browser)), "Email");
+
+        Assert.Equal(AccountNames.EmailTaken, await TypeAsync(other.Ada.Email!));
+        await WorkAsync((services, _) =>
+        {
+            var tries = services.GetRequiredService<TryLimiter>();
+            while (tries.Allow("people-lookup", company.Ada.Id, 30, TimeSpan.FromHours(1)))
+            {
+            }
+
+            return Task.FromResult(0);
+        });
+        Assert.Equal(PeopleService.TooManyMessage, await TypeAsync(other.Ada.Email!));
+        Assert.Equal(PeopleService.TooManyMessage, await TypeAsync("nobody@mail.test"));
+
+        // in the own domain, and with the address as it is, everything goes on
+        Assert.Equal(AccountNames.EmailTaken, await TypeAsync(company.Ada.Email!));
+        Assert.Equal("/Admin/Users", Target(await (await FormAsync(company.Browser, page)).With("Input.JobTitle", "Joiner").SendAsync(company.Browser)));
+    }
+
+    [DbFact]
+    public async Task A_built_in_role_keeps_its_name_and_a_role_is_found_by_what_one_reads()
+    {
+        Company company = await CompanyAsync();
+        long mail = await ReadAsync(db => RoleAsync(db, company.Id, TenantService.UserRoleName));
+
+        // the people of the sign-in, of an invitation and of MatIdentity find it by its name
+        string page = $"/Admin/Roles/Edit?id={mail}";
+        PageForm form = await FormAsync(company.Browser, page);
+        Assert.Null(form["Input.Name"]);
+        Assert.Equal("/Admin/Roles", Target(await form.With("Input.Name", "Staff").SendAsync(company.Browser)));
+        Assert.Equal(mail, await ReadAsync(db => RoleAsync(db, company.Id, TenantService.UserRoleName)));
+
+        // a second one that reads the same would be no help; any other can be made and renamed
+        PageForm second = await FormAsync(company.Browser, "/Admin/Roles/Edit");
+        Assert.Equal("A role with that name already exists.", ErrorAt(await PageAsync(await second.With("Input.Name", "mail ONLY").SendAsync(company.Browser)), "Name"));
+        Assert.Equal("/Admin/Roles", Target(await second.With("Input.Name", "Office").With("Input.Description", "Answers the phone").SendAsync(company.Browser)));
+
+        async Task<List<string>> ListAsync(string query) => Rows(await company.Browser.GetStringAsync("/Admin/Roles" + query)).ConvertAll(r => r.Split(" | ")[0]);
+        Assert.Equal(["Administrator Manages this company.", "Mail only Uses mail, manages nothing.", "Office Answers the phone"], await ListAsync(""));
+        Assert.Equal(["Office Answers the phone", "Mail only Uses mail, manages nothing.", "Administrator Manages this company."], await ListAsync("?sort=name_desc"));
+        Assert.Equal(["Mail only Uses mail, manages nothing."], await ListAsync("?search=mail%20only"));
+        Assert.Equal(["Office Answers the phone"], await ListAsync("?search=PHONE"));
+        Assert.Empty(await ListAsync("?search=user"));
+    }
+
     // ---- mailboxes -------------------------------------------------------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task What_is_switched_off_is_said_where_somebody_looks_for_it()
+    {
+        Company company = await CompanyAsync();
+        User ben = await PersonAsync(company.Id, $"ben@{company.Domain}", "Ben", mailbox: true), cleo = await PersonAsync(company.Id, $"cleo@{company.Domain}", "Cleo");
+        (long own, long unassigned) = await ReadAsync(async db => (
+            await db.Mailboxes.IgnoreQueryFilters().Where(m => m.OwnerUserId == ben.Id).Select(m => m.Id).SingleAsync(),
+            await db.Mailboxes.IgnoreQueryFilters().Where(m => m.TenantId == company.Id && m.Type == MailboxType.Unassigned).Select(m => m.Id).SingleAsync()));
+        Assert.Equal($"/Admin/Mailboxes/Access?id={own}", Target(await (await FormAsync(company.Browser, $"/Admin/Mailboxes/Delegate?mailboxId={own}")).With("Input.Id", cleo.Id).SendAsync(company.Browser)), ignoreCase: true);
+
+        // a person who cannot sign in is no name of somebody who can open it, and marked where all of them stand
+        Assert.Contains(Rows(await company.Browser.GetStringAsync("/Admin/Mailboxes")), r => r.StartsWith($"Ben ben@{company.Domain} | Ben, Cleo | "));
+        Assert.Equal("/Admin/Users", Target(await (await FormAsync(company.Browser, $"/Admin/Users/Edit?id={cleo.Id}")).With("Input.IsActive", "false").SendAsync(company.Browser)));
+        Assert.Contains(Rows(await company.Browser.GetStringAsync("/Admin/Mailboxes")), r => r.StartsWith($"Ben ben@{company.Domain} | Ben | "));
+        Assert.Contains(Rows(await company.Browser.GetStringAsync($"/Admin/Mailboxes/Access?id={own}")), r => r.StartsWith($"Cleo cleo@{company.Domain} Inactive | "));
+
+        // a mailbox nobody can open says so on its page and at the person it belongs to
+        Assert.Equal("/Admin/Mailboxes", Target(await (await FormAsync(company.Browser, $"/Admin/Mailboxes/Edit?id={own}")).With("Input.IsActive", "false").SendAsync(company.Browser)));
+        string access = await company.Browser.GetStringAsync($"/Admin/Mailboxes/Access?id={own}");
+        Assert.Contains("This mailbox is switched off. Nobody can open it.", access);
+        Assert.DoesNotContain("These people may use the mailbox.", access);
+        string person = await company.Browser.GetStringAsync($"/Admin/Users/Edit?id={ben.Id}&tab=mailboxes");
+        Assert.Contains("The mailbox of Ben is switched off.", person);
+        Assert.Contains($"/Admin/Mailboxes/Edit?id={own}\"", person);
+
+        // an access to "Unassigned" from before can be taken away on the pages, and nothing else
+        await WorkAsync(async (_, db) =>
+        {
+            db.MailboxPermissions.Add(new MailboxPermission { TenantId = company.Id, MailboxId = unassigned, UserId = ben.Id, Access = MailboxAccess.Read });
+            return await db.SaveChangesAsync();
+        });
+        foreach ((string page, string way) in new[]
+                 {
+                     ($"/Admin/Mailboxes/Access?id={unassigned}", $"/Admin/Mailboxes/Delegate?mailboxId={unassigned}&userId={ben.Id}"),
+                     ($"/Admin/Users/Edit?id={ben.Id}&tab=mailboxes", $"/Admin/Mailboxes/Delegate?from=person&mailboxId={unassigned}&userId={ben.Id}"),
+                 })
+        {
+            Assert.Contains($"href=\"{WebUtility.HtmlEncode(way)}\"", await company.Browser.GetStringAsync(page));
+            string html = await company.Browser.GetStringAsync(way);
+            Assert.Contains(MailboxAccessService.RolesDecide, html);
+            Assert.DoesNotContain("name=\"Input.Access\"", html);
+        }
+
+        await (await FormAsync(company.Browser, $"/Admin/Mailboxes/Delegate?mailboxId={unassigned}&userId={ben.Id}")).SendAsync(company.Browser, "Delete");
+        Assert.DoesNotContain(Rows(await company.Browser.GetStringAsync($"/Admin/Mailboxes/Access?id={unassigned}")), r => r.StartsWith("Ben"));
+    }
 
     [DbFact]
     public async Task The_list_says_who_can_open_a_mailbox_and_unassigned_comes_last()

@@ -35,7 +35,7 @@ public sealed record PeopleQuery(string? Search = null, long? RoleId = null, str
 public sealed record RoleChoice(long Id, RoleLabel Role, string? Description, bool Grantable);
 
 /// <summary>The mailbox in this tenant that is somebody's own.</summary>
-public sealed record OwnMailbox(long Id, string Name, string? Address);
+public sealed record OwnMailbox(long Id, string Name, string? Address, bool IsActive);
 
 /// <summary>Somebody at home in this tenant, for their page.</summary>
 /// <param name="User">The account, not tracked.</param>
@@ -210,7 +210,8 @@ public sealed class PeopleService(MatMailDbContext db, CurrentUser current, Acco
             .Select(m => new OwnMailbox(
                 m.Id, m.Name,
                 db.MailboxAliases.Where(a => a.MailboxId == m.Id && !a.Address.StartsWith(MailAddresses.CatchAllPrefix)).OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Address)
-                    .Select(a => a.Address).FirstOrDefault()))
+                    .Select(a => a.Address).FirstOrDefault(),
+                m.IsActive))
             .FirstOrDefaultAsync(cancel);
 
     /// <summary>The roles of the open tenant: the one everybody gets, the other built-in one, then those somebody made.</summary>
@@ -238,10 +239,7 @@ public sealed class PeopleService(MatMailDbContext db, CurrentUser current, Acco
             return (NewPersonAnswer.Invalid, null);
         }
 
-        // In a domain this company has confirmed there is nothing to find out about others: a whole department is added in one go.
-        string domain = MailAddresses.DomainOf(address);
-        bool ours = await db.Domains.AnyAsync(d => d.TenantId == here && d.Name == domain && d.VerifiedDate != null, cancel);
-        if (!ours && current.UserId is long asking && !tries.Allow("people-lookup", asking, MaxLookUpsPerHour, TimeSpan.FromHours(1)))
+        if (!await MayAskAboutAsync(address, cancel))
         {
             return (NewPersonAnswer.TooMany, null);
         }
@@ -264,8 +262,21 @@ public sealed class PeopleService(MatMailDbContext db, CurrentUser current, Acco
             return (NewPersonAnswer.Here, null);   // an invitation would say the same
         }
 
+        string domain = MailAddresses.DomainOf(address);
         bool foreign = await db.Domains.IgnoreQueryFilters().AnyAsync(d => d.Name == domain && d.TenantId != here && d.VerifiedDate != null, cancel);
         return (elsewhere.Count > 0 || foreign ? NewPersonAnswer.Invite : NewPersonAnswer.Free, null);
+    }
+
+    /// <summary>
+    /// Whether the administrator may try one more address: the answer for a new person, and the refusal of a new address for somebody who is here, say
+    /// whether it is in use. A yes counts as a try.
+    /// </summary>
+    public async Task<bool> MayAskAboutAsync(string email, CancellationToken cancel = default)
+    {
+        // In a domain this company has confirmed there is nothing to find out about others: a whole department is added in one go.
+        string domain = MailAddresses.DomainOf(AccountNames.Normalize(email));
+        return await db.Domains.AnyAsync(d => d.TenantId == current.TenantId && d.Name == domain && d.VerifiedDate != null, cancel)
+               || current.UserId is not long asking || tries.Allow("people-lookup", asking, MaxLookUpsPerHour, TimeSpan.FromHours(1));
     }
 
     private bool Administers(out long tenantId)

@@ -113,9 +113,9 @@ public class EditModel(
             return elsewhere;
         }
 
-        if (string.IsNullOrWhiteSpace(Input.Name))
+        if (MailboxService.NameErrorOf(Input.Name) is { } wrongName)
         {
-            ModelState.AddModelError("Input.Name", l[MailboxService.NameMissing]);
+            ModelState.AddModelError("Input.Name", l[wrongName]);
         }
 
         if (Input.QuotaGb is < 0 or > 100000)

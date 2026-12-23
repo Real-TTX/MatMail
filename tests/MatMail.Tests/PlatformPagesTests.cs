@@ -357,10 +357,10 @@ public sealed class PlatformPagesTests(PlatformFactory site) : IClassFixture<Pla
         string second = await found.Content.ReadAsStringAsync();
         Assert.Contains(person.DisplayName, second);
         Assert.Contains($"The administrators of {company.Name} manage this account.", PageDriver.TextOf(second));
-        Assert.Contains($"name=\"id\" value=\"{person.Id}\"", second);
+        Assert.Contains($"name=\"personId\" value=\"{person.Id}\"", second);
         Assert.False(await IsOneAsync());
 
-        HttpResponseMessage given = await PageDriver.SubmitAsync(admin, add, field, add + "?handler=Give", ("id", Id(person.Id)));
+        HttpResponseMessage given = await PageDriver.SubmitAsync(admin, add, field, add + "?handler=Give", ("personId", Id(person.Id)));
         Assert.Equal(list, given.Headers.Location?.OriginalString);
         Assert.True(await IsOneAsync());
 
@@ -372,7 +372,7 @@ public sealed class PlatformPagesTests(PlatformFactory site) : IClassFixture<Pla
             MembershipService.AddMember(db, opened.Id, person.Id, [role]);
             return await db.SaveChangesAsync();
         });
-        string row = $"name=\"id\" value=\"{person.Id}\"";
+        string row = $"name=\"personId\" value=\"{person.Id}\"";
         string html = await admin.GetStringAsync(list);
         Assert.Contains("Also remove them from: Opened", PageDriver.TextOf(html));
         Assert.Contains($"away from {person.DisplayName}? The account stays.", PageDriver.TextOf(html));

@@ -14,12 +14,12 @@ public class IndexModel(PlatformAdminService admins, CurrentUser currentUser, IS
 
     public async Task OnGetAsync() => Rows = await admins.ListAsync();
 
-    /// <summary>At least one active one stays, so there the button would only say no.</summary>
-    public bool IsLastOne(PlatformAdministrator admin) => admin.IsActive && Rows.Count(r => r.IsActive) == 1;
+    /// <summary>Not where the button would do nothing: at least one active one stays, and what MatIdentity says comes back at the next sign-in.</summary>
+    public bool CanRevoke(PlatformAdministrator admin) => !admin.IsDecided && !(admin.IsActive && Rows.Count(r => r.IsActive) == 1);
 
-    public async Task<IActionResult> OnPostRevokeAsync(long id, bool leaveCompanies)
+    public async Task<IActionResult> OnPostRevokeAsync(long personId, bool leaveCompanies)
     {
-        string? error = await admins.RevokeAsync(id, leaveCompanies);
+        string? error = await admins.RevokeAsync(personId, leaveCompanies);
         if (error is not null)
         {
             this.Notify(l[error].Value, NoticeKind.Danger);
@@ -27,6 +27,6 @@ public class IndexModel(PlatformAdminService admins, CurrentUser currentUser, IS
         }
 
         this.Notify(l["The right was removed."].Value);
-        return id == currentUser.UserId ? Redirect("/") : RedirectToPage();   // whoever gave it up themselves has no platform any more
+        return personId == currentUser.UserId ? Redirect("/") : RedirectToPage();   // whoever gave it up themselves has no platform any more
     }
 }

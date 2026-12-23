@@ -9,7 +9,7 @@
 <mm-form>
     @if (Model.Person is { } person)
     {
-        <input type="hidden" name="id" value="@person.UserId" />
+        <input type="hidden" name="personId" value="@person.UserId" />
         <mm-form-section title="@person.DisplayName" icon="user">
             <dl class="mat-kv">
                 <dt>@L["E-mail"]</dt><dd>@person.AccountName</dd>

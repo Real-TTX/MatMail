@@ -32,9 +32,9 @@ public class AddModel(PlatformAdminService admins, IStringLocalizer<SharedResour
         return Page();
     }
 
-    public async Task<IActionResult> OnPostGiveAsync(long id)
+    public async Task<IActionResult> OnPostGiveAsync(long personId)
     {
-        string? error = await admins.GrantAsync(id);
+        string? error = await admins.GrantAsync(personId);
         if (error is not null)
         {
             ModelState.AddModelError(nameof(Email), l[error]);

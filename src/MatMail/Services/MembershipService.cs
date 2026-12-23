@@ -246,7 +246,9 @@ public sealed class MembershipService(
             return NotAllowed;
         }
 
-        return await EndMembershipAsync(userId, tenantId, deleteMailbox, "was removed from the tenant");
+        return await UserService.HasMoreRightsAsync(db, current, userId, tenantId)
+            ? UserService.MoreRights
+            : await EndMembershipAsync(userId, tenantId, deleteMailbox, "was removed from the tenant");
     }
 
     // -----------------------------------------------------------------------------------------------------------------

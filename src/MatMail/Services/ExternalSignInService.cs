@@ -239,6 +239,11 @@ public sealed class ExternalSignInService(
             return UserService.OnlyPlatform;
         }
 
+        if (byAdministrator && await UserService.HasMoreRightsAsync(db, current, userId, user.TenantId, cancel))
+        {
+            return UserService.MoreRights;
+        }
+
         if (user.ExternalSubject is not { } subject)
         {
             return null;

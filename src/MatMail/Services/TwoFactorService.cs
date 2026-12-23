@@ -510,6 +510,11 @@ public sealed class TwoFactorService
             return "You cannot reset your own two-factor authentication here. Turn it off under Security in your account.";
         }
 
+        if (await UserService.HasMoreRightsAsync(_db, _current, userId, user.TenantId, cancel))
+        {
+            return UserService.MoreRights;
+        }
+
         if (!await _db.UserTotps.AnyAsync(t => t.UserId == userId, cancel))
         {
             return "Two-factor authentication is not on for this person.";

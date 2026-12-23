@@ -399,6 +399,60 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
     }
 
     [DbFact]
+    public async Task Nobody_gets_at_the_account_of_somebody_who_has_more_rights()
+    {
+        (Company company, Company other) = (await CompanyAsync(), await CompanyAsync());
+        long role = await WorkAsync(async (_, db) =>
+        {
+            var people = new Role { TenantId = company.Id, Name = "People", Permissions = [Permissions.UsersManage] };
+            db.Roles.Add(people);
+            await db.SaveChangesAsync();
+            return people.Id;
+        });
+        User helper = await PersonAsync(company.Id, $"helper@{company.Domain}", "Helper", "People");
+        await PersonAsync(company.Id, $"mia@{company.Domain}", "Mia");
+        HttpClient browser = await SignedInAsync(helper.Email!, Password);
+
+        // a new password would be the way to Ada's rights: the page says so at once, without a button to save or to delete
+        string page = $"/Admin/Users/Edit?id={company.Ada.Id}";
+        string html = await browser.GetStringAsync(page);
+        Assert.Contains(UserService.MoreRights, html);
+        Assert.DoesNotContain("data-dialog-open=\"person-delete\"", html);
+        Assert.Contains("data-dialog-open=\"person-delete\"", await company.Browser.GetStringAsync($"/Admin/Users/Edit?id={helper.Id}"));
+        PageForm form = new(html);
+        Assert.Contains("mat-alert--danger", await PageAsync(await form.With("Input.Password", "Another-Pw-123").SendAsync(browser)));
+        foreach (string handler in new[] { "Delete", "ResetTwoFactor", "Disconnect" })
+        {
+            Target(await form.SendAsync(browser, handler));
+        }
+
+        // and nobody reaches it past the page
+        await WorkAsync(async (services, db) =>
+        {
+            services.GetRequiredService<CurrentUser>().RunAs(helper.Id, company.Id, permissions: [Permissions.UsersManage]);
+            var users = services.GetRequiredService<UserService>();
+            Assert.Equal(UserService.MoreRights, await users.UpdateAsync(company.Ada.Id, new UserInput { DisplayName = "Ada", Email = company.Ada.Email, Password = "Another-Pw-123", IsActive = true }));
+            Assert.Equal(UserService.MoreRights, await users.DeleteAsync(company.Ada.Id, false));
+            Assert.Equal(UserService.MoreRights, await services.GetRequiredService<TwoFactorService>().ResetAsync(company.Ada.Id));
+            return 0;
+        });
+        await SignedInAsync(company.Ada.Email!, Password);
+
+        // people without more rights are the helper's work, also for a helper without mail
+        User mia = (await UserAsync($"mia@{company.Domain}"))!;
+        Assert.Equal("/Admin/Users", Target(await (await FormAsync(browser, $"/Admin/Users/Edit?id={mia.Id}")).With("Input.Password", "Another-Pw-123").SendAsync(browser)));
+
+        // a guest who manages the company stays, too
+        await JoinAsync(other.Ada, company.Id);
+        long administrator = await ReadAsync(db => RoleAsync(db, company.Id, TenantService.AdministratorRoleName));
+        string guest = $"/Admin/Users/Guest?id={other.Ada.Id}";
+        await (await FormAsync(company.Browser, guest)).With("RoleIds", administrator).SendAsync(company.Browser);
+        HttpResponseMessage removed = await (await FormAsync(browser, guest)).SendAsync(browser, "Remove");
+        Assert.Contains(UserService.MoreRights, Text(await browser.GetStringAsync(Target(removed))));
+        Assert.True(await ReadAsync(db => db.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => m.UserId == other.Ada.Id && m.TenantId == company.Id)));
+    }
+
+    [DbFact]
     public async Task A_text_that_is_too_long_is_refused_and_not_an_error_page()
     {
         Company company = await CompanyAsync();
@@ -446,6 +500,22 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
         // in the own domain, and with the address as it is, everything goes on
         Assert.Equal(AccountNames.EmailTaken, await TypeAsync(company.Ada.Email!));
         Assert.Equal("/Admin/Users", Target(await (await FormAsync(company.Browser, page)).With("Input.JobTitle", "Joiner").SendAsync(company.Browser)));
+    }
+
+    [DbFact]
+    public async Task A_storage_limit_stays_what_was_typed_in_a_language_with_a_decimal_comma()
+    {
+        Company company = await CompanyAsync();
+        long box = await SharedAsync(company.Id, "Info", $"info@{company.Domain}");
+        company.Browser.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", "de-DE");
+        PageForm form = await FormAsync(company.Browser, $"/Admin/Mailboxes/Edit?id={box}");
+
+        // a number field sends 1.5 whatever the language; saved a second time without a change it is still the same
+        await form.With("Input.QuotaGb", "1.5").SendAsync(company.Browser);
+        string html = await company.Browser.GetStringAsync($"/Admin/Mailboxes/Edit?id={box}");
+        Assert.Contains("lang=\"de\"", html);
+        await new PageForm(html).SendAsync(company.Browser);
+        Assert.Equal(1536L * 1024 * 1024, await ReadAsync(db => db.Mailboxes.IgnoreQueryFilters().Where(m => m.Id == box).Select(m => m.QuotaBytes).SingleAsync()));
     }
 
     [DbFact]

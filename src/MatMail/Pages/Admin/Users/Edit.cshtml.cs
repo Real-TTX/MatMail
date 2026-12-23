@@ -59,8 +59,10 @@ public class EditModel(
 
     public bool IsSelf => Id == current.UserId;
 
-    /// <summary>A platform administrator is the business of the platform: nothing on this page can be saved.</summary>
-    public bool IsFixed => Account.IsSystemAdmin && !current.IsSystemAdmin;
+    /// <summary>Why nothing on this page can be saved: a platform administrator is the business of the platform, and nobody changes somebody with more rights.</summary>
+    public string? FixedBecause { get; private set; }
+
+    public bool IsFixed => FixedBecause is not null;
     public bool InDirectory => Account.DirectoryId is not null;
     public bool Connected => Account.ExternalSubject is not null;
     public bool ShowsMatIdentity => Connected || (platform.IdentityEnabled && !InDirectory);
@@ -123,6 +125,11 @@ public class EditModel(
 
         (string? password, string? unreadable) = kept.Read(Input.Password, Kept);
         Kept = null;
+        if (FixedBecause is { } reason)
+        {
+            return Refuse(null, reason);
+        }
+
         if (unreadable is not null)
         {
             return Refuse(nameof(Input.Password), unreadable);
@@ -236,6 +243,9 @@ public class EditModel(
         }
 
         Person = person;
+        FixedBecause = Account.IsSystemAdmin && !current.IsSystemAdmin ? Texts.TextKey("Only platform administrators can change this person.")
+            : await users.HasMoreRightsAsync(Account, HttpContext.RequestAborted) ? UserService.MoreRights
+            : null;
         Roles = await people.ListRolesAsync(HttpContext.RequestAborted);
         TwoFactor = await twoFactor.GetStatusAsync(Id);
         WorksElsewhere = await users.HasOtherCompaniesAsync(Id, HttpContext.RequestAborted);

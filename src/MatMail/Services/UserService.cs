@@ -70,6 +70,7 @@ public sealed class UserService
     public const string NameMissing = "Name is required.";
     public const string NameTooLong = "The name is too long.";
     public const string OwnRole = "Only somebody else can take this role away from you.";
+    public const string MoreRights = "Only somebody with the same rights can change this person.";
     public const string ContactInvalid = "The contact address is not valid.";
     public const string MailboxWaits = "There is a mailbox without an owner with this address.";
     public const string MailboxWaitsForSomebody = "A mailbox without an owner has this address. Ask somebody who manages the mailboxes.";
@@ -338,6 +339,11 @@ public sealed class UserService
             return OwnRole;
         }
 
+        if (await HasMoreRightsAsync(_db, _current, user.Id, user.TenantId))
+        {
+            return MoreRights;
+        }
+
         bool stops = user.IsSystemAdmin && (!input.IsSystemAdmin || (user.IsActive && !input.IsActive));
         return stops && !await OtherPlatformAdministratorAsync(user.Id) ? LastPlatformAdministrator : null;
     }
@@ -355,6 +361,17 @@ public sealed class UserService
         long[] held = await _db.UserRoles.Where(ur => ur.UserId == user.Id).Select(ur => ur.RoleId).ToArrayAsync();
         return !roles.Exists(r => (r.Permissions.All(_current.Can) ? roleIds : held).Contains(r.Id));
     }
+
+    /// <summary>
+    /// Whether somebody administers more in the tenant than the acting person. Their account is not up to the acting person then: a new password for an
+    /// administrator would be the way to rights that nobody without them may hand out. Mail alone does not count, whoever manages people may have none.
+    /// </summary>
+    public static async Task<bool> HasMoreRightsAsync(MatMailDbContext db, CurrentUser current, long userId, long tenantId, CancellationToken cancel = default)
+        => !current.IsSystemAdmin && (await db.UserRoles.IgnoreQueryFilters().Where(ur => ur.UserId == userId && ur.Role!.TenantId == tenantId)
+            .Select(ur => ur.Role!.Permissions).ToListAsync(cancel)).Exists(held => !held.All(p => p == Permissions.MailUse || current.Can(p)));
+
+    /// <summary>The same about somebody at home in the open tenant, for the page.</summary>
+    public Task<bool> HasMoreRightsAsync(User user, CancellationToken cancel) => HasMoreRightsAsync(_db, _current, user.Id, user.TenantId, cancel);
 
     private Task<bool> OtherPlatformAdministratorAsync(long userId)
         => _db.Users.IgnoreQueryFilters().AnyAsync(u => u.IsSystemAdmin && u.IsActive && u.Id != userId);
@@ -458,6 +475,11 @@ public sealed class UserService
         if (user.IsSystemAdmin && !await OtherPlatformAdministratorAsync(id))
         {
             return LastPlatformAdministrator;
+        }
+
+        if (await HasMoreRightsAsync(_db, _current, id, user.TenantId))
+        {
+            return MoreRights;
         }
 
         if (deleteMailbox)

@@ -25,9 +25,9 @@
     </mm-card>
 }
 
-@if (Model.IsFixed)
+@if (Model.FixedBecause is { } reason)
 {
-    <mm-alert kind="info" icon="shield">@L["Only platform administrators can change this person."]</mm-alert>
+    <mm-alert kind="info" icon="shield">@L[reason]</mm-alert>
 }
 
 <mm-form>

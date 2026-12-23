@@ -259,8 +259,8 @@ rule) and by whether it has an HTML part at all. Signed and encrypted messages a
 
 ![The signature editor with a preview](docs/images/admin-signature.png)
 
-A rich text editor with pictures and placeholders; the preview shows the signature of the signed-in
-user. A signature is offered in the web client and, if you want, appended by the server to messages
+A rich text editor with pictures and placeholders; the preview fills them with the details of a made-up
+person. A signature is offered in the web client and, if you want, appended by the server to messages
 of mail programs and smart hosts that carry none – one that Thunderbird, Gmail or Outlook has put there
 is recognised, so no message gets two.
 
@@ -299,7 +299,7 @@ and from then on the switcher at the foot of the menu offers both.
 
 | Import people | In the list of people |
 |---|---|
-| ![People of the directory, some of them here already](docs/images/admin-directory-import.png) | ![The people of the company, those of the directory among them, with role, mailbox and last sign-in](docs/images/admin-users-directory.png) |
+| ![People of the directory, some of them here already](docs/images/admin-directory-import.png) | ![The list of people, filtered by those who come from the directory](docs/images/admin-users-directory.png) |
 
 Active Directory, OpenLDAP, FreeIPA and the like – plain LDAP, STARTTLS or LDAPS. The connection
 page tests what is in the form (the server, the account, how many people the filter finds) before
@@ -607,8 +607,8 @@ knowing it beforehand; nothing of it is needed to run MatMail on its own. It loo
 The key is `MAT_API_KEY` in the header `X-Api-Key`; with MatIdentity configured, an access token of MatIdentity for the audience
 `matmail` works too. Changes through the API are written to the activity log with the caller.
 
-**Sign-in through MatIdentity.** *Platform → Connections* says whether MatIdentity is connected, shows the address to enter there and
-the variables to set here, and decides where new people go. Both need `https` (behind a proxy the scheme comes from
+**Sign-in through MatIdentity.** *Platform → Connections* says whether MatIdentity is connected and answers, shows the address to enter
+there and the variables to set here, and decides where new people go. Both need `https` (behind a proxy the scheme comes from
 `X-Forwarded-Proto`).
 
 - **Signing in.** The sign-in page goes straight on to MatIdentity (OpenID Connect, code with PKCE; redirect address `/signin-oidc`,

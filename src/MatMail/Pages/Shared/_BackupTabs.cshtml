@@ -1,8 +1,8 @@
 @model string
 @* The tabs of the backup pages; Model = key of the active tab. *@
-<mm-tabbar>
+<div class="mm-backup-tabs"><mm-tabbar>
     <mm-tab title='@L["Overview"]' href="/Platform/Backup" icon="archive" active='@(Model == "overview")' />
     <mm-tab title='@L["Schedules"]' href="/Platform/Backup/Plans" icon="calendar" active='@(Model == "plans")' />
     <mm-tab title='@L["Targets"]' href="/Platform/Backup/Targets" icon="hard-drive" active='@(Model == "targets")' />
     <mm-tab title='@L["Restore"]' href="/Platform/Backup/Restore" icon="restore" active='@(Model == "restore")' />
-</mm-tabbar>
+</mm-tabbar></div>

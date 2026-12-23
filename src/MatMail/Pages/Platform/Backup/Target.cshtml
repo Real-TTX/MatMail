@@ -1,41 +1,44 @@
 @page "/Platform/Backup/Target"
 @model MatMail.Pages.Platform.Backup.TargetModel
 @{
-    ViewData["Breadcrumb"] = Model.IsEdit ? "Platform / Backups / Edit target" : "Platform / Backups / New target";
-    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["New target"].Value;
+    ViewData["Breadcrumb"] = Model.IsEdit ? "Platform / Backups / Targets / Target" : "Platform / Backups / Targets / Add target";
+    ViewData["Parent"] = "/Platform/Backup/Targets";
+    ViewData["Title"] = Model.IsEdit ? Model.Input.Name : L["Add target"].Value;
     ViewData["Width"] = "narrow";
 }
 
 <mm-form>
     <input type="hidden" asp-for="Id" />
 
-    @if (Model.IsEdit && Model.Target is { LastCheckOk: false } failed)
+    @if (Model.TestError is { } error)
     {
-        <mm-alert kind="danger" icon="alert"><b>@L["Last check"]:</b> @failed.LastCheckMessage <span class="mat-muted mat-mono">@Fmt.DateTimeText(failed.LastCheckDate)</span></mm-alert>
+        <mm-alert kind="danger" id="target-test" title='@L["The connection does not work"]'><partial name="_StoredText" model="new StoredText(error)" /></mm-alert>
+    }
+    else if (Model.Shares is { Count: > 0 } shares)
+    {
+        <mm-alert kind="info" id="target-shares" title='@L["Shares of this server"]'>@string.Join(", ", shares)</mm-alert>
+    }
+    else if (Model.IsEdit && Model.Target is { LastCheckOk: false } failed)
+    {
+        <mm-alert kind="danger" title='@string.Format(L["The check on {0} failed"].Value, Fmt.DateTimeText(failed.LastCheckDate))'><partial name="_StoredText" model="new StoredText(failed.LastCheckMessage)" /></mm-alert>
     }
 
     <mm-form-section title='@L["Target"]' icon="hard-drive">
         <mm-field asp-for="Input.Name" label='@L["Name"]' placeholder='@L["e.g. NAS in the basement"]' autofocus="autofocus" />
         <mm-field asp-for="Input.Kind" kind="select" label='@L["Type"]' asp-items="Model.KindItems" />
+        <mm-field asp-for="Input.LocalFolder" label='@L["Folder"]' placeholder="/backups" help='@L["The full path on this server, for example of a mounted disk."]'
+                  show-when-field="Input.Kind" show-when-value="Local" />
         <mm-field asp-for="Input.IsActive" kind="checkbox" label='@L["Enabled"]' />
     </mm-form-section>
 
-    <mm-form-section title='@L["Folder of this server"]' icon="folder" show-when-field="Input.Kind" show-when-value="Local"
-                     description='@L["A folder that the program can write to: a mounted disk or network share, or a folder of the data volume."]'>
-        <mm-field asp-for="Input.LocalFolder" label='@L["Folder"]' placeholder="/backups"
-                  help='@string.Format(L["A full path inside the container. Inside the data volume only {0} may be used."].Value, Model.DataBackupFolder)' />
-    </mm-form-section>
-
-    <mm-form-section title='@L["Network share (SMB)"]' icon="network" show-when-field="Input.Kind" show-when-value="Smb" columns="2"
-                     description='@L["MatMail connects to the share itself (SMB 2.0.2 to 3.0.2, port 445, signed and encrypted when the server asks for it): nothing has to be mounted."]'>
+    <mm-form-section title='@L["Network share (SMB)"]' icon="network" show-when-field="Input.Kind" show-when-value="Smb" columns="2">
         <mm-field asp-for="Input.Host" label='@L["Server"]' placeholder="nas.local" autocomplete="off" />
-        <mm-field asp-for="Input.Share" label='@L["Share"]' placeholder="backups" autocomplete="off" />
-        <mm-field asp-for="Input.ShareFolder" label='@L["Folder in the share"]' placeholder="matmail" full="true"
-                  help='@L["Made when it is not there. Empty: the root of the share."]' />
+        <mm-field asp-for="Input.Share" label='@L["Name of the share"]' placeholder="backups" autocomplete="off" />
+        <mm-field asp-for="Input.ShareFolder" label='@L["Folder in the share"]' placeholder="matmail" full="true" help='@L["MatMail creates it when it is missing."]' />
         <mm-field asp-for="Input.Username" label='@L["User name"]' autocomplete="off" />
         <mm-field asp-for="Input.Password" kind="password" label='@L["Password"]' autocomplete="new-password" reveal="true"
-                  help='@(Model.HasStoredPassword ? L["Leave empty to keep the stored password. It is stored encrypted."].Value : L["Stored encrypted."].Value)' />
-        <mm-field asp-for="Input.Domain" label='@L["Domain (optional)"]' autocomplete="off" full="true" />
+                  help='@(Model.HasStoredPassword ? L["Leave empty to keep the stored password."].Value : L["Stored encrypted."].Value)' />
+        <mm-field asp-for="Input.Domain" label='@L["Windows domain (optional)"]' autocomplete="off" full="true" />
         <mm-button-row class="mat-btn-row--plain">
             <mm-button variant="secondary" type="submit" handler="Shares" icon="list">@L["Show the shares of the server"]</mm-button>
         </mm-button-row>
@@ -49,7 +52,7 @@
         @if (Model.IsEdit)
         {
             <mm-button variant="danger" type="submit" handler="Delete" icon="trash"
-                       confirm='@L["Delete this target? The backups in it are not deleted."]'>@L["Delete"]</mm-button>
+                       confirm='@string.Format(L["Delete {0}? The backups in it stay."].Value, Model.Input.Name)' confirm-ok='@L["Delete"]'>@L["Delete"]</mm-button>
         }
     </mm-button-row>
 </mm-form>

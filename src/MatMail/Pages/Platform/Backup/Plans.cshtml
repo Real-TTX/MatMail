@@ -3,7 +3,7 @@
 @{
     ViewData["Breadcrumb"] = "Platform / Backups / Schedules";
     ViewData["Title"] = L["Backups"].Value;
-    ViewData["Description"] = L["A schedule says when a backup is made, where it goes, and how many are kept."].Value;
+    ViewData["Description"] = L["A backup contains everything on this server."].Value;
 }
 
 <partial name="_BackupTabs" model='"plans"' />
@@ -13,8 +13,8 @@
     <mm-toolbar-search name="Search" value="@Model.Search" placeholder='@L["Search schedules or targets…"]' />
     <mm-toolbar-select name="Status" label='@L["Status"]' value="@Model.Status">
         <option value="">@L["All"]</option>
-        <option value="enabled">@L["Enabled"]</option>
-        <option value="disabled">@L["Disabled"]</option>
+        <option value="enabled">@L["Active"]</option>
+        <option value="disabled">@L["Inactive"]</option>
         <option value="failed">@L["Last backup failed"]</option>
     </mm-toolbar-select>
     <mm-toolbar-select name="Sort" label='@L["Sort"]' value="@Model.Sort">
@@ -24,7 +24,7 @@
     </mm-toolbar-select>
 </mm-toolbar>
 
-<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L["No schedule yet. Without one, nothing is backed up."]' empty-icon="calendar">
+<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L[Model.IsFiltered ? "No schedules match." : "No schedules yet."]' empty-icon="calendar" caption='@L["Schedules"]'>
     <thead>
         <tr>
             <th>@L["Schedule"]</th>
@@ -33,34 +33,21 @@
             <th class="mat-hide-sm">@L["Keeps"]</th>
             <th>@L["Next run"]</th>
             <th>@L["Last run"]</th>
-            <th scope="col"><span class="mat-sr-only">@L["Actions"]</span></th>
         </tr>
     </thead>
     <tbody>
         @foreach (var plan in Model.Paged.Rows)
         {
             <tr data-row-href="/Platform/Backup/Plan?id=@plan.Id">
-                <td>
-                    <div class="mat-table__name"><span><a href="/Platform/Backup/Plan?id=@plan.Id">@plan.Name</a>@if (plan.Encrypt) { <span class="mat-muted" role="img" aria-label="@L["Encrypted"]" data-tip="@L["Encrypted"]"> <mm-icon name="lock" /></span> }</span></div>
+                <td class="mat-table__primary">
+                    <div class="mat-table__name"><span><a href="/Platform/Backup/Plan?id=@plan.Id">@plan.Name</a> @if (!plan.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }@if (plan.Encrypt) { <span class="mat-muted" role="img" aria-label="@L["Encrypted"]" data-tip="@L["Encrypted"]"> <mm-icon name="lock" /></span> }</span></div>
                 </td>
                 <td>@Model.Schedule(plan)</td>
-                <td class="mat-hide-sm">@plan.Target?.Name</td>
-                <td class="mat-hide-sm mat-muted">@Model.Keeps(plan)</td>
-                <td class="mat-mono mat-nowrap">
-                    @if (!plan.IsActive) { <mm-badge kind="muted">@L["Disabled"]</mm-badge> } else { <span>@Fmt.DateTimeText(plan.NextRunDate)</span> }
-                </td>
+                <td class="mat-hide-sm"><span class="mm-names">@plan.Target?.Name</span></td>
+                <td class="mat-hide-sm">@Model.Keeps(plan)</td>
+                <td class="mat-nowrap mat-table__keep-label@(plan.IsActive ? null : " mat-hide-sm")">@(plan.IsActive ? Fmt.DateTimeText(plan.NextRunDate) : "–")</td>
                 <td>
-                    <div>
-                        @if (plan.LastStatus == BackupRunStatus.Failed) { <mm-badge kind="danger">@L["Failed"]</mm-badge> }
-                        else if (plan.LastStatus == BackupRunStatus.Succeeded) { <mm-badge kind="ok">@L["Succeeded"]</mm-badge> }
-                        else { <span class="mat-muted">–</span> }
-                        @if (plan.LastStatus is not null) { <small class="mat-muted mat-mono mat-d-block">@Fmt.Ago(plan.LastRunDate)</small> }
-                    </div>
-                </td>
-                <td class="mat-table__cell-actions">
-                    <div class="mat-table__actions">
-                        <mm-button variant="ghost" href='@($"/Platform/Backup/Plan?id={plan.Id}")' icon="edit" icon-only="true" small="true">@L["Edit"]</mm-button>
-                    </div>
+                    <partial name="_CheckState" model="new CheckState(plan.LastStatus is null ? null : plan.LastStatus == BackupRunStatus.Succeeded, plan.LastRunDate)" />
                 </td>
             </tr>
         }
@@ -70,6 +57,6 @@
 <mm-pagination current-page="Model.Paged.PageNumber" total-pages="Model.Paged.TotalPages" total-count="Model.Paged.Total" page-size="Model.Paged.PageSize" />
 
 <mm-list-actions>
-    <mm-button variant="primary" href="/Platform/Backup/Plan" icon="plus">@L["New schedule"]</mm-button>
+    <mm-button variant="primary" href="/Platform/Backup/Plan" icon="plus">@L["Add schedule"]</mm-button>
 </mm-list-actions>
 </mm-list>

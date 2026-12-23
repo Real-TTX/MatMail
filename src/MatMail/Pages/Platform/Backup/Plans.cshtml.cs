@@ -24,6 +24,9 @@ public class PlansModel(MatMailDbContext db, IStringLocalizer<SharedResource> l)
     [BindProperty(SupportsGet = true)]
     public int PageNumber { get; set; } = 1;
 
+    /// <summary>Something is searched or filtered: an empty list says "nothing matches" and not "nothing yet".</summary>
+    public bool IsFiltered => !string.IsNullOrWhiteSpace(Search) || !string.IsNullOrEmpty(Status);
+
     public PageResult<BackupPlan> Paged { get; private set; } = new(Array.Empty<BackupPlan>(), 0, 1, 1, Pager.DefaultPageSize);
 
     public async Task OnGetAsync()

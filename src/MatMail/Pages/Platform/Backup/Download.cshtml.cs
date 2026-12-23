@@ -55,13 +55,14 @@ public class DownloadModel(BackupDownloads downloads, BackupService backups, Res
         return RedirectToPage(new { token });
     }
 
-    public IActionResult OnGetStatus(Guid token) => BackupStatus.Json(backups, preparation, downloads, token);
+    public IActionResult OnGetStatus(Guid token) => BackupStatus.Json(backups, preparation, downloads, token, l);
 
     public IActionResult OnGetFile(Guid token)
     {
         if (downloads.Ready(token) is not { } ready)
         {
-            return NotFound();
+            this.Notify(l["This backup is not there any more. Make a new one."].Value, NoticeKind.Warn);
+            return RedirectToPage(new { token = (Guid?)null });
         }
 
         return PhysicalFile(ready.Path, "application/octet-stream", ready.Name);

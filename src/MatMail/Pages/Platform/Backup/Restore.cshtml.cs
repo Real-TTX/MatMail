@@ -1,6 +1,7 @@
 using MatMail.Backup;
 using MatMail.Configuration;
 using MatMail.Data;
+using MatMail.Pages.Admin;
 using MatMail.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -32,18 +33,14 @@ public class RestoreModel(MatMailDbContext db, BackupStorageFactory storages, Re
 
     public async Task OnGetAsync(CancellationToken cancel)
     {
-        TargetItems = await db.BackupTargets.AsNoTracking().OrderBy(t => t.Name).Select(t => new SelectListItem(t.Name, t.Id.ToString())).ToListAsync(cancel);
-        if (Target is null && TargetItems.Count == 1)
-        {
-            Target = long.Parse(TargetItems[0].Value);
-        }
+        List<BackupTarget> targets = await db.BackupTargets.AsNoTracking().OrderBy(t => t.Name).ToListAsync(cancel);
+        TargetItems = targets.Select(t => new SelectListItem(t.Name, t.Id.ToString())).ToList();
 
-        if (Target is not long targetId)
-        {
-            return;
-        }
-
-        BackupTarget? target = await db.BackupTargets.AsNoTracking().FirstOrDefaultAsync(t => t.Id == targetId, cancel);
+        // what there is shows at once; a share that does not answer is only asked when it is chosen
+        BackupTarget? target = Target is long id
+            ? targets.FirstOrDefault(t => t.Id == id)
+            : targets.Count == 1 ? targets[0] : targets.FirstOrDefault(t => t.IsActive && t.Kind == BackupTargetKind.Local);
+        Target = target?.Id;
         if (target is null)
         {
             return;
@@ -86,7 +83,7 @@ public class RestoreModel(MatMailDbContext db, BackupStorageFactory storages, Re
         BackupTarget? entity = await db.BackupTargets.AsNoTracking().FirstOrDefaultAsync(t => t.Id == target, cancel);
         if (entity is null || !BackupFiles.IsBackupFileName(file))
         {
-            return NotFound();
+            return this.Gone(l, "Restore");
         }
 
         try
@@ -98,7 +95,7 @@ public class RestoreModel(MatMailDbContext db, BackupStorageFactory storages, Re
         }
         catch (BackupStorageException ex)
         {
-            this.Notify(ex.Message, NoticeKind.Danger);
+            this.Notify(LogTexts.Show(ex.Message, l), NoticeKind.Danger);
             return RedirectToPage(new { target });
         }
     }
@@ -113,7 +110,8 @@ public class RestoreModel(MatMailDbContext db, BackupStorageFactory storages, Re
         }
         catch (BackupCorruptException ex)
         {
-            return new JsonResult(new { error = ex.Message }) { StatusCode = StatusCodes.Status400BadRequest };
+            // the script shows the answer below the file as it is
+            return new ContentResult { Content = LogTexts.Show(ex.Message, l), ContentType = "text/plain; charset=utf-8", StatusCode = StatusCodes.Status400BadRequest };
         }
     }
 

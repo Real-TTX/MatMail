@@ -21,6 +21,9 @@ public class TargetsModel(MatMailDbContext db) : PageModel
     [BindProperty(SupportsGet = true)]
     public int PageNumber { get; set; } = 1;
 
+    /// <summary>Something is searched or filtered: an empty list says "nothing matches" and not "nothing yet".</summary>
+    public bool IsFiltered => !string.IsNullOrWhiteSpace(Search) || !string.IsNullOrEmpty(Kind);
+
     public PageResult<BackupTarget> Paged { get; private set; } = new(Array.Empty<BackupTarget>(), 0, 1, 1, Pager.DefaultPageSize);
 
     /// <summary>How many schedules write to each target on the page.</summary>

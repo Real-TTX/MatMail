@@ -1,6 +1,7 @@
 using MatMail.Backup;
 using MatMail.Configuration;
 using MatMail.Data;
+using MatMail.Pages.Admin;
 using MatMail.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -20,10 +21,17 @@ public class TargetModel(MatMailDbContext db, BackupService backups, SecretProte
 
     public bool IsEdit => Id != 0;
     public BackupTarget? Target { get; private set; }
+
+    /// <summary>Why the target that was tried does not work: it stays on the page, above the fields that have to change.</summary>
+    public string? TestError { get; private set; }
+
+    /// <summary>The shares the server offers, when they were asked for.</summary>
+    public IReadOnlyList<string>? Shares { get; private set; }
+
     public IReadOnlyList<SelectListItem> KindItems { get; private set; } = Array.Empty<SelectListItem>();
     public bool HasStoredPassword => !string.IsNullOrEmpty(Target?.PasswordProtected);
 
-    /// <summary>The folder of the data volume that backups may go to (shown as help).</summary>
+    /// <summary>The folder of the data volume that backups may go to.</summary>
     public string DataBackupFolder => Path.Combine(config.DataDir, "backups");
 
     public class InputModel
@@ -53,7 +61,7 @@ public class TargetModel(MatMailDbContext db, BackupService backups, SecretProte
         Target = await db.BackupTargets.AsNoTracking().FirstOrDefaultAsync(t => t.Id == Id);
         if (Target is null)
         {
-            return NotFound();
+            return this.Gone(l, "Targets");
         }
 
         Input = new InputModel
@@ -77,7 +85,7 @@ public class TargetModel(MatMailDbContext db, BackupService backups, SecretProte
         Target = IsEdit ? await db.BackupTargets.FirstOrDefaultAsync(t => t.Id == Id) : null;
         if (IsEdit && Target is null)
         {
-            return NotFound();
+            return this.Gone(l, "Targets");
         }
 
         Validate();
@@ -103,10 +111,15 @@ public class TargetModel(MatMailDbContext db, BackupService backups, SecretProte
         target.LastCheckMessage = check.Ok ? null : check.Message;
         await db.SaveChangesAsync();
 
-        this.Notify(
-            check.Ok ? l["The target was saved. {0}"].Value.Replace("{0}", check.Message) : l["The target was saved, but it cannot be used yet: {0}"].Value.Replace("{0}", check.Message),
-            check.Ok ? NoticeKind.Ok : NoticeKind.Warn);
-        return RedirectToPage("Targets");
+        if (check.Ok)
+        {
+            this.Notify(l["The target was saved and works."].Value);
+            return RedirectToPage("Targets");
+        }
+
+        // back on its page, which says why
+        this.Notify(l["The target was saved, but it does not work yet."].Value, NoticeKind.Warn);
+        return RedirectToPage(new { id = target.Id });
     }
 
     /// <summary>Tries what is in the form (nothing is saved).</summary>
@@ -123,8 +136,14 @@ public class TargetModel(MatMailDbContext db, BackupService backups, SecretProte
         var probe = new BackupTarget { PasswordProtected = Target?.PasswordProtected };
         Apply(probe);
         StorageCheck check = await backups.CheckAsync(probe, string.IsNullOrEmpty(Input.Password) ? null : Input.Password, HttpContext.RequestAborted);
+        if (!check.Ok)
+        {
+            TestError = check.Message;
+            return Page();
+        }
+
         string free = check.FreeBytes is long bytes ? " " + string.Format(l["{0} free."].Value, Fmt.Size(bytes)) : string.Empty;
-        this.NotifyNow(check.Ok, check.Message + (check.Ok ? free : string.Empty));
+        this.NotifyNow(l["The connection works."].Value + free);
         return Page();
     }
 
@@ -142,12 +161,15 @@ public class TargetModel(MatMailDbContext db, BackupService backups, SecretProte
         string? password = string.IsNullOrEmpty(Input.Password) ? secrets.Unprotect(Target?.PasswordProtected) : Input.Password;
         try
         {
-            IReadOnlyList<string> shares = await SmbBackupStorage.ListSharesAsync(Input.Host.Trim(), Input.Domain, Input.Username, password, HttpContext.RequestAborted);
-            this.NotifyNow(shares.Count > 0 ? string.Format(l["Shares of {0}: {1}"].Value, Input.Host.Trim(), string.Join(", ", shares)) : l["The server offers no shares."].Value, shares.Count > 0 ? NoticeKind.Ok : NoticeKind.Warn);
+            Shares = await SmbBackupStorage.ListSharesAsync(Input.Host.Trim(), Input.Domain, Input.Username, password, HttpContext.RequestAborted);
+            if (Shares.Count == 0)
+            {
+                this.NotifyNow(l["The server offers no shares."].Value, NoticeKind.Warn);
+            }
         }
         catch (BackupStorageException ex)
         {
-            this.NotifyNow(false, ex.Message);
+            TestError = ex.Message;
         }
 
         return Page();
@@ -158,17 +180,17 @@ public class TargetModel(MatMailDbContext db, BackupService backups, SecretProte
         int plans = await db.BackupPlans.CountAsync(p => p.TargetId == Id);
         if (plans > 0)
         {
-            this.Notify(string.Format(l["The target is used by {0} schedule(s). Delete or change those first."].Value, plans), NoticeKind.Danger);
+            this.Notify(plans == 1 ? l["A schedule uses this target. Change or delete it first."].Value : string.Format(l["{0} schedules use this target. Change or delete them first."].Value, plans), NoticeKind.Danger);
             return RedirectToPage(new { id = Id });
         }
 
         int deleted = await db.BackupTargets.Where(t => t.Id == Id).ExecuteDeleteAsync();
         if (deleted == 0)
         {
-            return NotFound();
+            return this.Gone(l, "Targets");
         }
 
-        this.Notify(l["The target was deleted. The backups in it are still there."].Value);
+        this.Notify(l["The target was deleted."].Value);
         return RedirectToPage("Targets");
     }
 
@@ -240,7 +262,7 @@ public class TargetModel(MatMailDbContext db, BackupService backups, SecretProte
             LocalTargetProblem.Missing => l["The folder is missing."].Value,
             LocalTargetProblem.NotAbsolute => l["The folder must be a full path, e.g. /backups."].Value,
             LocalTargetProblem.Dots => l["The folder must not contain “..”."].Value,
-            LocalTargetProblem.InsideDataVolume => string.Format(l["Inside the data volume only {0} may be used (anywhere else the backups would end up in the next backup)."].Value, DataBackupFolder),
+            LocalTargetProblem.InsideDataVolume => string.Format(l["Inside the data folder of MatMail only {0} can be used."].Value, DataBackupFolder),
             _ => null,
         };
         if (problem is not null)

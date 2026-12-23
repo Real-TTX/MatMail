@@ -52,6 +52,10 @@ public class RestoreConfirmModel(
     public string? Error { get; private set; }
 
     public bool SourceOk { get; private set; }
+
+    /// <summary>It is here and closed: with its passphrase the page can say what it holds.</summary>
+    public bool CanLookInside => Encrypted && _localPath is not null && Info is null;
+
     public PreparationStatus Preparation => preparation.Status;
     public IReadOnlyDictionary<string, string> Texts => BackupTexts.For(l);
 
@@ -91,7 +95,7 @@ public class RestoreConfirmModel(
 
         if (!Input.Understand)
         {
-            ModelState.AddModelError("Input.Understand", l["Confirm that the current data is replaced."]);
+            ModelState.AddModelError("Input.Understand", l["Tick this first."]);
             Describe(Input.Passphrase);
             return Page();
         }
@@ -114,7 +118,7 @@ public class RestoreConfirmModel(
             currentUser.DisplayName ?? currentUser.AccountName ?? "?");
         if (!preparation.Start(request))
         {
-            this.Notify(l["Something else is running (a backup or another restore). Wait until it is done."].Value, NoticeKind.Warn);
+            this.Notify(l["Another backup or restore is running. Wait until it is done."].Value, NoticeKind.Warn);
         }
 
         return RedirectToPage(new { target = Target, file = FileName, upload = Upload });
@@ -154,7 +158,7 @@ public class RestoreConfirmModel(
         BackupTarget? target = await db.BackupTargets.AsNoTracking().FirstOrDefaultAsync(t => t.Id == targetId, cancel);
         if (target is null)
         {
-            Error = l["The target does not exist any more."].Value;
+            Error = l["This entry no longer exists."].Value;
             return;
         }
 
@@ -167,7 +171,7 @@ public class RestoreConfirmModel(
             RemoteBackupFile? found = (await storage.ListAsync(cancel)).FirstOrDefault(f => f.Name == FileName);
             if (found is null)
             {
-                Error = string.Format(l["“{0}” is not in the target “{1}” (any more)."].Value, FileName, target.Name);
+                Error = string.Format(l["“{0}” is not in the target “{1}” any more."].Value, FileName, target.Name);
                 return;
             }
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using MatMail.Backup;
 using MatMail.Data;
+using MatMail.Pages.Admin;
 using MatMail.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -22,6 +23,10 @@ public class PlanModel(MatMailDbContext db, BackupService backups, SecretProtect
 
     public bool IsEdit => Id != 0;
     public BackupPlan? Plan { get; private set; }
+
+    /// <summary>What the last run had to say: why it failed.</summary>
+    public string? LastMessage { get; private set; }
+
     public IReadOnlyList<SelectListItem> TargetItems { get; private set; } = Array.Empty<SelectListItem>();
     public IReadOnlyList<SelectListItem> FrequencyItems { get; private set; } = Array.Empty<SelectListItem>();
     public IReadOnlyList<SelectListItem> WeekdayItems { get; private set; } = Array.Empty<SelectListItem>();
@@ -59,8 +64,10 @@ public class PlanModel(MatMailDbContext db, BackupService backups, SecretProtect
         Plan = await db.BackupPlans.AsNoTracking().Include(p => p.Target).FirstOrDefaultAsync(p => p.Id == Id);
         if (Plan is null)
         {
-            return NotFound();
+            return this.Gone(l, "Plans");
         }
+
+        LastMessage = await db.BackupRuns.AsNoTracking().Where(r => r.PlanId == Id).OrderByDescending(r => r.StartedDate).Select(r => r.Message).FirstOrDefaultAsync();
 
         Input = new InputModel
         {
@@ -89,7 +96,7 @@ public class PlanModel(MatMailDbContext db, BackupService backups, SecretProtect
         Plan = IsEdit ? await db.BackupPlans.Include(p => p.Target).FirstOrDefaultAsync(p => p.Id == Id) : null;
         if (IsEdit && Plan is null)
         {
-            return NotFound();
+            return this.Gone(l, "Plans");
         }
 
         (int minuteOfDay, BackupFrequency frequency) = Validate();
@@ -133,7 +140,7 @@ public class PlanModel(MatMailDbContext db, BackupService backups, SecretProtect
         plan.ConsecutiveFailures = 0;
         await db.SaveChangesAsync();
 
-        this.Notify(l[IsEdit ? "The schedule was saved." : "The schedule was created."].Value);
+        this.Notify(l[IsEdit ? "The schedule was saved." : "The schedule was added."].Value);
         return RedirectToPage("Plans");
     }
 
@@ -142,7 +149,6 @@ public class PlanModel(MatMailDbContext db, BackupService backups, SecretProtect
     {
         if (backups.StartInBackground(Id, BackupRunKind.Manual))
         {
-            this.Notify(l["The backup was started."].Value, NoticeKind.Info);
             return RedirectToPage("Index");
         }
 
@@ -155,10 +161,10 @@ public class PlanModel(MatMailDbContext db, BackupService backups, SecretProtect
         int deleted = await db.BackupPlans.Where(p => p.Id == Id).ExecuteDeleteAsync();
         if (deleted == 0)
         {
-            return NotFound();
+            return this.Gone(l, "Plans");
         }
 
-        this.Notify(l["The schedule was deleted. The backups it made are still where they are."].Value);
+        this.Notify(l["The schedule was deleted."].Value);
         return RedirectToPage("Plans");
     }
 
@@ -206,7 +212,7 @@ public class PlanModel(MatMailDbContext db, BackupService backups, SecretProtect
 
         if (frequency == BackupFrequency.Monthly && Input.DayOfMonth is < 1 or > 28)
         {
-            ModelState.AddModelError("Input.DayOfMonth", l["Between 1 and 28 (so that every month has the day)."]);
+            ModelState.AddModelError("Input.DayOfMonth", l["Between 1 and 28."]);
         }
 
         if (Input.KeepLast is < 1 or > 1000)

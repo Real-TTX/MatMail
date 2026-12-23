@@ -49,6 +49,8 @@ public static partial class LogTexts
         ("MatIdentity sent no address", TextKey("MatIdentity sent no e-mail address")),
         ("MatIdentity has not confirmed the address {0}", TextKey("MatIdentity has not confirmed the address {0}")),
         ("there is no company for {0}", TextKey("{0} belongs to no company here")),
+        ("{0:text} is the contact address of an account", TextKey("{0} is the contact address of an account")),
+        ("{0:text} is the contact address of '{1}'", TextKey("{0} is the contact address of {1}")),
         ("an account has the address {0}, and nobody has confirmed that it is theirs", TextKey("the address {0} of an account here is not confirmed")),
         ("the address {0} belongs to more than one user", TextKey("several accounts have the address {0}")),
         ("the user '{0}' belongs to another person of MatIdentity", TextKey("{0} is connected with another person of MatIdentity")),

@@ -8,6 +8,10 @@ using MatPlatform;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
+using MatMail.Versioning;
+using MatPlatform;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 namespace MatMail.Tests;
 
 /// <summary>
@@ -179,6 +183,53 @@ public sealed class ExternalSignInTests : IAsyncLifetime
         Assert.NotNull(taken.Error);
         Assert.Null(taken.LinkTo);
         Assert.Equal("sub-bob", (await LoadAsync(_seed.Bob.Id)).ExternalSubject);
+    }
+
+    [DbFact]
+    public async Task Somebody_whose_address_is_only_the_contact_address_of_their_account_gets_no_second_one()
+    {
+        const string address = "jana@mail.example";
+        await _host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Id == _seed.Alice.Id)).ContactEmail = " Jana@Mail.example");
+        int before = await CountUsersAsync();
+
+        // anybody may write any address into their contact address: it links nothing, and it is no reason for a second account either
+        ExternalSignInResult refused = await SignInAsync("sub-jana", address, "Jana");
+        Assert.Equal(ExternalRefusal.Exists, refused.Refusal);
+        Assert.Null(refused.LinkTo);
+        Assert.Equal(before, await CountUsersAsync());
+
+        // the administrator of the company reads whose profile it stands in, and can take it away
+        ActivityLog line = await _host.ReadAsync(db => db.ActivityLogs.IgnoreQueryFilters().AsNoTracking().SingleAsync(a => a.Message.Contains(address)));
+        Assert.Equal(_seed.Tenant.Id, line.TenantId);
+        Assert.Contains("'alice'", line.Message);
+
+        // after their own sign-in they connect it in the profile, and it is the one account from then on
+        Assert.True((await LinkAsync(_seed.Alice.Id, "sub-jana", email: address)).Succeeded);
+        Assert.Equal(_seed.Alice.Id, (await SignInAsync("sub-jana", address)).User!.Id);
+
+        // the account is connected with somebody: whoever else has the address now is somebody else
+        Assert.NotEqual(_seed.Alice.Id, (await SignInAsync("sub-other", address)).User!.Id);
+    }
+
+    [DbFact]
+    public async Task A_contact_address_in_another_company_keeps_nobody_out()
+    {
+        Tenant other = await CreateCompanyAsync("Other");
+        Task SendNewPeopleAsync(string to) => _host.WriteAsync(db => SystemSettings.SetAsync(db, SystemSettings.NewPeopleTenant, to));
+        await _host.WriteAsync(async db =>
+        {
+            (await db.Users.SingleAsync(u => u.Id == _seed.Alice.Id)).ContactEmail = "nora@mail.example";
+            (await db.Users.SingleAsync(u => u.Id == _seed.Bob.Id)).ContactEmail = "bert@mail.example";
+        });
+
+        await SendNewPeopleAsync(other.Id.ToString());
+        ExternalSignInResult nora = await SignInAsync("sub-nora", "nora@mail.example", "Nora");
+        Assert.Equal(other.Id, nora.User!.TenantId);
+
+        // nobody new comes in: they are told what is true, and nothing that is not
+        await SendNewPeopleAsync("0");
+        Assert.Equal(ExternalRefusal.Exists, (await SignInAsync("sub-bert", "bert@mail.example")).Refusal);
+        Assert.Equal(ExternalRefusal.NoCompany, (await SignInAsync("sub-new", "new@mail.example")).Refusal);
     }
 
     [DbFact]

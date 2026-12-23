@@ -311,6 +311,14 @@ public sealed class ExternalSignInService(
         }
 
         Placement place = await scope.ServiceProvider.GetRequiredService<NewPeopleService>().PlaceAsync(email, cancel);
+        if (place.Kind != PlacementKind.Invitations && await WhoseContactAsync(inner, email, place.Kind == PlacementKind.Company ? place.TenantId : null, cancel) is { } maybe)
+        {
+            // Without a company in the log when they have no place: the account may be in any.
+            return place.Kind == PlacementKind.Company
+                ? await RefuseAsync(ExternalRefusal.Exists, $"{email} is the contact address of '{maybe.AccountName}'", person, remoteIp, maybe)
+                : await RefuseAsync(ExternalRefusal.Exists, $"{email} is the contact address of an account", person, remoteIp);
+        }
+
         switch (place.Kind)
         {
             case PlacementKind.Invitations:
@@ -324,6 +332,17 @@ public sealed class ExternalSignInService(
         await LogCreatedAsync(inner, subject, remoteIp, cancel);
         return null;
     }
+
+    /// <summary>
+    /// Who has the address as their contact address and is not connected yet. Nobody has confirmed it, so it links nothing – but it is most likely the same person,
+    /// and a new account would be a second one, an empty one. In the tenant they would come into, or in any when there is none (null): one whose address stands
+    /// in another tenant is not kept out by it.
+    /// </summary>
+    private static Task<User?> WhoseContactAsync(MatMailDbContext db, string email, long? tenantId, CancellationToken cancel)
+        => db.Users.IgnoreQueryFilters().AsNoTracking()
+            .Where(u => tenantId == null || u.TenantId == tenantId)
+            .Where(u => u.IsActive && u.DirectoryDisabledDate == null && u.ExternalSubject == null && u.ContactEmail != null && u.ContactEmail.Trim().ToLower() == email)
+            .OrderBy(u => u.Id).FirstOrDefaultAsync(cancel);
 
     /// <summary>Accounts have the address: the one that has proven it is linked after its own sign-in, everything else is for an administrator to clear up.</summary>
     private async Task<ExternalSignInResult> MatchAsync(IReadOnlyList<NameMatch> matches, string email, ExternalPerson person, string? remoteIp, CancellationToken cancel)

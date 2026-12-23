@@ -141,6 +141,8 @@
   <data name="{0} is no longer on the share." xml:space="preserve"><value>{0} liegt nicht mehr auf der Freigabe.</value></data>
   <data name="{0} is not a domain of the company." xml:space="preserve"><value>{0} ist keine Domäne der Firma.</value></data>
   <data name="{0} is not a valid domain." xml:space="preserve"><value>{0} ist keine gültige Domäne.</value></data>
+  <data name="{0} is the contact address of {1}" xml:space="preserve"><value>{0} ist die Kontaktadresse von {1}</value></data>
+  <data name="{0} is the contact address of an account" xml:space="preserve"><value>{0} ist die Kontaktadresse eines Kontos</value></data>
   <data name="{0} joined the company." xml:space="preserve"><value>{0} arbeitet jetzt in der Firma.</value></data>
   <data name="{0} left the company." xml:space="preserve"><value>{0} hat die Firma verlassen.</value></data>
   <data name="{0} marks changed" xml:space="preserve"><value>{0} Markierungen geändert</value></data>

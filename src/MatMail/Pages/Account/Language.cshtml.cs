@@ -25,6 +25,6 @@ public class LanguageModel(AccountService account, CurrentUser currentUser) : Pa
             }
         }
 
-        return LocalRedirect(!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : "/");
+        return LocalRedirect(Url.WayBack(returnUrl));
     }
 }

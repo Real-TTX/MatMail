@@ -241,6 +241,24 @@ public sealed partial class AccountPagesTests(MailingSiteFactory site) : IClassF
         Assert.DoesNotContain(newProgram, page);   // it would be a way around the code
     }
 
+    /// <summary>A page of the one company opened while the other is open: "no access" alone leaves somebody who works in both without a clue.</summary>
+    [DbFact]
+    public async Task No_access_names_the_open_company_to_those_who_have_several()
+    {
+        Tenant home = await site.CompanyAsync("Office");
+        User person = await site.PersonAsync(home, "several");
+        HttpClient browser = await site.SignedInAsync(person);
+        string page = await browser.ReadAsync("/Admin/Users");
+        Assert.Contains("You are not allowed to open this page.", page);
+        Assert.DoesNotContain("You are in", page);
+        Assert.DoesNotContain("href=\"/Account/Companies\"", page);
+
+        await site.JoinAsync(person, await site.CompanyAsync("Second office"));
+        page = await browser.ReadAsync("/Admin/Users");
+        Assert.Contains($"You are in {home.Name}.", page);
+        Assert.Contains("href=\"/Account/Companies\"", page);
+    }
+
     // ---- mail programs ---------------------------------------------------------------------------------------------------------------------
 
     [DbFact]

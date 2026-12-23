@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Mvc;
+
 namespace MatMail.Services;
 
 /// <summary>
@@ -41,6 +43,15 @@ public static class SignInPage
         string query = string.Join('&', parts.Where(p => p.Length > 0));
         return query.Length == 0 ? Path : Path + "?" + query;
     }
+
+    /// <summary>
+    /// The page the person wanted, or the start: only a page of this site, and with every letter that is not ASCII escaped. The browser is sent on by a header,
+    /// which takes nothing else.
+    /// </summary>
+    public static string WayBack(this IUrlHelper url, string? returnUrl)
+        => !string.IsNullOrEmpty(returnUrl) && url.IsLocalUrl(returnUrl)
+            ? string.Concat(returnUrl.EnumerateRunes().Select(letter => letter.IsAscii ? letter.ToString() : Uri.EscapeDataString(letter.ToString())))
+            : "/";
 
     /// <summary>Why somebody whom MatIdentity knows does not come in, and what to do about it: the key of the sentence.</summary>
     public static string SentenceOf(ExternalRefusal refusal) => refusal switch

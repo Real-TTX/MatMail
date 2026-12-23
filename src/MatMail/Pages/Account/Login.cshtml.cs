@@ -253,5 +253,5 @@ public class LoginModel(
         ViewData["Brand"] = await branding.FindBySlugAsync(TenantName, HttpContext.RequestAborted);
     }
 
-    private string SafeReturnUrl() => !string.IsNullOrEmpty(ReturnUrl) && Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : "/";
+    private string SafeReturnUrl() => Url.WayBack(ReturnUrl);
 }

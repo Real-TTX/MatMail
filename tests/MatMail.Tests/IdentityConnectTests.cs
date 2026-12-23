@@ -487,6 +487,31 @@ public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassF
         Assert.Equal("/Account", back);
     }
 
+    /// <summary>The browser is sent on by a header, and a header takes no letters like ü: the right password would have ended at an error page.</summary>
+    [DbFact]
+    public async Task The_page_somebody_wanted_may_have_any_letters()
+    {
+        const string wanted = "/Mail?q=grün#日", escaped = "/Mail?q=gr%C3%BCn#%E6%97%A5";
+        string query = "returnUrl=" + Uri.EscapeDataString(wanted);
+        User person = await site.PersonAsync(await site.CompanyAsync("Letters"), "letters"), coded = await site.PersonAsync(await site.CompanyAsync("Letters"), "coded");
+
+        HttpClient browser = site.Browser();
+        string To(HttpResponseMessage answer) => answer.Headers.Location!.OriginalString;
+        Assert.Equal(escaped, To(await SitePeople.SignInAsync(browser, person, "/Account/Login?local=1&" + query)));
+        Assert.Equal(escaped, To(await browser.GetAsync("/Account/Login?" + query)));
+        Assert.Equal(escaped, To(await SignIn.PostAsync(browser, "/Account", "/Account/Language", new() { ["culture"] = "en-US", ["returnUrl"] = wanted })));
+        Assert.Equal("/", To(await SignIn.PostAsync(browser, "/Account", "/Account/Language", new() { ["culture"] = "en-US", ["returnUrl"] = "//elsewhere.example/ü" })));
+
+        byte[] key = await site.EnrolAsync(coded);
+        browser = site.Browser();
+        await SitePeople.SignInAsync(browser, coded, "/Account/Login?local=1&" + query);
+        Assert.Equal(escaped, To(await SignIn.PostAsync(browser, "/Account/TwoFactor", "/Account/TwoFactor", new() { ["Input.Code"] = SitePeople.CodeOf(key, 1) })));
+
+        await site.ChangeAsync(person, u => u.ExternalSubject = "sub-letters");
+        var there = new IdentityBrowser(site);
+        Assert.Equal(escaped, await there.ReturnFromIdentityAsync((await there.Client.GetAsync("/Account/Login?" + query)).Headers.Location!, "sub-letters", person.Email));
+    }
+
     [DbFact]
     public async Task Signing_in_again_asks_there_also_somebody_who_is_signed_in()
     {

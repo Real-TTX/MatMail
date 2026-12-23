@@ -9,9 +9,13 @@
     <partial name="_AuthBrand" />
     <div class="mat-stack mat-stack--sm">
         <h1>@L["No access"]</h1>
-        <p class="mat-muted">@L["You are not allowed to open this page."]</p>
+        <p class="mat-muted">@L["You are not allowed to open this page."]@if (Model.OpenCompany is not null) { <text> @string.Format(L["You are in {0}."].Value, Model.OpenCompany)</text> }</p>
     </div>
     <mm-button-row>
         <mm-button variant="primary" href="/" icon="home">@L["Back to start"]</mm-button>
+        @if (Model.OpenCompany is not null)
+        {
+            <mm-button variant="secondary" href="/Account/Companies" icon="building">@L["Companies and mailboxes"]</mm-button>
+        }
     </mm-button-row>
 </div>

@@ -101,7 +101,7 @@ public class TwoFactorModel(TwoFactorService twoFactor, TwoFactorTicket ticket, 
 
         // The sign-in page says that the person does not belong to the company it was for, and sends them on.
         Brand? company = await branding.FindBySlugAsync(pending.TenantSlug, HttpContext.RequestAborted);
-        string next = !string.IsNullOrEmpty(pending.ReturnUrl) && Url.IsLocalUrl(pending.ReturnUrl) ? pending.ReturnUrl : "/";
+        string next = Url.WayBack(pending.ReturnUrl);
         return company is not null && startedIn != company.TenantId ? Redirect(SignInPage.Address(null, pending.TenantSlug, next)) : LocalRedirect(next);
     }
 

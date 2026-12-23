@@ -927,6 +927,36 @@ public class DirectoryProvisioningTests : IAsyncLifetime
         }
     }
 
+    /// <summary>Two companies can each have somebody with the same username in their directory. Only one of the two has it here, and that says nothing about who types it on the page of the other company.</summary>
+    [DbFact]
+    public async Task A_username_typed_on_the_page_of_a_company_means_nobody_of_the_directory_of_another_one()
+    {
+        const string home = "ldap.example.test";
+        long other = await AddCompanyAsync("Company B");
+        await AddConnectionAsync(d => { d.TenantId = other; d.Host = "ldap.example.org"; });
+        _directory.AddPerson("fry", "Philip Fry", "fry@example.test");
+        Assert.True((await SignInOnPageAsync("fry", "fry", _seed.Tenant.Id)).Succeeded);
+        User fry = (await UserAsync("fry"))!;
+        Assert.Equal(_seed.Tenant.Id, fry.TenantId);
+
+        // not the server of the one who has the name, and not that of the page either: nobody new there could have it
+        Assert.Empty(await AskedAsync(" Fry", SignInPurpose.Web, other));
+        foreach (long? page in new long?[] { null, _seed.Tenant.Id })
+        {
+            Assert.Equal([home], await AskedAsync("fry", SignInPurpose.Web, page));
+            Assert.Equal(fry.Id, (await SignInOnPageAsync("fry", "fry", page)).User?.Id);
+        }
+
+        // a guest there is one of those the page is for, and a password that is checked here goes nowhere
+        await _host.WriteAsync(db =>
+        {
+            db.TenantMemberships.Add(new TenantMembership { TenantId = other, UserId = fry.Id });
+            return Task.CompletedTask;
+        });
+        Assert.Equal(fry.Id, (await SignInOnPageAsync("fry", "fry", other)).User?.Id);
+        Assert.Equal(_seed.Alice.Id, (await SignInOnPageAsync("alice", TestMailClients.Password, other)).User?.Id);
+    }
+
     [DbFact]
     public async Task Whoever_owns_the_mailbox_of_an_address_comes_before_somebody_of_a_directory_it_is_only_written_down_for()
     {

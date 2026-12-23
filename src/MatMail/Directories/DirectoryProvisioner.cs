@@ -377,7 +377,13 @@ public sealed class DirectoryProvisioner
         List<DirectoryConnection> active = await _db.DirectoryConnections.IgnoreQueryFilters()
             .Where(d => d.IsActive && _db.Tenants.Any(t => t.Id == d.TenantId && t.IsActive))
             .OrderBy(d => d.Id).ToListAsync(cancel);
-        long? company = active.Exists(d => d.CreateUsersOnSignIn) ? await CompanyOfAsync(login, companyId, active, cancel) : null;
+        string name = AccountNames.Normalize(login);
+        if (!active.Exists(d => d.CreateUsersOnSignIn) || (!name.Contains('@') && await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Username == name, cancel)))
+        {
+            return [];   // the username is somebody's of another company, who has only opened the wrong page: nobody new could have it
+        }
+
+        long? company = await CompanyOfAsync(login, companyId, active, cancel);
         return active.Where(d => d.CreateUsersOnSignIn && d.TenantId == company).ToList();
     }
 

@@ -115,7 +115,8 @@ public sealed class AccountNames(MatMailDbContext db)
     /// programs offer it as the user name). A directory is asked after this, by the sign-in. The user is tracked.
     /// <para>
     /// The password of somebody of a directory goes to a server of their company. So an address that is only written down for them means them only
-    /// while nothing says that it is somebody else's (<see cref="MayMeanAsync"/>); else a company could collect the passwords of another one.
+    /// while nothing says that it is somebody else's (<see cref="MayMeanAsync"/>), and a username not on the page of a company they have nothing to do
+    /// with (<see cref="IsForAsync"/>); else a company could collect the passwords of another one.
     /// </para>
     /// </summary>
     /// <param name="companyId">The tenant whose sign-in page it is; null: the page of the installation, IMAP or SMTP.</param>
@@ -133,7 +134,7 @@ public sealed class AccountNames(MatMailDbContext db)
             .ToListAsync(cancel);
         if (!name.Contains('@') || MailAddresses.IsCatchAll(name))
         {
-            return named.Count == 0 ? null : new NameHit(named[0], null);
+            return named.Count > 0 && await IsForAsync(named[0], companyId, cancel) ? new NameHit(named[0], null) : null;
         }
 
         var mailbox = await db.MailboxAliases.IgnoreQueryFilters()
@@ -158,6 +159,14 @@ public sealed class AccountNames(MatMailDbContext db)
     }
 
     /// <summary>
+    /// Whether the sign-in page of a tenant is for somebody: for its own people and guests. A password that is checked here goes nowhere, so whoever has
+    /// one signs in on every page.
+    /// </summary>
+    private async Task<bool> IsForAsync(User user, long? companyId, CancellationToken cancel)
+        => companyId is null || companyId == user.TenantId || user.DirectoryId is null
+           || await db.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => m.TenantId == companyId && m.UserId == user.Id, cancel);
+
+    /// <summary>
     /// Whether an address nobody has confirmed may mean somebody of a directory. The tenant the domain is confirmed for says whose address it is. When that is
     /// another one, or none, the page of a tenant is for its own people and guests, and nobody of the other one may have a password by this name: a directory of
     /// its own, a mailbox or a contact address with it. Without all that it is a login name of before the domain was confirmed, and goes on working.
@@ -172,7 +181,7 @@ public sealed class AccountNames(MatMailDbContext db)
             return true;
         }
 
-        if (companyId is not null && companyId != user.TenantId && !await db.TenantMemberships.IgnoreQueryFilters().AnyAsync(m => m.TenantId == companyId && m.UserId == user.Id, cancel))
+        if (!await IsForAsync(user, companyId, cancel))
         {
             return false;
         }

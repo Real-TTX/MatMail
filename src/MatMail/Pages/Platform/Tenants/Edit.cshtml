@@ -69,7 +69,7 @@
         <mm-form-section title='@L["Administrator"]' icon="shield">
             <div class="mat-choices" role="radiogroup" aria-label="@L["Administrator"]">
                 <label class="mat-choice">
-                    <input type="radio" name="Input.Administrator" value="@EditModel.Myself" checked="@(Model.Input.Administrator != EditModel.SomebodyElse)" />
+                    <input type="radio" name="Input.Administrator" value="@EditModel.Myself" checked="@(Model.Input.Administrator == EditModel.Myself)" />
                     <span class="mat-choice__text">@L["Myself"]</span>
                 </label>
                 <label class="mat-choice">

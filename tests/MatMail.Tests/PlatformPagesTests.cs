@@ -198,6 +198,21 @@ public sealed class PlatformPagesTests(PlatformFactory site) : IClassFixture<Pla
         Assert.Contains("A company with this name already exists.", PageDriver.TextOf(await twice.Content.ReadAsStringAsync()));
     }
 
+    /// <summary>A page from before the update has other fields: what it sends must not make a company without the administrator who was typed.</summary>
+    [DbFact]
+    public async Task A_new_company_is_not_made_while_nobody_has_said_who_runs_it()
+    {
+        HttpClient admin = await _pages.SignedInAsync();
+        string name = PageDriver.New("Old page");
+        HttpResponseMessage answer = await PageDriver.SubmitAsync(admin, EditPage, TheForm, null, ("Input.Name", name), ("Input.AdminLogin", "boss"), ("Input.AdminPassword", "Boss-Passw0rd!"));
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        string html = await answer.Content.ReadAsStringAsync();
+        Assert.Contains("Choose one of the options.", PageDriver.TextOf(html));
+        Assert.DoesNotMatch("name=\"Input\\.Administrator\"[^>]*\\schecked", html);
+        Assert.Matches("name=\"Input\\.Administrator\" value=\"me\"[^>]*\\schecked", await admin.GetStringAsync(EditPage));
+        Assert.False(await ExistsAsync(name));
+    }
+
     [DbFact]
     public async Task The_page_of_a_company_says_who_runs_it_and_lets_me_in()
     {
@@ -564,6 +579,7 @@ public sealed class ConnectedPagesTests(IdentityPlatformFactory site) : IClassFi
         Assert.Contains("MatIdentity Connected", await PageDriver.TextAsync(admin, "/Platform"));
         Assert.Contains("Connected people: 0 of 1", text);
         Assert.DoesNotContain(Warning, text);   // there is only one company: that is where they go
+        Assert.DoesNotContain(Warning, await PageDriver.TextAsync(admin, "/Platform"));
         Assert.DoesNotContain("The secret is missing.", text);
 
         // a second company and nothing chosen: nobody can tell any more, and the page says what that means
@@ -573,13 +589,13 @@ public sealed class ConnectedPagesTests(IdentityPlatformFactory site) : IClassFi
         text = await PageDriver.TextAsync(admin, Page);
         Assert.Contains(Warning, text);
         Assert.Contains($"{name} – {second.Name}", text);
+        Assert.Contains(Warning, await PageDriver.TextAsync(admin, "/Platform"));   // where a platform administrator looks first
 
         HttpResponseMessage nothing = await PageDriver.SubmitAsync(admin, Page, TheForm, null, ("Company", string.Empty));
         Assert.Contains("Choose a company.", PageDriver.TextOf(await nothing.Content.ReadAsStringAsync()));
 
         // a company and a released domain, then nobody
         long domain = await _pages.ReadAsync(db => db.Domains.IgnoreQueryFilters().Where(d => d.Name == name).Select(d => d.Id).SingleAsync());
-        Assert.DoesNotContain(Warning, await PageDriver.TextAsync(admin, "/Platform"));
         HttpResponseMessage saved = await PageDriver.SubmitAsync(admin, Page, TheForm, null,
             ("Company", home.ToString(CultureInfo.InvariantCulture)), ("Domains", domain.ToString(CultureInfo.InvariantCulture)));
         Assert.Equal((HttpStatusCode.Redirect, Page), (saved.StatusCode, saved.Headers.Location?.OriginalString));
@@ -589,9 +605,9 @@ public sealed class ConnectedPagesTests(IdentityPlatformFactory site) : IClassFi
 
         await PageDriver.SubmitAsync(admin, Page, TheForm, null, ("Company", "nobody"));
         view = await ViewAsync();
-        Assert.Contains(Warning, await PageDriver.TextAsync(admin, "/Platform"));   // where a platform administrator looks first
         Assert.Equal((null, true, false), (view.CompanyId, view.Nobody, view.Domains.Single(d => d.Id == domain).Released));
         Assert.DoesNotContain(Warning, await PageDriver.TextAsync(admin, Page));   // that was decided
+        Assert.DoesNotContain(Warning, await PageDriver.TextAsync(admin, "/Platform"));
 
         await _pages.WorkAsync(async (_, db) =>
         {
@@ -607,7 +623,6 @@ public sealed class ConnectedPagesTests(IdentityPlatformFactory site) : IClassFi
     {
         HttpClient admin = await _pages.SignedInAsync();
         site.IdentityAnswers = false;
-        Assert.DoesNotContain(Warning, await PageDriver.TextAsync(admin, "/Platform"));
         try
         {
             string text = await PageDriver.TextAsync(admin, Page);

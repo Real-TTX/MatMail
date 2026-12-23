@@ -36,8 +36,8 @@ public class EditModel(TenantService tenants, MembershipService members, SignInS
         public string? Description { get; set; }
         public bool IsActive { get; set; } = true;
 
-        /// <summary><see cref="Myself"/> or <see cref="SomebodyElse"/>.</summary>
-        public string Administrator { get; set; } = Myself;
+        /// <summary><see cref="Myself"/> or <see cref="SomebodyElse"/>; null: the page that was sent did not ask.</summary>
+        public string? Administrator { get; set; }
         public string? AdminEmail { get; set; }
         public string? AdminName { get; set; }
         public string? AdminPassword { get; set; }
@@ -47,6 +47,7 @@ public class EditModel(TenantService tenants, MembershipService members, SignInS
     {
         if (!IsEdit)
         {
+            Input.Administrator = Myself;
             return Page();
         }
 
@@ -84,7 +85,14 @@ public class EditModel(TenantService tenants, MembershipService members, SignInS
 
     private async Task<IActionResult> CreateAsync()
     {
-        bool myself = Input.Administrator != SomebodyElse;
+        if (Input.Administrator is not (Myself or SomebodyElse))
+        {
+            // A page from before an update has other fields: a company without the administrator who was typed there would look like a success.
+            ModelState.AddModelError(string.Empty, l["Choose one of the options."]);
+            return Page();
+        }
+
+        bool myself = Input.Administrator == Myself;
         FirstAdministrator first = myself ? new FirstAdministrator(true) : new FirstAdministrator(false, Input.AdminEmail, Input.AdminName, Input.AdminPassword);
         (Tenant? created, string? error) = await tenants.CreateAsync(Input.Name, Input.Description, first);
         if (created is null)

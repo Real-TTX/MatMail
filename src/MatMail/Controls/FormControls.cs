@@ -418,7 +418,7 @@ public sealed class FieldTagHelper(IHtmlGenerator generator, IStringLocalizer<Sh
         ["sizeHuge"] = l["Very large"].Value, ["color"] = l["Text colour"].Value, ["bulletList"] = l["Bulleted list"].Value,
         ["numberList"] = l["Numbered list"].Value, ["link"] = l["Link"].Value, ["linkPrompt"] = l["Web address (or mailto:)"].Value,
         ["picture"] = l["Insert picture"].Value, ["rule"] = l["Horizontal line"].Value, ["clear"] = l["Clear formatting"].Value,
-        ["placeholder"] = l["Insert placeholder"].Value, ["source"] = l["HTML source"].Value, ["pictureWidth"] = l["Width in pixels"].Value,
+        ["placeholder"] = l["Insert placeholder"].Value, ["placeholders"] = l["Placeholder"].Value, ["source"] = l["HTML source"].Value, ["pictureWidth"] = l["Width in pixels"].Value,
         ["pictureRemove"] = l["Remove picture"].Value, ["pictureType"] = l["Only PNG, JPEG, GIF and WebP pictures can be inserted."].Value,
         ["pictureTooLarge"] = l["The picture is too large, even after shrinking it."].Value, ["close"] = l["Close"].Value, ["ok"] = l["OK"].Value,
         ["cancel"] = l["Cancel"].Value,

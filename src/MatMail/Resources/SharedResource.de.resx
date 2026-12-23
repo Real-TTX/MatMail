@@ -1262,6 +1262,7 @@
   <data name="Pictures from the internet are blocked to protect your privacy." xml:space="preserve"><value>Bilder aus dem Internet werden zum Schutz Ihrer Privatsphäre blockiert.</value></data>
   <data name="PKCS#12 file" xml:space="preserve"><value>PKCS#12-Datei</value></data>
   <data name="PKCS#12 files with a password: set it as MATMAIL__Tls__PfxPassword so it can be read after a restart." xml:space="preserve"><value>PKCS#12-Datei mit Passwort: Setzen Sie es als MATMAIL__Tls__PfxPassword, damit sie nach einem Neustart lesbar ist.</value></data>
+  <data name="Placeholder" xml:space="preserve"><value>Platzhalter</value></data>
   <data name="Placeholders such as {{FullName}} are filled in for each sender." xml:space="preserve"><value>Platzhalter wie {{FullName}} werden für jeden Absender ausgefüllt.</value></data>
   <data name="Plain text (optional)" xml:space="preserve"><value>Nur Text (optional)</value></data>
   <data name="Plain text only" xml:space="preserve"><value>Nur reiner Text</value></data>

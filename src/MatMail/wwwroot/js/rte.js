@@ -61,9 +61,9 @@
     editor.innerHTML = clean(textarea.value);
 
     // ---- toolbar ---------------------------------------------------------------------------------
-    function button(name, title, run, label) {
-      var b = el("button", { type: "button", class: "mat-btn mat-btn--ghost mat-btn--sm mm-rte__button" + (label ? "" : " mat-btn--icon"), "data-tip": title, "aria-label": title });
-      if (label) { b.textContent = label; } else { b.appendChild(icon(name)); }
+    function button(name, title, run) {
+      var b = el("button", { type: "button", class: "mat-btn mat-btn--ghost mat-btn--sm mat-btn--icon mm-rte__button", "data-tip": title, "aria-label": title });
+      b.appendChild(icon(name));
       b.addEventListener("mousedown", function (e) { e.preventDefault(); });
       b.addEventListener("click", function () { if (!sourceMode) { restoreRange(); run(); sync(); } });
       toolbar.appendChild(b);
@@ -108,7 +108,7 @@
 
     if (placeholders.length) {
       var holder = el("select", { class: "mat-select mat-select--sm mm-rte__select", "data-tip": T("placeholder", "Insert placeholder"), "aria-label": T("placeholder", "Insert placeholder") },
-        [el("option", { value: "", text: T("placeholder", "Insert placeholder") })].concat(placeholders.map(function (name) { return el("option", { value: name, text: "{{" + name + "}}" }); })));
+        [el("option", { value: "", text: T("placeholders", "Placeholder") })].concat(placeholders.map(function (name) { return el("option", { value: name, text: "{{" + name + "}}" }); })));
       holder.addEventListener("change", function () {
         if (holder.value) { restoreRange(); command("insertText", "{{" + holder.value + "}}"); sync(); }
         holder.value = "";
@@ -116,7 +116,7 @@
       toolbar.appendChild(holder);
     }
 
-    var sourceButton = button("", T("source", "HTML source"), function () {}, "</>");
+    var sourceButton = button("code", T("source", "HTML source"), function () {});
     sourceButton.addEventListener("click", toggleSource);
 
     // ---- selection --------------------------------------------------------------------------------

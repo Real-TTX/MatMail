@@ -190,11 +190,10 @@ html[data-density="compact"] .mat-table th { padding-top: var(--mat-space-2); pa
 /* ---- The editor of signatures and templates (rte.js): a toolbar of toolkit buttons over the text, which is a mail and so stays white (COLOR-07) ---- */
 .mm-rte { border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius); background: var(--mat-surface); }
 .mm-rte:focus-within { border-color: var(--mat-accent); box-shadow: var(--mat-focus-ring); }
-.mm-rte__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-1); padding: var(--mat-space-1) var(--mat-space-2); border-bottom: 1px solid var(--mat-border); background: var(--mat-surface-2); border-radius: var(--mat-radius) var(--mat-radius) 0 0; }
-.mm-rte__button { font-family: var(--mat-mono); }
+.mm-rte__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-1) 2px; padding: var(--mat-space-1) var(--mat-space-2); border-bottom: 1px solid var(--mat-border); background: var(--mat-surface-2); border-radius: var(--mat-radius) var(--mat-radius) 0 0; }
 .mm-rte__button[aria-pressed="true"] { background: var(--mat-accent-soft-strong); color: var(--mat-accent-text); }
-.mm-rte__separator { width: 1px; height: 1.3rem; margin: 0 var(--mat-space-1); background: var(--mat-border-strong); }
-.mm-rte__select { width: auto; max-width: 13rem; }
+.mm-rte__separator { width: 1px; height: 1.3rem; margin: 0 2px; background: var(--mat-border-strong); }
+.mm-rte__select { width: auto; max-width: 7rem; }   /* one line in the narrow page; the open list is as wide as its entries */
 .mm-rte__color { width: var(--mat-control-h-sm); height: var(--mat-control-h-sm); padding: 2px; border: 1px solid var(--mat-border); border-radius: var(--mat-radius-sm); background: var(--mat-surface); cursor: pointer; }
 .mm-rte__editor { min-height: 12rem; max-height: 32rem; padding: var(--mat-space-3) var(--mat-space-4); overflow: auto; background: var(--mat-thumb); color: var(--mat-picker-dark); font: 14px/1.5 var(--mat-font); outline: none; border-radius: 0 0 var(--mat-radius) var(--mat-radius); }
 .mm-rte__editor img { max-width: 100%; height: auto; cursor: pointer; }

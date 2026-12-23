@@ -19,6 +19,14 @@ public static class Pager
         return new PageResult<T>(rows, total, page, totalPages, pageSize);
     }
 
+    /// <summary>A page of a list that is there already; the requested page is clamped into range.</summary>
+    public static PageResult<T> PageOf<T>(IReadOnlyList<T> all, int pageNumber, int pageSize = DefaultPageSize)
+    {
+        int totalPages = Math.Max(1, (int)Math.Ceiling(all.Count / (double)pageSize));
+        int page = Math.Clamp(pageNumber, 1, totalPages);
+        return new PageResult<T>(all.Skip((page - 1) * pageSize).Take(pageSize).ToList(), all.Count, page, totalPages, pageSize);
+    }
+
     /// <summary>"%text%" for ILIKE with the LIKE wildcards of the input escaped.</summary>
     public static string ContainsPattern(string text)
         => "%" + text.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";

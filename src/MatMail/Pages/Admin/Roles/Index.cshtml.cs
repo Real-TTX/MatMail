@@ -3,10 +3,11 @@ using MatMail.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Admin.Roles;
 
-public class IndexModel(MatMailDbContext db) : PageModel
+public class IndexModel(MatMailDbContext db, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public string? Search { get; set; }
@@ -19,27 +20,31 @@ public class IndexModel(MatMailDbContext db) : PageModel
 
     public PageResult<RoleRow> Paged { get; private set; } = new(Array.Empty<RoleRow>(), 0, 1, 1, Pager.DefaultPageSize);
 
-    public sealed record RoleRow(long Id, string Name, string? Description, bool IsBuiltIn, int PermissionCount, int Users);
+    /// <param name="Name">As the page shows it, like <paramref name="About"/>.</param>
+    public sealed record RoleRow(long Id, string Name, string? About, int PermissionCount, int Users);
 
     public async Task OnGetAsync()
     {
-        IQueryable<Role> query = db.Roles.AsNoTracking();
-        if (!string.IsNullOrWhiteSpace(Search))
+        // All of them, there are few: the built-in ones are stored in English, and one searches and sorts what one reads.
+        var stored = await db.Roles.AsNoTracking()
+            .Select(r => new { r.Id, r.Name, r.IsBuiltIn, r.Description, Permissions = r.Permissions.Length, Users = db.UserRoles.Count(ur => ur.RoleId == r.Id) }).ToListAsync();
+        IEnumerable<RoleRow> rows = stored.Select(r =>
         {
-            string pattern = Pager.ContainsPattern(Search);
-            query = query.Where(r => EF.Functions.ILike(r.Name, pattern) || (r.Description != null && EF.Functions.ILike(r.Description, pattern)));
+            var label = new RoleLabel(r.Name, r.IsBuiltIn);
+            return new RoleRow(r.Id, RoleText.Name(label, l), RoleText.Description(label, r.Description, l), r.Permissions, r.Users);
+        });
+        if (Search?.Trim() is { Length: > 0 } wanted)
+        {
+            rows = rows.Where(r => $"{r.Name}\n{r.About}".Contains(wanted, StringComparison.CurrentCultureIgnoreCase));
         }
 
-        query = Sort switch
+        rows = Sort switch
         {
-            "name_desc" => query.OrderByDescending(r => r.Name),
-            "users_desc" => query.OrderByDescending(r => db.UserRoles.Count(ur => ur.RoleId == r.Id)).ThenBy(r => r.Name),
-            _ => query.OrderBy(r => r.Name),
+            "name_desc" => rows.OrderByDescending(r => r.Name, StringComparer.CurrentCultureIgnoreCase),
+            "users_desc" => rows.OrderByDescending(r => r.Users).ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase),
+            _ => rows.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase),
         };
-
-        Paged = await query
-            .Select(r => new RoleRow(r.Id, r.Name, r.Description, r.IsBuiltIn, r.Permissions.Length, db.UserRoles.Count(ur => ur.RoleId == r.Id)))
-            .ToPageAsync(PageNumber);
+        Paged = Pager.PageOf(rows.ToList(), PageNumber);
         PageNumber = Paged.PageNumber;
     }
 }

@@ -13,8 +13,15 @@
     <input type="hidden" asp-for="Id" />
 
     <mm-form-section title='@L["Role"]' icon="shield">
-        <mm-field asp-for="Input.Name" label='@L["Name"]' autofocus="autofocus" />
-        <mm-field asp-for="Input.Description" kind="textarea" rows="2" label='@L["Description"]' />
+        @if (Model.HasFixedName)
+        {
+            <p>@Model.Input.Description</p>
+        }
+        else
+        {
+            <mm-field asp-for="Input.Name" label='@L["Name"]' maxlength="@MatMail.Pages.Admin.Roles.EditModel.NameLength" autofocus="@(Model.IsEdit ? null : "autofocus")" />
+            <mm-field asp-for="Input.Description" kind="textarea" rows="2" label='@L["Description"]' />
+        }
     </mm-form-section>
 
     <mm-form-section title='@L["Permissions"]' icon="key">

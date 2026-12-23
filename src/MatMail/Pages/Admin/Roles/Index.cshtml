@@ -27,10 +27,9 @@
         <tbody>
             @foreach (var role in Model.Paged.Rows)
             {
-                var label = new RoleLabel(role.Name, role.IsBuiltIn);
                 <tr data-row-href="/Admin/Roles/Edit?id=@role.Id">
                     <td class="mat-table__primary">
-                        <div class="mat-table__name"><span><a href="/Admin/Roles/Edit?id=@role.Id">@RoleText.Name(label, L)</a>@if (RoleText.Description(label, role.Description, L) is { } about) { <small>@about</small> }</span></div>
+                        <div class="mat-table__name"><span><a href="/Admin/Roles/Edit?id=@role.Id">@role.Name</a>@if (role.About is { } about) { <small>@about</small> }</span></div>
                     </td>
                     <td class="mat-num mat-hide-sm">@role.PermissionCount / @Permissions.All.Count</td>
                     <td class="mat-num mat-hide-sm">@role.Users</td>

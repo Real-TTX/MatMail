@@ -27,6 +27,9 @@ public enum ExternalRefusal
     /// <summary>Somebody new, and no tenant for them.</summary>
     NoCompany,
 
+    /// <summary>Somebody new who was invited, but the domain of their address belongs to another tenant.</summary>
+    ElsewhereFirst,
+
     /// <summary>The account is switched off, or its tenant is.</summary>
     Disabled,
 
@@ -327,8 +330,10 @@ public sealed class ExternalSignInService(
         {
             case PlacementKind.Invitations:
                 return new ExternalSignInResult(null, null) { Join = true };
+            case PlacementKind.ElsewhereFirst:
+                return await RefuseAsync(place.Refusal, $"{email} is invited, but the company of its domain has to add the person first", person, remoteIp);
             case PlacementKind.Nowhere:
-                return await RefuseAsync(ExternalRefusal.NoCompany, $"there is no company for {email}", person, remoteIp);
+                return await RefuseAsync(place.Refusal, $"there is no company for {email}", person, remoteIp);
         }
 
         await CreateAsync(inner, subject, email, person, place.TenantId, place.Invitations?.FirstOrDefault()?.Id, cancel);

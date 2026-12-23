@@ -35,6 +35,11 @@ public class NewModel(
     public string? Kept { get; set; }
 
     public Step Shows { get; private set; }
+
+    /// <summary>
+    /// The address belongs to another company, or somebody has it already. Which of the two is not told; that a person without an account cannot accept is.
+    /// </summary>
+    public bool IsElsewhere { get; private set; }
     public WaitingMailbox? Waiting { get; private set; }
 
     /// <summary>The person who has the address already, for the link to their page.</summary>
@@ -130,6 +135,7 @@ public class NewModel(
     private async Task<IActionResult?> AnswerAsync(string email, bool withoutPassword)
     {
         (NewPersonAnswer answer, KnownId) = await people.CheckNewAsync(email, HttpContext.RequestAborted);
+        IsElsewhere = answer == NewPersonAnswer.Invite;
         return answer switch
         {
             NewPersonAnswer.Here => Refuse(nameof(Input.Email), Texts.TextKey("This person already belongs to your company.")),

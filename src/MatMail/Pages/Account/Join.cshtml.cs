@@ -94,7 +94,7 @@ public class JoinModel(
         {
             PlacementKind.Invitations => null,
             PlacementKind.Company => Redirect(SignInPage.Address()),   // meanwhile a company takes them without being asked
-            _ => TurnedAway(ExternalRefusal.NoCompany),
+            _ => TurnedAway(place.Refusal),
         };
     }
 

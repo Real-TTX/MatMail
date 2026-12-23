@@ -227,7 +227,9 @@ public sealed class NewPeopleTests : IAsyncLifetime
         TenantInvitation invitation = await InviteAsync(other, $"new@{TestHost.Domain}");
 
         // example.test belongs to Home: neither the chosen company nor an invitation of another one gets a person with such an address as its own.
-        Assert.Equal(ExternalRefusal.NoCompany, (await SignInAsync("sub-new", $"new@{TestHost.Domain}")).Refusal);
+        // Whoever was invited reads who can help; whoever was not, that they need an invitation.
+        Assert.Equal(ExternalRefusal.ElsewhereFirst, (await SignInAsync("sub-new", $"new@{TestHost.Domain}")).Refusal);
+        Assert.Equal(ExternalRefusal.NoCompany, (await SignInAsync("sub-nobody", $"nobody@{TestHost.Domain}")).Refusal);
         Assert.False((await JoinAsync(Person("sub-new", $"new@{TestHost.Domain}"), invitation.Id)).Succeeded);
 
         // Home lets its domain in: there it is. Only a person: the address of a shared mailbox is everybody's who reads it.

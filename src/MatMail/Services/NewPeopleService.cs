@@ -18,13 +18,25 @@ public enum PlacementKind
     /// <summary>Tenants have invited the person: they choose.</summary>
     Invitations,
 
+    /// <summary>Tenants have invited the person, but the address belongs to the domain of another one: that one has to add them first.</summary>
+    ElsewhereFirst,
+
     /// <summary>Nobody has a place for them.</summary>
     Nowhere,
 }
 
 /// <summary>Where a new person of MatIdentity goes.</summary>
 /// <param name="Invitations">The invitations to choose from, newest first; for <see cref="PlacementKind.Company"/> the one of that tenant, if it has invited the person: it gives the roles.</param>
-public sealed record Placement(PlacementKind Kind, long TenantId = 0, IReadOnlyList<InvitationOffer>? Invitations = null);
+public sealed record Placement(PlacementKind Kind, long TenantId = 0, IReadOnlyList<InvitationOffer>? Invitations = null)
+{
+    /// <summary>What the person reads who has no place.</summary>
+    public ExternalRefusal Refusal => Kind switch
+    {
+        PlacementKind.ElsewhereFirst => ExternalRefusal.ElsewhereFirst,
+        PlacementKind.Nowhere => ExternalRefusal.NoCompany,
+        _ => ExternalRefusal.None,
+    };
+}
 
 /// <summary>A tenant new people can go to.</summary>
 public sealed record NewPeopleCompany(long Id, string Name);
@@ -81,7 +93,16 @@ public sealed class NewPeopleService(
             return new Placement(PlacementKind.Invitations, 0, await MembershipService.DescribeAsync(db, offers, cancel));
         }
 
-        return await DefaultAsync(cancel) is long tenantId && await MayHaveAsync(tenantId) ? new Placement(PlacementKind.Company, tenantId) : new Placement(PlacementKind.Nowhere);
+        if (await DefaultAsync(cancel) is long tenantId && await MayHaveAsync(tenantId))
+        {
+            return new Placement(PlacementKind.Company, tenantId);
+        }
+
+        // Whoever was invited must not read that they need an invitation.
+        long[] companies = invited.Select(i => i.TenantId).ToArray();
+        bool elsewhereFirst = companies.Length > 0
+            && await db.Domains.IgnoreQueryFilters().AnyAsync(d => d.Name == domain && d.VerifiedDate != null && !companies.Contains(d.TenantId), cancel);
+        return new Placement(elsewhereFirst ? PlacementKind.ElsewhereFirst : PlacementKind.Nowhere);
 
         async Task<bool> MayHaveAsync(long tenantId) => await names.CheckEmailAsync(address, null, tenantId, cancel) is null;
     }

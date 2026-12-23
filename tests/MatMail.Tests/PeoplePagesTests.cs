@@ -199,6 +199,7 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
         Assert.DoesNotContain("data-validation-summary", known);
         Assert.DoesNotContain("Gina", known);
         Assert.Equal(Text(MainOf(nobody)).Replace("nobody@", "gina@"), Text(MainOf(known)));
+        Assert.Contains("If this person has no account here yet, the company of their e-mail address has to add them first.", known);
 
         // back: everything typed is still there; and on: the invitation waits in the list
         string back = await PageAsync(await new PageForm(known).SendAsync(company.Browser, "Form"));
@@ -959,10 +960,15 @@ public sealed class PeoplePagesWithIdentityTests(IdentityPlatformFactory site) :
         async Task<string> AskAsync(string email)
             => await PageAsync(await (await FormAsync(company.Browser, New)).With("Input.DisplayName", "Jana").With("Input.Email", email).SendAsync(company.Browser));
 
-        // free, or of another company: nothing on the page tells which
-        string free = await AskAsync("jana@mail.test"), foreign = await AskAsync($"jana@{other.Domain}");
+        // free, or of another company: the same page. Only there it says that an account has to be made elsewhere first, whether there is one or not:
+        // for a free address that would be wrong, MatIdentity signs the person in.
+        string free = await AskAsync("jana@mail.test"), foreign = await AskAsync($"jana@{other.Domain}"), known = await AskAsync(other.Ada.Email!);
+        const string elsewhere = "If this person has no account here yet, the company of their e-mail address has to add them first. ";
         Assert.Contains("This person gets an invitation. You can create a mailbox once they have accepted.", free);
-        Assert.Equal(Text(foreign).Replace(other.Domain, "mail.test"), Text(free));
+        Assert.DoesNotContain(elsewhere, Text(free));
+        Assert.Contains(elsewhere, Text(foreign));
+        Assert.Equal(Text(foreign).Replace(elsewhere, "").Replace(other.Domain, "mail.test"), Text(free));
+        Assert.Equal(Text(foreign).Replace("jana@", "ada@"), Text(known));
 
         // whoever is here already is no invitation
         Assert.Equal("This person already belongs to your company.", ErrorAt(await AskAsync(company.Ada.Email!), "Email"));

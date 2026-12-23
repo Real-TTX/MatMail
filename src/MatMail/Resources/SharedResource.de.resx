@@ -953,6 +953,7 @@
   <data name="If" xml:space="preserve"><value>Wenn</value></data>
   <data name="If one of" xml:space="preserve"><value>Wenn eines davon zutrifft:</value></data>
   <data name="If this is not your account, ask the administrator of this server." xml:space="preserve"><value>Ist das nicht Ihr Konto, fragen Sie den Administrator dieses Servers.</value></data>
+  <data name="If this person has no account here yet, the company of their e-mail address has to add them first." xml:space="preserve"><value>Hat die Person hier noch kein Konto, muss zuerst die Firma ihrer E-Mail-Adresse sie hinzufügen.</value></data>
   <data name="If this was not you, there is nothing to do." xml:space="preserve"><value>Wenn Sie das nicht waren, brauchen Sie nichts zu tun.</value></data>
   <data name="If you lose your phone, a recovery code takes the place of the code of the app. Creating new codes makes the old ones worthless." xml:space="preserve"><value>Wenn Sie Ihr Smartphone verlieren, ersetzt ein Wiederherstellungscode den Code der App. Neue Codes machen die alten wertlos.</value></data>
   <data name="IMAP / SMTP settings" xml:space="preserve"><value>IMAP-/SMTP-Einstellungen</value></data>
@@ -2626,6 +2627,7 @@
   <data name="Your browser blocks notifications for this site. Allow them in the settings of the site, then come back." xml:space="preserve"><value>Ihr Browser blockiert Benachrichtigungen für diese Seite. Erlauben Sie sie in den Einstellungen der Seite und kommen Sie dann zurück.</value></data>
   <data name="Your DNS provider needs these records when mail arrives here directly." xml:space="preserve"><value>Diese Einträge braucht Ihr DNS-Anbieter, wenn E-Mails direkt hier ankommen.</value></data>
   <data name="Your e-mail address (optional)" xml:space="preserve"><value>Ihre E-Mail-Adresse (optional)</value></data>
+  <data name="Your e-mail address belongs to another company here. Ask its administrator to add you." xml:space="preserve"><value>Ihre E-Mail-Adresse gehört hier zu einer anderen Firma. Bitten Sie deren Administrator, Sie hinzuzufügen.</value></data>
   <data name="Your e-mail address is not confirmed at MatIdentity yet. Confirm it there." xml:space="preserve"><value>Ihre E-Mail-Adresse ist bei MatIdentity noch nicht bestätigt. Bestätigen Sie sie dort.</value></data>
   <data name="Your e-mail for signing in was changed" xml:space="preserve"><value>Ihre E-Mail zum Anmelden wurde geändert</value></data>
   <data name="Your inbox is empty." xml:space="preserve"><value>Ihr Posteingang ist leer.</value></data>

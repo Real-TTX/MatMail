@@ -22,6 +22,10 @@
 
         <mm-form-section title='@L["Invitation"]' icon="mail">
             <p>@L["This person gets an invitation. You can create a mailbox once they have accepted."]</p>
+            @if (Model.IsElsewhere)
+            {
+                <p>@L["If this person has no account here yet, the company of their e-mail address has to add them first."]</p>
+            }
             <dl class="mat-kv mm-facts">
                 <dt>@L["E-mail"]</dt>
                 <dd>@Model.Input.Email</dd>

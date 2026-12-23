@@ -59,6 +59,7 @@ public static class SignInPage
         ExternalRefusal.NoAddress => "MatIdentity has no e-mail address of yours. Enter one there.",
         ExternalRefusal.Unconfirmed => "Your e-mail address is not confirmed at MatIdentity yet. Confirm it there.",
         ExternalRefusal.NoCompany => "You do not belong to a company here yet. Ask an administrator for an invitation.",
+        ExternalRefusal.ElsewhereFirst => "Your e-mail address belongs to another company here. Ask its administrator to add you.",
         ExternalRefusal.Disabled => SignInService.NotActiveMessage,
         ExternalRefusal.Several => "Several accounts belong to your address. An administrator has to sort this out.",
         ExternalRefusal.Taken => "Your account is connected with another person of MatIdentity. An administrator can disconnect it.",

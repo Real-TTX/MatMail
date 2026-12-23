@@ -435,6 +435,7 @@ public sealed class IdentityConnectTests(IdentityPlatformFactory site) : IClassF
     [InlineData("noaddress", "MatIdentity has no e-mail address of yours. Enter one there.")]
     [InlineData("unconfirmed", "Your e-mail address is not confirmed at MatIdentity yet. Confirm it there.")]
     [InlineData("nocompany", "You do not belong to a company here yet. Ask an administrator for an invitation.")]
+    [InlineData("elsewherefirst", "Your e-mail address belongs to another company here. Ask its administrator to add you.")]
     [InlineData("disabled", "Your account is not active here. Ask your administrator.")]
     [InlineData("several", "Several accounts belong to your address. An administrator has to sort this out.")]
     [InlineData("taken", "Your account is connected with another person of MatIdentity. An administrator can disconnect it.")]

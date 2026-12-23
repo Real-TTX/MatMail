@@ -5,7 +5,8 @@
 //     (/Mail?company=<id> of a notification, the header of the client) gets the page that says there is no connection.
 //   • Push notifications (Web Push): shown here, a tap opens the message.
 // Nothing else is touched: mail, attachments and every change go to the server as always. Registered by pwa.js as /sw.js?v=<version>:
-// a new release is a new address, so the browser installs it and the old caches go.
+// a new release is a new address, so the browser installs it. What the release before kept goes once this one has everything: whoever closes
+// the app right after an update can open it without a connection all the same.
 "use strict";
 
 const VERSION = new URL(self.location.href).searchParams.get("v") || "dev";
@@ -18,12 +19,7 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil((async () => {
-    for (const name of await caches.keys()) {
-      if (name.startsWith("matmail-") && name !== ASSETS && name !== PAGES) { await caches.delete(name); }
-    }
-    await self.clients.claim();
-  })());
+  event.waitUntil(self.clients.claim());
 });
 
 // The page tells which files it is made of, so the first visit is enough to open the client offline the next time.
@@ -32,22 +28,40 @@ self.addEventListener("message", (event) => {
   if (data.type === "cache-assets" && Array.isArray(data.urls)) {
     event.waitUntil((async () => {
       const cache = await caches.open(ASSETS);
+      let complete = true;
       for (const address of data.urls) {
         const url = new URL(address, self.location.origin);
         if (url.origin !== self.location.origin || !isAsset(url) || await cache.match(url.href)) { continue; }
         try {
           const response = await fetch(url.href);
-          if (response.ok) { await cache.put(url.href, response); }
-        } catch (error) { /* the next visit */ }
+          if (response.ok) { await cache.put(url.href, response); } else { complete = false; }
+        } catch (error) { complete = false; /* the next visit */ }
       }
       // The first visit and the one after an update were loaded without this worker: it has seen neither the mail page nor its data yet.
       if (event.source && isMailPage(new URL(event.source.url))) { await keepMailPage(); }
+      if (complete) { await forgetOlder(); }
     })());
   } else if (data.type === "forget") {
     // Signing out: what the pages cache holds belongs to the person who signed in.
-    event.waitUntil(caches.delete(PAGES));
+    event.waitUntil((async () => {
+      for (const name of await caches.keys()) { if (name.startsWith("matmail-pages-")) { await caches.delete(name); } }
+    })());
   }
 });
+
+/** The caches of the releases before go, unless one of them has the mail page and this release does not have it yet. */
+async function forgetOlder() {
+  const older = (await caches.keys()).filter((name) => name.startsWith("matmail-") && name !== ASSETS && name !== PAGES);
+  const mine = await caches.open(PAGES);
+  const have = await mine.match(MAIL_PAGE) && await mine.match("/api/mail/bootstrap");
+  if (!older.length || (!have && await caches.match(MAIL_PAGE))) { return; }
+  for (const name of older) { await caches.delete(name); }
+}
+
+/** What is kept under the address: by this release, else by one before it. */
+async function lastKept(name, address) {
+  return await (await caches.open(name)).match(address) || caches.match(address);
+}
 
 function isAsset(url) {
   return /^\/(css|js|icons|matui)\//.test(url.pathname);
@@ -83,9 +97,15 @@ async function fromCacheFirst(request) {
   const cache = await caches.open(ASSETS);
   const hit = await cache.match(request);
   if (hit) { return hit; }
-  const response = await fetch(request);
-  if (response.ok) { await cache.put(request, response.clone()); }
-  return response;
+  try {
+    const response = await fetch(request);
+    if (response.ok) { await cache.put(request, response.clone()); }
+    return response;
+  } catch (error) {
+    const older = await caches.match(request);
+    if (!older) { throw error; }
+    return older;
+  }
 }
 
 /** A page: from the network; the mail page also from the last visit when there is no connection. */
@@ -100,7 +120,7 @@ async function page(request, url) {
     return response;
   } catch (error) {
     if (isMail) {
-      const hit = await (await caches.open(PAGES)).match(MAIL_PAGE);
+      const hit = await lastKept(PAGES, MAIL_PAGE);
       const wanted = url.searchParams.get("company");
       if (hit && (!wanted || (await hit.clone().text()).includes('data-company="' + wanted + '"'))) { return hit; }
     }
@@ -116,7 +136,7 @@ async function startupData(request) {
     if (response.ok) { await cache.put(request.url, response.clone()); }
     return response;
   } catch (error) {
-    const hit = await cache.match(request.url);
+    const hit = await lastKept(PAGES, request.url);
     if (!hit) { throw error; }
     const wanted = request.headers.get("X-MatMail-Company");
     const kept = (await hit.clone().json()).company;

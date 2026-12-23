@@ -69,19 +69,19 @@
 
 @if (Model.OtherPorts.Count > 0)
 {
-    <mm-card>
-        <details class="mat-collapse">
-            <summary>@L["Other ports"]<mm-icon name="chevron-down" class="mat-accordion__chev" /></summary>
-            <div class="mat-accordion__body">
+    <details class="mat-collapse">
+        <summary>@L["Other ports"]<mm-icon name="chevron-down" class="mat-accordion__chev" /></summary>
+        <div class="mat-accordion__body">
+            <mm-card>
                 <dl class="mat-kv mm-account">
                     @foreach (var way in Model.OtherPorts)
                     {
                         await Value(way.Protocol, way.Port.ToString(), way.Security);
                     }
                 </dl>
-            </div>
-        </details>
-    </mm-card>
+            </mm-card>
+        </div>
+    </details>
 }
 
 @if (Model.Notes.Count > 0)

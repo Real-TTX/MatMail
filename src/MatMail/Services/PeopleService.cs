@@ -24,7 +24,7 @@ public sealed record PersonRow(
     long Id, string Name, string? AccountName, bool HasEmail, bool IsGuest, IReadOnlyList<RoleLabel> Roles, string? Mailbox, DateTime? LastSignIn, PersonState? State);
 
 /// <summary>What the list of people is asked for.</summary>
-/// <param name="Show">guests | nomailbox | noemail | inactive; anything else: everybody.</param>
+/// <param name="Show">guests | nomailbox | noemail | nofactor | directory | inactive; anything else: everybody.</param>
 /// <param name="Sort">name_desc | lastlogin_desc; anything else: by name.</param>
 /// <param name="Page">Counted from 1; one behind the end is the last one.</param>
 public sealed record PeopleQuery(string? Search = null, long? RoleId = null, string? Show = null, string? Sort = null, int Page = 1, int PageSize = Pager.DefaultPageSize);
@@ -109,6 +109,9 @@ public sealed class PeopleService(MatMailDbContext db, CurrentUser current, Acco
             u.IsGuest ? null : u.LastLoginDate, u.IsGuest ? null : StateOf(u.IsActive, u.LockedUntilDate, u.DirectoryDisabledDate))), count);
     }
 
+    /// <summary>Whether people can come from a directory here.</summary>
+    public Task<bool> HasDirectoryAsync(CancellationToken cancel = default) => db.DirectoryConnections.AnyAsync(cancel);
+
     private IQueryable<User> Filter(IQueryable<User> people, PeopleQuery query, long here)
     {
         if (!string.IsNullOrWhiteSpace(query.Search))
@@ -132,6 +135,10 @@ public sealed class PeopleService(MatMailDbContext db, CurrentUser current, Acco
             // Those who need one: the address of a guest is given by the tenant they come from.
             "noemail" => people.Where(u => u.TenantId == here && u.Email == null && u.IsActive && u.DirectoryDisabledDate == null),
             "inactive" => people.Where(u => u.TenantId == here && (!u.IsActive || u.DirectoryDisabledDate != null)),
+            "directory" => people.Where(u => u.TenantId == here && u.DirectoryId != null),
+
+            // Whoever signs in without a second factor: people of this tenant who can sign in, and every guest, or the list would tell that they cannot.
+            "nofactor" => people.Where(u => (u.TenantId != here || (u.IsActive && u.DirectoryDisabledDate == null)) && !db.UserTotps.Any(t => t.UserId == u.Id && t.ConfirmedDate != null)),
 
             // Those who wait for one. Whoever may not use mail here wants none, and neither does a platform administrator who only looks after things here.
             // Of the people of this tenant only those who can sign in; a guest is there in either case, or the list would tell that they cannot.

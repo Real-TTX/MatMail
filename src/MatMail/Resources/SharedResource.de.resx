@@ -95,7 +95,6 @@
   <data name="{0} already here" xml:space="preserve"><value>{0} schon vorhanden</value></data>
   <data name="{0} and {1} more" xml:space="preserve"><value>{0} und {1} weitere</value></data>
   <data name="{0} answers without an account. People who can sign in: {2}." xml:space="preserve"><value>{0} antwortet ohne Konto. Personen, die sich anmelden können: {2}.</value></data>
-  <data name="{0} answers." xml:space="preserve"><value>{0} antwortet.</value></data>
   <data name="{0} answers. People who can sign in: {3}." xml:space="preserve"><value>{0} antwortet. Personen, die sich anmelden können: {3}.</value></data>
   <data name="{0} app passwords still work." xml:space="preserve"><value>{0} App-Passwörter gelten weiter.</value></data>
   <data name="{0} asks for a code from your phone. Set it up now." xml:space="preserve"><value>{0} verlangt einen Code vom Smartphone. Richten Sie ihn jetzt ein.</value></data>
@@ -115,7 +114,7 @@
   <data name="{0} declined the invitation to the company." xml:space="preserve"><value>{0} hat die Einladung in die Firma abgelehnt.</value></data>
   <data name="{0} deleted at the provider" xml:space="preserve"><value>{0} beim Anbieter gelöscht</value></data>
   <data name="{0} did not answer within {2} seconds." xml:space="preserve"><value>{0} hat nicht innerhalb von {2} Sekunden geantwortet.</value></data>
-  <data name="{0} does not answer." xml:space="preserve"><value>{0} antwortet nicht.</value></data>
+  <data name="{0} does not answer. Until it does, only a password works." xml:space="preserve"><value>{0} antwortet nicht. Bis dahin geht nur die Anmeldung mit Passwort.</value></data>
   <data name="{0} does not offer SMB 2.0.2 to 3.0.2, which MatMail needs." xml:space="preserve"><value>{0} bietet kein SMB 2.0.2 bis 3.0.2 an, das MatMail braucht.</value></data>
   <data name="{0} does not work with POP3. Choose IMAP." xml:space="preserve"><value>{0} funktioniert nicht mit POP3. Wählen Sie IMAP.</value></data>
   <data name="{0} exists already in {1}." xml:space="preserve"><value>{0} gibt es in {1} schon.</value></data>
@@ -449,6 +448,7 @@
   <data name="Change your password in the directory {0}." xml:space="preserve"><value>Ändern Sie Ihr Passwort im Verzeichnis {0}.</value></data>
   <data name="Changing a port or switching a server on or off takes effect after the container is restarted." xml:space="preserve"><value>Das Ändern eines Ports oder das Ein- und Ausschalten eines Servers wird erst nach einem Neustart des Containers wirksam.</value></data>
   <data name="Check" xml:space="preserve"><value>Prüfen</value></data>
+  <data name="Check again" xml:space="preserve"><value>Erneut prüfen</value></data>
   <data name="Check each backup after it was made" xml:space="preserve"><value>Jedes Backup nach dem Erstellen prüfen</value></data>
   <data name="Check every" xml:space="preserve"><value>Prüfen alle</value></data>
   <data name="Check the backup" xml:space="preserve"><value>Backup prüfen</value></data>
@@ -615,6 +615,7 @@
   <data name="DNS" xml:space="preserve"><value>DNS</value></data>
   <data name="Do not apply the rules below this one to a message that fits" xml:space="preserve"><value>Die Regeln unterhalb dieser nicht mehr auf eine passende Nachricht anwenden</value></data>
   <data name="Does {0} belong to {1}?" xml:space="preserve"><value>Gehört {0} zu {1}?</value></data>
+  <data name="Does not answer" xml:space="preserve"><value>Antwortet nicht</value></data>
   <data name="does not contain" xml:space="preserve"><value>enthält nicht</value></data>
   <data name="Doesn't have" xml:space="preserve"><value>Enthält nicht</value></data>
   <data name="Domain" xml:space="preserve"><value>Domäne</value></data>
@@ -748,6 +749,7 @@
   <data name="Forwarding rules are switched off." xml:space="preserve"><value>Weiterleitungen werden ausgeschaltet.</value></data>
   <data name="Forwarding was switched off in the mailbox “{1}”. Rules: {0}." xml:space="preserve"><value>Im Postfach „{1}“ wurde das Weiterleiten ausgeschaltet. Regeln: {0}.</value></data>
   <data name="From" xml:space="preserve"><value>Von</value></data>
+  <data name="From the directory" xml:space="preserve"><value>Aus dem Verzeichnis</value></data>
   <data name="From the group (list of its members)" xml:space="preserve"><value>Bei der Gruppe (Liste ihrer Mitglieder)</value></data>
   <data name="From the person (memberOf)" xml:space="preserve"><value>Bei der Person (memberOf)</value></data>
   <data name="From your authenticator app, or a recovery code." xml:space="preserve"><value>Aus Ihrer Authenticator-App oder ein Wiederherstellungscode.</value></data>
@@ -1011,6 +1013,7 @@
   <data name="Moved to the trash." xml:space="preserve"><value>In den Papierkorb verschoben.</value></data>
   <data name="Moved." xml:space="preserve"><value>Verschoben.</value></data>
   <data name="Moves an old account with all its folders into a mailbox." xml:space="preserve"><value>Zieht ein altes Konto mit allen Ordnern in ein Postfach um.</value></data>
+  <data name="Mr" xml:space="preserve"><value>Herr</value></data>
   <data name="My account" xml:space="preserve"><value>Mein Konto</value></data>
   <data name="My mailbox" xml:space="preserve"><value>Mein Postfach</value></data>
   <data name="Myself" xml:space="preserve"><value>Ich selbst</value></data>
@@ -2039,6 +2042,7 @@
   <data name="Without a mailbox" xml:space="preserve"><value>Ohne Postfach</value></data>
   <data name="Without an e-mail address" xml:space="preserve"><value>Ohne E-Mail-Adresse</value></data>
   <data name="Without it nobody can open the backup." xml:space="preserve"><value>Ohne sie kann niemand das Backup öffnen.</value></data>
+  <data name="Without two-factor authentication" xml:space="preserve"><value>Ohne Zwei-Faktor-Authentifizierung</value></data>
   <data name="Without your phone, each of them lets you in once." xml:space="preserve"><value>Ohne Smartphone kommen Sie mit jedem davon einmal hinein.</value></data>
   <data name="Wrong password for {0}." xml:space="preserve"><value>Falsches Passwort für {0}.</value></data>
   <data name="Yes" xml:space="preserve"><value>Ja</value></data>

@@ -8,14 +8,19 @@
 }
 
 <mm-card title="MatIdentity" icon="key">
-    @if (Model.State == IdentityState.Connected)
+    @if (Model.IsSetUp)
     {
         <div class="mat-stack">
-            <div class="mm-step">
+            @if (Model.State == IdentityState.Connected)
+            {
                 <span class="mm-state"><mm-icon name="check-circle" /><strong>@string.Format(L["Connected with {0}."].Value, Model.IdentityName)</strong></span>
-                <form method="post" asp-page-handler="Check"><mm-button variant="secondary" small="true" icon="refresh">@L["Check"]</mm-button></form>
-            </div>
-            <p class="mat-m-0">@L["Everybody signs in with MatIdentity or with a password."] @L["MatIdentity can also set the roles."]</p>
+                <p class="mat-m-0">@L["Everybody signs in with MatIdentity or with a password."] @L["MatIdentity can also set the roles."]</p>
+            }
+            else
+            {
+                <mm-alert kind="warn">@string.Format(L["{0} does not answer. Until it does, only a password works."].Value, Model.IdentityName)</mm-alert>
+                <div><mm-button variant="secondary" small="true" href="/Platform/Connections" icon="refresh">@L["Check again"]</mm-button></div>
+            }
             <div class="mm-step">
                 <span>@string.Format(L["Connected people: {0} of {1}"].Value, Model.View.Connected, Model.View.People)</span>
                 @if (Model.View.Connected > 0)
@@ -57,7 +62,7 @@
     }
 </mm-card>
 
-@if (Model.State == IdentityState.Connected)
+@if (Model.IsSetUp)
 {
     <mm-form>
         <mm-form-section title='@L["New people through MatIdentity"]' icon="user-plus">

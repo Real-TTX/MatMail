@@ -1,12 +1,11 @@
 using MatMail.Configuration;
 using MatMail.Services;
-using MatPlatform;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace MatMail.Pages.Platform;
 
 /// <summary>The start page of the platform: every tenant with what is in it (<see cref="PlatformListService.TenantsAsync"/>), and the server.</summary>
-public class IndexModel(PlatformListService lists, AppConfig config, CertificateProvider certificates, MatPlatformSettings platform) : PageModel
+public class IndexModel(PlatformListService lists, AppConfig config, CertificateProvider certificates, NewPeopleService newPeople) : PageModel
 {
     public IReadOnlyList<PlatformTenantRow> Rows { get; private set; } = Array.Empty<PlatformTenantRow>();
 
@@ -19,12 +18,14 @@ public class IndexModel(PlatformListService lists, AppConfig config, Certificate
 
     public CertificateInfo? Certificate => certificates.Describe();
 
-    public bool IdentityConnected => platform is { IdentityEnabled: true, ClientSecret: not null };
+    public IdentityState Identity { get; private set; }
 
     public async Task OnGetAsync()
     {
+        Task<IdentityState> identity = newPeople.StateAsync(HttpContext.RequestAborted);   // MatIdentity may take its time: it is asked meanwhile
         Rows = await lists.TenantsAsync(HttpContext.RequestAborted);
         Backup = await lists.BackupStateAsync(HttpContext.RequestAborted);
         DomainsToConfirm = await lists.DomainsToConfirmAsync(HttpContext.RequestAborted);
+        Identity = await identity;
     }
 }

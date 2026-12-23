@@ -57,7 +57,11 @@ public class ImportModel(MatMailDbContext db, DirectoryService directories, Dire
     }
 
     /// <param name="Here">The name of the local user the person would be switched to.</param>
-    public sealed record PersonRow(DirectoryUser Person, PersonState State, string? Here = null);
+    public sealed record PersonRow(DirectoryUser Person, PersonState State, string? Here = null)
+    {
+        /// <summary>That name when it is another one than in the directory: then it is worth a look.</summary>
+        public string? OtherName => Here == Person.DisplayName ? null : Here;
+    }
 
     public class ImportInput
     {

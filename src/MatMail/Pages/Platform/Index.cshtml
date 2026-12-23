@@ -53,7 +53,9 @@
         }
         <dl class="mat-kv mm-kv-short">
             <dt>@L["MatIdentity"]</dt>
-            <dd><a href="/Platform/Connections">@(Model.IdentityConnected ? L["Connected"] : L["Not connected"])</a></dd>
+            <dd>
+                <a href="/Platform/Connections">@if (Model.Identity == IdentityState.Silent) { <mm-badge kind="danger">@L["Does not answer"]</mm-badge> } else { @(Model.Identity == IdentityState.Connected ? L["Connected"] : L["Not connected"]) }</a>
+            </dd>
             <dt>@L["Backup"]</dt>
             <dd>
                 @if (Model.Backup.Plans == 0)

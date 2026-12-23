@@ -561,6 +561,7 @@ public sealed class ConnectedPagesTests(IdentityPlatformFactory site) : IClassFi
         string text = await PageDriver.TextAsync(admin, Page);
         Assert.Contains("Connected with identity.test.", text);
         Assert.Contains("Everybody signs in with MatIdentity or with a password.", text);
+        Assert.Contains("MatIdentity Connected", await PageDriver.TextAsync(admin, "/Platform"));
         Assert.Contains("Connected people: 0 of 1", text);
         Assert.DoesNotContain(Warning, text);   // there is only one company: that is where they go
         Assert.DoesNotContain("The secret is missing.", text);
@@ -600,12 +601,29 @@ public sealed class ConnectedPagesTests(IdentityPlatformFactory site) : IClassFi
     }
 
     [DbFact]
-    public async Task Check_says_whether_it_answers()
+    public async Task A_MatIdentity_that_does_not_answer_is_not_called_connected()
     {
         HttpClient admin = await _pages.SignedInAsync();
-        HttpResponseMessage asked = await PageDriver.SubmitAsync(admin, Page, "handler=Check");
-        Assert.Equal((HttpStatusCode.Redirect, Page), (asked.StatusCode, asked.Headers.Location?.OriginalString));
-        Assert.Contains("identity.test does not answer.", await PageDriver.TextAsync(admin, Page));   // there is no such server
+        site.IdentityAnswers = false;
+        try
+        {
+            string text = await PageDriver.TextAsync(admin, Page);
+            Assert.Contains("identity.test does not answer. Until it does, only a password works.", text);
+            Assert.DoesNotContain("Connected with", text);
+            Assert.DoesNotContain("Everybody signs in with MatIdentity", text);
+            Assert.Contains("Company for new people", text);   // what is set stays within reach
+            Assert.Contains("MatIdentity Does not answer", await PageDriver.TextAsync(admin, "/Platform"));
+
+            // the page after an error says it as well
+            HttpResponseMessage nothing = await PageDriver.SubmitAsync(admin, Page, TheForm, null, ("Company", string.Empty));
+            Assert.Contains("identity.test does not answer.", PageDriver.TextOf(await nothing.Content.ReadAsStringAsync()));
+        }
+        finally
+        {
+            site.IdentityAnswers = true;
+        }
+
+        Assert.Contains("Connected with identity.test.", await PageDriver.TextAsync(admin, Page));
     }
 
     private Task<NewPeopleView> ViewAsync() => _pages.WorkAsync(async (services, _) => (await services.GetRequiredService<NewPeopleService>().GetAsync())!);

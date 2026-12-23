@@ -430,7 +430,7 @@ public sealed class FieldTagHelper(IHtmlGenerator generator, IStringLocalizer<Sh
         string tenant = ViewContext.HttpContext.User.FindFirst(AppClaims.TenantName)?.Value ?? "Example GmbH";
         var sample = new Dictionary<string, string>
         {
-            ["FullName"] = "Dr. Max Mustermann", ["Salutation"] = "Mr", ["Title"] = "Dr.", ["FirstName"] = "Max", ["LastName"] = "Mustermann",
+            ["FullName"] = "Dr. Max Mustermann", ["Salutation"] = l["Mr"].Value, ["Title"] = "Dr.", ["FirstName"] = "Max", ["LastName"] = "Mustermann",
             ["DisplayName"] = "Max Mustermann", ["Email"] = "max@example.com", ["JobTitle"] = l["Managing director"].Value, ["Department"] = l["Management"].Value,
             ["Phone"] = "+49 123 456789", ["Mobile"] = "+49 170 1234567", ["Fax"] = "+49 123 456780", ["Website"] = "https://www.example.com", ["Tenant"] = tenant,
         };

@@ -8,18 +8,7 @@ using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Platform.Connections;
 
-public enum IdentityState
-{
-    /// <summary>There is no address of MatIdentity.</summary>
-    Off,
-
-    /// <summary>There is one, but MatIdentity would refuse MatMail: the secret is not set.</summary>
-    NoSecret,
-
-    Connected,
-}
-
-/// <summary>The connection with MatIdentity: whether there is one, how to make one, who is connected and where new people go.</summary>
+/// <summary>The connection with MatIdentity: whether there is one and it works, how to make one, who is connected and where new people go.</summary>
 public class IndexModel(NewPeopleService newPeople, WebAddress address, MatPlatformSettings platform, IStringLocalizer<SharedResource> l) : PageModel
 {
     /// <summary>The choice "nobody without an invitation". The empty value is no choice at all.</summary>
@@ -32,7 +21,11 @@ public class IndexModel(NewPeopleService newPeople, WebAddress address, MatPlatf
     [BindProperty]
     public List<long> Domains { get; set; } = [];
 
-    public IdentityState State => !platform.IdentityEnabled ? IdentityState.Off : platform.ClientSecret is null ? IdentityState.NoSecret : IdentityState.Connected;
+    /// <summary>Asked whenever the page is drawn.</summary>
+    public IdentityState State { get; private set; }
+
+    /// <summary>MatMail has all it needs for MatIdentity, whether that one answers or not.</summary>
+    public bool IsSetUp => State is IdentityState.Connected or IdentityState.Silent;
 
     /// <summary>The name of the server of MatIdentity, as people know it from the address line.</summary>
     public string IdentityName => Uri.TryCreate(platform.Authority, UriKind.Absolute, out Uri? uri) ? uri.Authority : platform.Authority ?? string.Empty;
@@ -79,17 +72,11 @@ public class IndexModel(NewPeopleService newPeople, WebAddress address, MatPlatf
         return RedirectToPage();
     }
 
-    public async Task<IActionResult> OnPostCheckAsync()
-    {
-        bool answers = await newPeople.AnswersAsync(HttpContext.RequestAborted);
-        this.Notify(answers, string.Format(l[answers ? "{0} answers." : "{0} does not answer."].Value, IdentityName));
-        return RedirectToPage();
-    }
-
     private static string IdOf(long? id) => id?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
 
     private async Task LoadAsync()
     {
+        State = await newPeople.StateAsync(HttpContext.RequestAborted);
         View = await newPeople.GetAsync(HttpContext.RequestAborted) ?? View;
         ReturnAddress = await address.ForLinksAsync(HttpContext.RequestAborted) + MatIdentitySignIn.CallbackPath;
 

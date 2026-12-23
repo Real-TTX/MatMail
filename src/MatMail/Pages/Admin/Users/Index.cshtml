@@ -15,6 +15,8 @@
             <option value="guests">@L["Guests"]</option>
             <option value="nomailbox">@L["Without a mailbox"]</option>
             <option value="noemail">@L["Without an e-mail address"]</option>
+            <option value="nofactor">@L["Without two-factor authentication"]</option>
+            @if (Model.HasDirectory) { <option value="directory">@L["From the directory"]</option> }
             <option value="inactive">@L["Inactive"]</option>
         </mm-toolbar-select>
         <mm-toolbar-select name="RoleId" label='@L["Role"]' value="@Model.RoleId?.ToString()">

@@ -45,6 +45,9 @@ public class PlatformFactory : WebApplicationFactory<Program>
     private readonly string? _authority;
     private readonly bool _reachable;
 
+    /// <summary>Off: the stand-in MatIdentity does not answer when it is asked whether it is there. The sign-in goes on with its fixed configuration.</summary>
+    public bool IdentityAnswers { get; set; } = true;
+
     public PlatformFactory()
         : this(withKey: true, authority: null)
     {
@@ -107,6 +110,7 @@ public class PlatformFactory : WebApplicationFactory<Program>
                 {
                     options.Configuration = configuration;
                     options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(configuration);
+                    options.Backchannel = new HttpClient(new StandInIdentity(this));
                 });
                 services.PostConfigure<JwtBearerOptions>(MatApiAccess.BearerScheme, options =>
                 {
@@ -115,6 +119,14 @@ public class PlatformFactory : WebApplicationFactory<Program>
                 });
             });
         }
+    }
+
+    private sealed class StandInIdentity(PlatformFactory site) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => site.IdentityAnswers
+                ? Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent($$"""{"authorization_endpoint":"{{site._authority}}/connect/authorize"}""") })
+                : Task.FromException<HttpResponseMessage>(new HttpRequestException("refused"));
     }
 
     /// <summary>A client that keeps cookies and does not follow redirects (the tests look at each step).</summary>

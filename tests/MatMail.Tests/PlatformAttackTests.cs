@@ -52,7 +52,7 @@ public sealed class PlatformAttackTests(PlatformFactory site) : IClassFixture<Pl
     public async Task Every_page_and_every_button_of_the_platform_is_closed_to_whoever_administers_only_a_company()
     {
         List<(string Method, string Url)> calls = await CallsAsync();
-        foreach (string known in new[] { $"{EditPage}?handler=Delete", "/Platform/Administrators?handler=Revoke", "/Platform/Connections?handler=Check", "/Platform/Domains?handler=Confirm" })
+        foreach (string known in new[] { $"{EditPage}?handler=Delete", "/Platform/Administrators?handler=Revoke", "/Platform/Connections", "/Platform/Domains?handler=Confirm" })
         {
             Assert.Contains(("POST", known), calls);
         }

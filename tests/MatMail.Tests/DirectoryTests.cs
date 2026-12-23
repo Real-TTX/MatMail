@@ -1831,12 +1831,14 @@ public sealed class DirectoryPagesTests(PlatformFactory site) : IClassFixture<Pl
         using WebApplicationFactory<Program> app = site.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<IDirectoryClientFactory>(directory)));
         directory.AddPerson("jdoe", "Jana Doe", "jana@example.test");
         directory.AddPerson("fry", "Philip Fry", "fry@example.test");
+        directory.AddPerson("pat", "Pat Smith", "pat@example.test");
         long id;
         using (IServiceScope scope = app.Services.CreateScope())
         {
             scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAsSystem();
             var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
             User admin = await db.Users.SingleAsync(u => u.IsSystemAdmin);
+            db.Users.Add(new User { TenantId = admin.TenantId, Username = "pat", DisplayName = "Pat Smith", PasswordHash = "x" });
             var dir = new DirectoryConnection { TenantId = admin.TenantId, Name = "Office directory", Host = "ldap.example.test", BaseDn = FakeDirectory.People, LoginAttribute = "uid", DisplayNameAttribute = "cn", EmailAttribute = "mail" };
             db.DirectoryConnections.Add(dir);
             await db.SaveChangesAsync();
@@ -1855,6 +1857,12 @@ public sealed class DirectoryPagesTests(PlatformFactory site) : IClassFixture<Pl
 
         string import = await browser.GetStringAsync($"/Admin/Directories/Import?id={id}");
         Assert.Single(Regex.Matches(import, "There is already a person with this address"));   // Jana, not Fry
+
+        // the name of the person here stands beside it when it is another one than in the directory
+        string text = PageDriver.TextOf(import);
+        Assert.Contains("Company administrator – There is already a person with this address.", text);
+        Assert.Contains("Pat Smith pat@example.test pat Has a password here", text);
+        Assert.Single(Regex.Matches(text, "Pat Smith"));
         Assert.Contains("same username or address", import);
 
         string edit = await browser.GetStringAsync($"/Admin/Directories/Edit?id={id}");

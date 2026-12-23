@@ -10,6 +10,21 @@ using Microsoft.Extensions.Options;
 
 namespace MatMail.Services;
 
+/// <summary>How it stands with MatIdentity.</summary>
+public enum IdentityState
+{
+    /// <summary>There is no address of MatIdentity.</summary>
+    Off,
+
+    /// <summary>There is one, but MatIdentity would refuse MatMail: the secret is not set.</summary>
+    NoSecret,
+
+    /// <summary>Everything is set, but no MatIdentity answers there.</summary>
+    Silent,
+
+    Connected,
+}
+
 public enum PlacementKind
 {
     /// <summary>The person belongs into this tenant.</summary>
@@ -58,7 +73,8 @@ public sealed record NewPeopleView(
 /// belongs to somebody or to another tenant is never placed: the check is the one of every new account (<see cref="AccountNames.CheckEmailAsync"/>).
 /// </summary>
 public sealed class NewPeopleService(
-    MatMailDbContext db, AccountNames names, DomainService domains, CurrentUser current, SessionCache cache, ActivityLogger log, IOptionsMonitor<OpenIdConnectOptions>? identity = null)
+    MatMailDbContext db, AccountNames names, DomainService domains, CurrentUser current, SessionCache cache, ActivityLogger log,
+    IOptionsMonitor<OpenIdConnectOptions>? identity = null, MatPlatformSettings? platform = null)
 {
     /// <summary>The value of the setting for "nobody comes in without an invitation".</summary>
     private const string Nobody = "0";
@@ -180,6 +196,12 @@ public sealed class NewPeopleService(
         await log.InfoAsync(ActivityCategory.System, "Where new people of MatIdentity go was changed", userId: current.UserId);
         return null;
     }
+
+    /// <summary>How it stands with MatIdentity now. It is asked: when nobody answers there, this takes three seconds.</summary>
+    public async Task<IdentityState> StateAsync(CancellationToken cancel = default)
+        => platform is not { IdentityEnabled: true } ? IdentityState.Off
+            : platform.ClientSecret is null ? IdentityState.NoSecret
+            : await AnswersAsync(cancel) ? IdentityState.Connected : IdentityState.Silent;
 
     /// <summary>Whether MatIdentity answers now. False as well when it is not configured, and when something else answers there: a web page is no sign-in.</summary>
     public async Task<bool> AnswersAsync(CancellationToken cancel = default)

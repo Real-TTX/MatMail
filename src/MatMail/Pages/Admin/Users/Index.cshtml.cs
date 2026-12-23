@@ -13,7 +13,7 @@ public class IndexModel(PeopleService people, MembershipService memberships) : P
     [BindProperty(SupportsGet = true)]
     public long? RoleId { get; set; }
 
-    /// <summary>guests | nomailbox | noemail | inactive; the dashboard links here with it.</summary>
+    /// <summary>guests | nomailbox | noemail | nofactor | directory | inactive; the dashboard links here with it.</summary>
     [BindProperty(SupportsGet = true)]
     public string? Show { get; set; }
 
@@ -28,12 +28,14 @@ public class IndexModel(PeopleService people, MembershipService memberships) : P
     public int TotalPages => Math.Max(1, (Count + Pager.DefaultPageSize - 1) / Pager.DefaultPageSize);
     public IReadOnlyList<RoleChoice> Roles { get; private set; } = [];
     public int OpenInvitations { get; private set; }
+    public bool HasDirectory { get; private set; }
 
     public async Task OnGetAsync()
     {
         (People, Count) = await people.ListAsync(new PeopleQuery(Search, RoleId, Show, Sort, PageNumber), HttpContext.RequestAborted);
         PageNumber = Math.Clamp(PageNumber, 1, TotalPages);
         Roles = await people.ListRolesAsync(HttpContext.RequestAborted);
+        HasDirectory = await people.HasDirectoryAsync(HttpContext.RequestAborted);
         OpenInvitations = InvitationsModel.CountOpen(await memberships.ListInvitationsAsync());
     }
 }

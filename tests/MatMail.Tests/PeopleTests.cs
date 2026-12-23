@@ -454,6 +454,30 @@ public class PeopleTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task The_list_finds_who_has_no_second_factor_and_who_comes_from_the_directory()
+    {
+        User guest = await GuestAsync(), nora = await _host.CreateUserAsync(_a, "nora"), gone = await _host.CreateUserAsync(_a, "gone");
+        Assert.False(await AskAsync(s => s.HasDirectoryAsync()));
+        await _host.WriteAsync(async db =>
+        {
+            DirectoryConnection office = new() { TenantId = _a, Name = "Office", Host = "ldap.example.test" }, theirs = new() { TenantId = _b, Name = "Theirs", Host = "ldap.example.org" };
+            db.DirectoryConnections.AddRange(office, theirs);
+            await db.SaveChangesAsync();
+            await db.Users.Where(u => u.Id == nora.Id || u.Id == gone.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.DirectoryId, office.Id));
+            await db.Users.Where(u => u.Id == gone.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.DirectoryDisabledDate, DateTime.UtcNow));
+            await db.Users.Where(u => u.Id == guest.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.DirectoryId, theirs.Id).SetProperty(u => u.IsActive, false));
+            db.UserTotps.AddRange(
+                new UserTotp { UserId = _seed.Alice.Id, Secret = "secret", ConfirmedDate = DateTime.UtcNow },
+                new UserTotp { UserId = _seed.Bob.Id, Secret = "secret" });   // begun and never finished
+        });
+
+        // whoever cannot sign in needs none; that a guest cannot is the business of their company, and so is their directory
+        Assert.True(await AskAsync(s => s.HasDirectoryAsync()));
+        Assert.Equal(["admin", "Bob", "Gina Guest", "nora"], (await NamesAsync(new PeopleQuery(Show: "nofactor"))).Order(StringComparer.OrdinalIgnoreCase));
+        Assert.Equal(["gone", "nora"], await NamesAsync(new PeopleQuery(Show: "directory")));
+    }
+
+    [DbFact]
     public async Task The_page_of_a_guest_tells_nothing_of_home()
     {
         User guest = await GuestAsync();

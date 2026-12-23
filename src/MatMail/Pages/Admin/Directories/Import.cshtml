@@ -54,11 +54,11 @@
                                 break;
                             case MatMail.Pages.Admin.Directories.ImportModel.PersonState.Local:
                                 <mm-badge kind="info">@L["Has a password here"]</mm-badge>
-                                <small class="mat-muted">@row.Here</small>
+                                @if (row.OtherName is { } name) { <small class="mat-muted">@name</small> }
                                 break;
                             case MatMail.Pages.Admin.Directories.ImportModel.PersonState.SameAddress:
                                 <mm-badge kind="info">@L["Has a password here"]</mm-badge>
-                                <small class="mat-muted">@row.Here – @L["There is already a person with this address."]</small>
+                                <small class="mat-muted">@(row.OtherName is { } known ? known + " – " : null)@L["There is already a person with this address."]</small>
                                 break;
                             case MatMail.Pages.Admin.Directories.ImportModel.PersonState.Taken:
                                 <mm-badge kind="warn">@L["Username taken"]</mm-badge>

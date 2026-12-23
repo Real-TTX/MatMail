@@ -99,6 +99,7 @@
   <data name="{0} app passwords still work." xml:space="preserve"><value>{0} App-Passwörter gelten weiter.</value></data>
   <data name="{0} asks for a code from your phone. Set it up now." xml:space="preserve"><value>{0} verlangt einen Code vom Smartphone. Richten Sie ihn jetzt ein.</value></data>
   <data name="{0} attachment(s)" xml:space="preserve"><value>{0} Anhang/Anhänge</value></data>
+  <data name="{0} attachments" xml:space="preserve"><value>{0} Anhänge</value></data>
   <data name="{0} belongs to no company here" xml:space="preserve"><value>{0} gehört hier zu keiner Firma</value></data>
   <data name="{0} blocked" xml:space="preserve"><value>{0} gesperrt</value></data>
   <data name="{0} can sign in again: the directory {1} lets them in." xml:space="preserve"><value>{0} kann sich wieder anmelden: Das Verzeichnis {1} lässt die Anmeldung zu.</value></data>
@@ -117,6 +118,7 @@
   <data name="{0} does not answer. Until it does, only a password works." xml:space="preserve"><value>{0} antwortet nicht. Bis dahin geht nur die Anmeldung mit Passwort.</value></data>
   <data name="{0} does not offer SMB 2.0.2 to 3.0.2, which MatMail needs." xml:space="preserve"><value>{0} bietet kein SMB 2.0.2 bis 3.0.2 an, das MatMail braucht.</value></data>
   <data name="{0} does not work with POP3. Choose IMAP." xml:space="preserve"><value>{0} funktioniert nicht mit POP3. Wählen Sie IMAP.</value></data>
+  <data name="{0} drafts saved." xml:space="preserve"><value>{0} Entwürfe gespeichert.</value></data>
   <data name="{0} exists already in {1}." xml:space="preserve"><value>{0} gibt es in {1} schon.</value></data>
   <data name="{0} exists already on the share." xml:space="preserve"><value>{0} gibt es auf der Freigabe schon.</value></data>
   <data name="{0} failing" xml:space="preserve"><value>{0} fehlerhaft</value></data>
@@ -154,6 +156,7 @@
   <data name="{0} message(s) sent or saved." xml:space="preserve"><value>{0} Nachricht(en) gesendet oder gespeichert.</value></data>
   <data name="{0} messages" xml:space="preserve"><value>{0} Nachrichten</value></data>
   <data name="{0} messages are tried again now." xml:space="preserve"><value>{0} Nachrichten werden jetzt erneut versucht.</value></data>
+  <data name="{0} messages sent." xml:space="preserve"><value>{0} Nachrichten gesendet.</value></data>
   <data name="{0} messages were removed from the list." xml:space="preserve"><value>{0} Nachrichten wurden aus der Liste entfernt.</value></data>
   <data name="{0} new messages" xml:space="preserve"><value>{0} neue Nachrichten</value></data>
   <data name="{0} new messages." xml:space="preserve"><value>{0} neue Nachrichten.</value></data>
@@ -217,8 +220,10 @@
   <data name="*@{0} catches every address of the domain that has no mailbox." xml:space="preserve"><value>*@{0} fängt jede Adresse der Domäne ab, die kein Postfach hat.</value></data>
   <data name="0 = do not record." xml:space="preserve"><value>0 = nicht aufzeichnen.</value></data>
   <data name="0 = keep." xml:space="preserve"><value>0 = behalten.</value></data>
+  <data name="1 attachment" xml:space="preserve"><value>1 Anhang</value></data>
   <data name="1 day" xml:space="preserve"><value>1 Tag</value></data>
   <data name="1 mark changed" xml:space="preserve"><value>1 Kennzeichen geändert</value></data>
+  <data name="1 message" xml:space="preserve"><value>1 Nachricht</value></data>
   <data name="1 month" xml:space="preserve"><value>1 Monat</value></data>
   <data name="1 new message" xml:space="preserve"><value>1 neue Nachricht</value></data>
   <data name="1 new message." xml:space="preserve"><value>1 neue Nachricht.</value></data>
@@ -355,6 +360,7 @@
   <data name="All other sessions were ended." xml:space="preserve"><value>Alle anderen Sitzungen wurden beendet.</value></data>
   <data name="All roles" xml:space="preserve"><value>Alle Rollen</value></data>
   <data name="All schedules are switched off: nothing is backed up." xml:space="preserve"><value>Alle Zeitpläne sind ausgeschaltet: Es wird nichts gesichert.</value></data>
+  <data name="Already read" xml:space="preserve"><value>Gelesen</value></data>
   <data name="Also add it to mail from mail programs" xml:space="preserve"><value>Auch bei E-Mails aus Mailprogrammen hinzufügen</value></data>
   <data name="Also change folders and rules." xml:space="preserve"><value>Auch Ordner und Regeln ändern.</value></data>
   <data name="Also delete the mailbox with all messages" xml:space="preserve"><value>Auch das Postfach mit allen Nachrichten löschen</value></data>
@@ -556,6 +562,7 @@
   <data name="Default order" xml:space="preserve"><value>Standardreihenfolge</value></data>
   <data name="Defaults for new people" xml:space="preserve"><value>Vorgaben für neue Personen</value></data>
   <data name="Delete" xml:space="preserve"><value>Löschen</value></data>
+  <data name="Delete {0} messages for good? This cannot be undone." xml:space="preserve"><value>{0} Nachrichten endgültig löschen? Das lässt sich nicht rückgängig machen.</value></data>
   <data name="Delete {0} with all people, mailboxes and messages? This cannot be undone." xml:space="preserve"><value>{0} mit allen Personen, Postfächern und Nachrichten löschen? Das lässt sich nicht rückgängig machen.</value></data>
   <data name="Delete {0}?" xml:space="preserve"><value>{0} löschen?</value></data>
   <data name="Delete {0}? The backups in it stay." xml:space="preserve"><value>{0} löschen? Die Backups darin bleiben erhalten.</value></data>
@@ -574,6 +581,7 @@
   <data name="Delete this folder with its subfolders and all their messages?" xml:space="preserve"><value>Diesen Ordner mit seinen Unterordnern und allen darin enthaltenen Nachrichten löschen?</value></data>
   <data name="Delete this mailbox with all its folders and messages? This cannot be undone." xml:space="preserve"><value>Dieses Postfach mit allen Ordnern und Nachrichten löschen? Das lässt sich nicht rückgängig machen.</value></data>
   <data name="Delete this message for good?" xml:space="preserve"><value>Diese Nachricht endgültig löschen?</value></data>
+  <data name="Delete this message for good? This cannot be undone." xml:space="preserve"><value>Diese Nachricht endgültig löschen? Das lässt sich nicht rückgängig machen.</value></data>
   <data name="Delete this message from the queue?" xml:space="preserve"><value>Diese Nachricht aus der Warteschlange löschen?</value></data>
   <data name="Delete this message? It is not sent then." xml:space="preserve"><value>Diese Nachricht löschen? Sie wird dann nicht gesendet.</value></data>
   <data name="Delete this role?" xml:space="preserve"><value>Diese Rolle löschen?</value></data>
@@ -603,6 +611,7 @@
   <data name="directly" xml:space="preserve"><value>direkt</value></data>
   <data name="Directories" xml:space="preserve"><value>Verzeichnisse</value></data>
   <data name="Directory" xml:space="preserve"><value>Verzeichnis</value></data>
+  <data name="Discard" xml:space="preserve"><value>Verwerfen</value></data>
   <data name="Discard draft" xml:space="preserve"><value>Entwurf verwerfen</value></data>
   <data name="Discard this message?" xml:space="preserve"><value>Diese Nachricht verwerfen?</value></data>
   <data name="Disconnect" xml:space="preserve"><value>Trennen</value></data>
@@ -626,6 +635,7 @@
   <data name="Download" xml:space="preserve"><value>Herunterladen</value></data>
   <data name="Download a backup" xml:space="preserve"><value>Backup herunterladen</value></data>
   <data name="Download message (.eml)" xml:space="preserve"><value>Nachricht herunterladen (.eml)</value></data>
+  <data name="Draft" xml:space="preserve"><value>Entwurf</value></data>
   <data name="Draft kept on this device. It is saved on the server as soon as you are back online." xml:space="preserve"><value>Entwurf auf diesem Gerät aufbewahrt. Er wird auf dem Server gespeichert, sobald Sie wieder online sind.</value></data>
   <data name="Draft saved." xml:space="preserve"><value>Entwurf gespeichert.</value></data>
   <data name="Draft, not saved on the server yet" xml:space="preserve"><value>Entwurf, noch nicht auf dem Server gespeichert</value></data>
@@ -723,6 +733,7 @@
   <data name="Fills in the filter and the attributes; you can change them." xml:space="preserve"><value>Füllt Filter und Attribute aus; Sie können sie ändern.</value></data>
   <data name="Filter" xml:space="preserve"><value>Filtern</value></data>
   <data name="Filters in effect" xml:space="preserve"><value>Aktive Filter</value></data>
+  <data name="Find" xml:space="preserve"><value>Suchen</value></data>
   <data name="Finds the people, e.g. (objectClass=person)." xml:space="preserve"><value>Findet die Personen, z. B. (objectClass=person).</value></data>
   <data name="Fingerprint" xml:space="preserve"><value>Fingerabdruck</value></data>
   <data name="First name" xml:space="preserve"><value>Vorname</value></data>
@@ -820,6 +831,7 @@
   <data name="Indigo" xml:space="preserve"><value>Indigo</value></data>
   <data name="Information" xml:space="preserve"><value>Information</value></data>
   <data name="Input" xml:space="preserve"><value>Eingabe</value></data>
+  <data name="Insert" xml:space="preserve"><value>Einfügen</value></data>
   <data name="Insert picture" xml:space="preserve"><value>Bild einfügen</value></data>
   <data name="Insert placeholder" xml:space="preserve"><value>Platzhalter einfügen</value></data>
   <data name="Inside the data folder, only {0} works." xml:space="preserve"><value>Im Datenordner geht nur {0}.</value></data>
@@ -890,6 +902,7 @@
   <data name="Leave empty to keep the passphrase." xml:space="preserve"><value>Leer lassen, um die Passphrase zu behalten.</value></data>
   <data name="Leave empty to keep the stored password." xml:space="preserve"><value>Leer lassen, um das gespeicherte Passwort zu behalten.</value></data>
   <data name="Leave empty to keep the stored password. It is stored encrypted." xml:space="preserve"><value>Leer lassen, um das gespeicherte Passwort zu behalten. Es wird verschlüsselt gespeichert.</value></data>
+  <data name="Leave full screen" xml:space="preserve"><value>Vollbild verlassen</value></data>
   <data name="Light" xml:space="preserve"><value>Hell</value></data>
   <data name="Link" xml:space="preserve"><value>Link</value></data>
   <data name="List" xml:space="preserve"><value>Liste</value></data>
@@ -1000,14 +1013,17 @@
   <data name="Most people" xml:space="preserve"><value>Meiste Personen</value></data>
   <data name="Most recipients per message" xml:space="preserve"><value>Meiste Empfänger pro Nachricht</value></data>
   <data name="Most storage used" xml:space="preserve"><value>Größter Speicherbedarf</value></data>
+  <data name="Move" xml:space="preserve"><value>Verschieben</value></data>
   <data name="Move down" xml:space="preserve"><value>Nach unten</value></data>
   <data name="Move folder" xml:space="preserve"><value>Ordner verschieben</value></data>
   <data name="Move to" xml:space="preserve"><value>Verschieben nach</value></data>
   <data name="Move to a folder that does not exist any more" xml:space="preserve"><value>In einen Ordner verschieben, den es nicht mehr gibt</value></data>
+  <data name="Move to archive" xml:space="preserve"><value>Archivieren</value></data>
   <data name="Move to folder" xml:space="preserve"><value>In Ordner verschieben</value></data>
   <data name="Move to the folder “{0}”" xml:space="preserve"><value>In den Ordner „{0}“ verschieben</value></data>
   <data name="Move to the trash" xml:space="preserve"><value>In den Papierkorb verschieben</value></data>
   <data name="Move up" xml:space="preserve"><value>Nach oben</value></data>
+  <data name="Moved to “{0}”." xml:space="preserve"><value>Nach „{0}“ verschoben.</value></data>
   <data name="Moved to the archive." xml:space="preserve"><value>Ins Archiv verschoben.</value></data>
   <data name="Moved to the inbox." xml:space="preserve"><value>In den Posteingang verschoben.</value></data>
   <data name="Moved to the trash." xml:space="preserve"><value>In den Papierkorb verschoben.</value></data>
@@ -1324,6 +1340,7 @@
   <data name="Remove the installed certificate and use a self-signed one again?" xml:space="preserve"><value>Das installierte Zertifikat entfernen und wieder ein selbstsigniertes verwenden?</value></data>
   <data name="Remove the right" xml:space="preserve"><value>Recht entziehen</value></data>
   <data name="Remove this address? Mail to it will no longer reach this mailbox." xml:space="preserve"><value>Diese Adresse entfernen? Nachrichten an sie erreichen dieses Postfach dann nicht mehr.</value></data>
+  <data name="Rename" xml:space="preserve"><value>Umbenennen</value></data>
   <data name="Rename folder" xml:space="preserve"><value>Ordner umbenennen</value></data>
   <data name="Repeat new password" xml:space="preserve"><value>Neues Passwort wiederholen</value></data>
   <data name="Repeat password" xml:space="preserve"><value>Passwort wiederholen</value></data>
@@ -1363,6 +1380,7 @@
   <data name="Save and close" xml:space="preserve"><value>Speichern und schließen</value></data>
   <data name="Save the current state first (recommended)" xml:space="preserve"><value>Zuerst den aktuellen Stand sichern (empfohlen)</value></data>
   <data name="Save to a folder" xml:space="preserve"><value>In einem Ordner speichern</value></data>
+  <data name="Saved to “{0}”." xml:space="preserve"><value>In „{0}“ gespeichert.</value></data>
   <data name="Saved to {0}." xml:space="preserve"><value>In {0} gespeichert.</value></data>
   <data name="Saving the database" xml:space="preserve"><value>Datenbank wird gesichert</value></data>
   <data name="Saving the files" xml:space="preserve"><value>Dateien werden gesichert</value></data>
@@ -1384,6 +1402,7 @@
   <data name="Search name, server or base…" xml:space="preserve"><value>Name, Server oder Basis suchen …</value></data>
   <data name="Search name, username or e-mail…" xml:space="preserve"><value>Name, Benutzername oder E-Mail suchen …</value></data>
   <data name="Search options" xml:space="preserve"><value>Suchoptionen</value></data>
+  <data name="Search results" xml:space="preserve"><value>Suchergebnisse</value></data>
   <data name="Search roles…" xml:space="preserve"><value>Rollen suchen …</value></data>
   <data name="Search rules or networks…" xml:space="preserve"><value>Regeln oder Netzwerke suchen …</value></data>
   <data name="Search schedules or targets…" xml:space="preserve"><value>Zeitpläne oder Ziele suchen …</value></data>
@@ -1481,6 +1500,7 @@
   <data name="Sign-in through MatIdentity refused: {0}." xml:space="preserve"><value>Anmeldung über MatIdentity abgelehnt: {0}.</value></data>
   <data name="Sign-ins from {0} are blocked for {1} minutes after {2} failed attempts." xml:space="preserve"><value>Anmeldungen von {0} sind nach {2} Fehlversuchen für {1} Minuten gesperrt.</value></data>
   <data name="Signature" xml:space="preserve"><value>Signatur</value></data>
+  <data name="Signature: {0}" xml:space="preserve"><value>Signatur: {0}</value></data>
   <data name="Signatures" xml:space="preserve"><value>Signaturen</value></data>
   <data name="Signed in" xml:space="preserve"><value>Angemeldet</value></data>
   <data name="Signed in as" xml:space="preserve"><value>Angemeldet als</value></data>
@@ -1724,6 +1744,7 @@
   <data name="The message has no attachment" xml:space="preserve"><value>Die Nachricht hat keinen Anhang</value></data>
   <data name="The message is too large." xml:space="preserve"><value>Die Nachricht ist zu groß.</value></data>
   <data name="The message is tried again now." xml:space="preserve"><value>Die Nachricht wird jetzt erneut versucht.</value></data>
+  <data name="The message on this page is selected." xml:space="preserve"><value>Die Nachricht auf dieser Seite ist ausgewählt.</value></data>
   <data name="The message was deleted." xml:space="preserve"><value>Die Nachricht wurde gelöscht.</value></data>
   <data name="The message was removed from the list." xml:space="preserve"><value>Die Nachricht wurde aus der Liste entfernt.</value></data>
   <data name="The messages could not be loaded. Try again." xml:space="preserve"><value>Die Nachrichten konnten nicht geladen werden. Versuchen Sie es noch einmal.</value></data>
@@ -2053,6 +2074,7 @@
   <data name="You are in {0} now." xml:space="preserve"><value>Sie sind jetzt in {0}.</value></data>
   <data name="You are not allowed to do this." xml:space="preserve"><value>Das dürfen Sie nicht.</value></data>
   <data name="You are not allowed to open this page." xml:space="preserve"><value>Sie dürfen diese Seite nicht öffnen.</value></data>
+  <data name="You are not allowed to send as {0}. Please check the sender." xml:space="preserve"><value>Mit {0} dürfen Sie nicht senden. Bitte prüfen Sie den Absender.</value></data>
   <data name="You are not allowed to send as this address." xml:space="preserve"><value>Sie dürfen mit dieser Adresse nicht senden.</value></data>
   <data name="You are not allowed to send mail: no sender address is assigned to you." xml:space="preserve"><value>Sie dürfen keine E-Mails senden: Ihnen ist keine Absenderadresse zugewiesen.</value></data>
   <data name="You are offline, so the list cannot be loaded. You can still write messages." xml:space="preserve"><value>Sie sind offline, deshalb kann die Liste nicht geladen werden. Nachrichten schreiben können Sie trotzdem.</value></data>

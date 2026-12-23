@@ -43,6 +43,7 @@
 
     App.handlers.renderFolders = renderFolders;
     App.handlers.reloadList = function () { return loadList(true); };
+    App.handlers.focusBack = focusMain;
     App.handlers.companyLeft = function () { if (events) { events.close(); events = null; } };
     App.handlers.companyBack = companyBack;
 
@@ -78,7 +79,7 @@
       renderFolders();
       var result = e.detail;
       if (result && result.sent + result.saved > 0) {
-        App.toast(T("outboxSent").replace("{0}", result.sent + result.saved));
+        App.outbox.say(result);
         refreshCounts();
         if (!S.messageId) { loadList(true); }
       }
@@ -213,7 +214,7 @@
     showSearchClear();
     renderFolders();
     renderListTitle();
-    if (window.MatMail && window.MatMail.setSidebarOpen) { window.MatMail.setSidebarOpen(false); }
+    App.closeDrawer();
 
     if (h.p || h.m) {
       showReader();
@@ -275,13 +276,31 @@
   function createMailboxUrl() { return "/Admin/Mailboxes/Edit?owner=" + App.boot.user.id; }
 
   function showList() {
+    var wasReading = els.app.classList.contains("is-reading") && nothingFocused();
     els.listPane.hidden = false;
     els.readerPane.hidden = !isSplit();
     els.app.classList.remove("is-reading");
     if (isSplit()) { showPlaceholder(); }
     doc.title = pageTitle();
+    if (wasReading) { focusRow(); }   // back to the row it was opened from
   }
-  function showReader() { els.listPane.hidden = !isSplit(); els.readerPane.hidden = false; els.app.classList.add("is-reading"); }
+
+  function focusRow() { return App.focus(els.list.children[Math.max(0, S.cursor)]); }
+
+  /** What had the focus is gone (a window that was closed): the message that is open, or the row of the list. */
+  function focusMain() { if (!els.app.classList.contains("is-reading") || !App.focus(els.reader)) { focusRow(); } }
+
+  /** The reader has the focus as soon as it takes the place of the list: the arrow keys scroll the message, Tab goes on to its buttons. */
+  function showReader() {
+    var fromList = !isSplit() && nothingFocused();
+    els.listPane.hidden = !isSplit();
+    els.readerPane.hidden = false;
+    els.app.classList.add("is-reading");
+    if (fromList) { App.focus(els.reader); }
+  }
+
+  /** The focus is on nothing, or on something in the two panes: only then it may be moved along (never out of a window that is being written in). */
+  function nothingFocused() { return !doc.activeElement || doc.activeElement === doc.body || els.panes.contains(doc.activeElement); }
 
   // ---------------------------------------------------------------------------------------------
   // Layout: the reading pane of the appearance settings, beside or below the list (wide screens only)
@@ -366,7 +385,7 @@
     var total = 0;
     App.boot.mailboxes.forEach(function (m) { m.folders.forEach(function (f) { if (f.kind === "Inbox" && m.isOwn) { total += f.unread; } }); });
     var folder = currentFolder();
-    return (total ? "(" + total + ") " : "") + (folder ? App.folderLabel(folder) : T("mail")) + " · " + (App.company.hasSeveral() ? App.companyName : "MatMail");
+    return (total ? "(" + total + ") " : "") + (S.query ? T("searchResults") : folder ? App.folderLabel(folder) : T("mail")) + " · " + (App.company.hasSeveral() ? App.companyName : "MatMail");
   }
 
   /** Nobody can write without an address to send from. */
@@ -377,8 +396,8 @@
     var box = currentBox();
     if (!box) { return; }
     var folder = currentFolder();
-    var name = folder ? App.folderLabel(folder) : boxName(box);
-    var whose = box.address || (folder ? boxName(box) : "");
+    var name = S.query ? T("searchResults") : folder ? App.folderLabel(folder) : boxName(box);
+    var whose = box.address || (S.query || folder ? boxName(box) : "");
     els.listTitle.innerHTML = "";
     els.listTitle.setAttribute("title", T("aboutMailbox"));
     els.listTitle.appendChild(App.el("strong", { class: "mail-title__name", text: name }));
@@ -386,18 +405,22 @@
     if (box.access === "Read") { els.listTitle.appendChild(readOnlyBadge()); }
   }
 
+  /** Where a folder is, for somebody with several mailboxes: "Inbox" in the own one, "Info – Inbox" in another one. */
+  function placeOf(box, folder) { return (box.isOwn ? "" : boxName(box) + " – ") + App.folderLabel(folder); }
+
   function boxName(box) { return box.isOwn ? T("myMailbox") : box.type === "Unassigned" ? T("unassigned") : box.name; }
   function readOnlyBadge() { return App.el("span", { class: "mat-tag mail-readonly", text: T("readOnly") }); }
 
   // ---------------------------------------------------------------------------------------------
   // Sidebar: folders per mailbox
   // ---------------------------------------------------------------------------------------------
-  function renderFolders() {
-    if (!App.boot) { return; }
+  function renderFolders() { if (App.boot) { App.redraw(els.folders, drawFolders); } }
+
+  function drawFolders() {
     els.folders.innerHTML = "";
     if (App.outbox.state.count) {
       // What was written without a connection and waits for it: always in sight until it is gone.
-      var waiting = App.el("button", { type: "button", class: "mat-nav__item folder-item folder-item--outbox", title: T("outbox") }, [
+      var waiting = App.el("button", { type: "button", class: "mat-nav__item folder-item folder-item--outbox", "data-key": "outbox" }, [
         App.icon("clock"), App.el("span", { class: "folder-item__name", text: T("outbox") }), App.el("span", { class: "mat-nav__badge mat-nav__badge--warn", text: String(App.outbox.state.count) })
       ]);
       waiting.addEventListener("click", function () { App.outbox.open(); });
@@ -411,7 +434,7 @@
       var title = box.isOwn || box.type === "Unassigned" ? "" : T(box.type === "Shared" ? "sharedMailboxes" : "otherMailboxes");
       if (title && title !== above) { els.folders.appendChild(App.el("div", { class: "mat-nav__group", text: title })); }
       above = title;
-      var group = App.el("div", { class: "folder-group" + (box.type === "Unassigned" && boxes.length > 1 ? " folder-group--apart" : "") });
+      var group = App.el("div", { class: "folder-group" + (box.type === "Unassigned" && boxes.length > 1 ? " folder-group--apart" : ""), "data-key": "box-" + box.id });
       var collapsed = !isUnfolded(box);
 
       // The mailbox is the top of its tree, the parent of its folders: its menu (the three dots, or the right button) has the info,
@@ -527,6 +550,8 @@
     var node = App.el("a", {
       class: "mat-nav__item folder-item" + (active ? " is-active" : "") + (count && folder.kind !== "Drafts" ? " has-unread" : ""),
       href: "#mailbox=" + box.id + "&folder=" + folder.id,
+      "data-key": "folder-" + folder.id,
+      "aria-current": active ? "true" : null,
       title: labelText
     }, [
       App.icon(KIND_ICONS[folder.kind] || "folder"),
@@ -619,7 +644,7 @@
     S.items.forEach(function (i) { byId[i.id] = i; });
     var count = draggedMessages.everything ? S.total : expandRows(ids, byId).length;
     if (count > 1) {
-      var ghost = App.el("div", { class: "drag-ghost", text: T("messagesCount").replace("{0}", String(count)) });
+      var ghost = App.el("div", { class: "drag-ghost", text: App.count("messagesCount", count) });
       doc.body.appendChild(ghost);
       e.dataTransfer.setDragImage(ghost, 14, 14);
       setTimeout(function () { ghost.remove(); }, 0);
@@ -682,6 +707,7 @@
 
   /** Who the mailbox is for, its addresses, and what it takes up – as a bar against its limit when it has one. */
   function showMailboxInfo(box) {
+    App.closeDrawer();
     App.get("/api/mail/mailboxes/" + box.id + "/info").then(function (info) {
       var body = App.el("div", { class: "mailbox-info" });
 
@@ -710,11 +736,11 @@
           list.appendChild(App.el("li", { class: "folder-bars__row" }, [
             App.el("span", { class: "folder-bars__name", text: label, title: label }),
             meter(Math.max(f.bytes ? 2 : 0, Math.round(f.bytes * 100 / largest)), "", label, "folder-bars__track", true),
-            App.el("span", { class: "folder-bars__size mat-mono", text: App.formatSize(f.bytes), title: T("storageMessages").replace("{0}", Number(f.messages).toLocaleString()) })
+            App.el("span", { class: "folder-bars__size mat-mono", text: App.formatSize(f.bytes), title: App.count("messagesCount", f.messages) })
           ]));
         });
         body.appendChild(list);
-        if (info.folders.length > 8) { body.appendChild(App.el("p", { class: "mat-muted", text: T("moreFolders").replace("{0}", String(info.folders.length - 8)) })); }
+        if (info.folders.length > 8) { body.appendChild(App.el("p", { class: "mat-muted", text: App.count("moreFolders", info.folders.length - 8) })); }
       }
 
       var access = App.boot.user.managesMailboxes ? { href: "/Admin/Mailboxes/Access?id=" + box.id, text: T("manageAccess") } : null;
@@ -743,7 +769,7 @@
         App.el("span", { class: "mat-muted", text: T("noLimit") })
       ]));
     }
-    var more = [T("storageMessages").replace("{0}", Number(info.messages).toLocaleString())];
+    var more = [App.count("messagesCount", info.messages)];
     if (info.remoteBytes) { more.push(T("storageRemote").replace("{0}", App.formatSize(info.remoteBytes))); }
     wrap.appendChild(App.el("div", { class: "meter__more mat-muted", text: more.join(" · ") }));
     return wrap;
@@ -789,7 +815,7 @@
 
   function createFolder(box, parent) {
     var title = parent ? T("newSubfolder") + " – " + App.folderLabel(parent) : T("newFolder");
-    App.promptDialog(title, "", T("folderName")).then(function (name) {
+    App.promptDialog(title, "", T("folderName"), T("createFolder")).then(function (name) {
       if (!name) { return; }
       App.post("/api/mail/folders", { mailboxId: box.id, path: name, parentId: parent ? parent.id : null }).then(function () {
         if (parent) { App.remember("matmail-fold-" + parent.id, null); }
@@ -800,7 +826,7 @@
 
   /** Renames the folder where it is; a name with a slash is a path from the top level (which also moves it). */
   function renameFolder(folder) {
-    App.promptDialog(T("renameFolder"), folder.name, T("folderName")).then(function (name) {
+    App.promptDialog(T("renameFolder"), folder.name, T("folderName"), T("rename")).then(function (name) {
       if (!name || name === folder.name) { return; }
       var parentPath = folder.path.length > folder.name.length ? folder.path.slice(0, folder.path.length - folder.name.length) : "";
       var path = name.indexOf("/") >= 0 ? name : parentPath + name;
@@ -809,7 +835,7 @@
   }
 
   function deleteFolder(folder) {
-    App.confirm(T("confirmDeleteFolder"), { danger: true }).then(function (ok) {
+    App.confirm(T("confirmDeleteFolder"), { danger: true, ok: T("delete") }).then(function (ok) {
       if (!ok) { return; }
       App.api("DELETE", "/api/mail/folders/" + folder.id).then(function () {
         if (S.folderId === folder.id) { navigate({ folder: 0, page: 1, m: 0 }); }
@@ -826,7 +852,7 @@
   }
 
   function emptyFolder(folder) {
-    App.confirm(T("confirmEmpty"), { danger: true }).then(function (ok) {
+    App.confirm(T("confirmEmpty"), { danger: true, ok: T("deleteForever") }).then(function (ok) {
       if (!ok) { return; }
       App.post("/api/mail/folders/" + folder.id + "/empty").then(function (result) {
         App.applyCounts(result.counts);
@@ -904,20 +930,23 @@
   function currentFolder() { var hit = App.folder(S.folderId); return hit ? hit.folder : null; }
   function currentBox() { return App.mailbox(S.mailboxId); }
 
-  function renderList() {
+  function renderList() { App.redraw(els.list, drawList, focusRow); }
+
+  function drawList() {
     showNotice("", false);
     els.list.innerHTML = "";
     var folder = currentFolder();
-    var showTo = folder && (folder.kind === "Sent" || folder.kind === "Drafts");
     els.empty.hidden = S.items.length > 0;
     if (!S.items.length) {
       els.emptyText.textContent = S.query ? T("noResults") : folder ? emptyTextFor(folder) : T("nothingHere");
     }
 
     S.items.forEach(function (item, index) {
-      var row = App.el("div", { class: "mail-row" + (item.isRead ? "" : " is-unread") + (S.selected.has(item.id) ? " is-selected" : "") + (index === S.cursor ? " is-cursor" : "") + (isSplit() && item.id === S.messageId ? " is-open" : ""), role: "listitem", "data-id": item.id, tabindex: "-1" });
+      var kind = folder ? folder.kind : item.folderKind;   // a search finds messages of several folders
+      var showTo = kind === "Sent" || kind === "Drafts";
+      var row = App.el("div", { class: "mail-row" + (item.isRead ? "" : " is-unread") + (S.selected.has(item.id) ? " is-selected" : "") + (isSplit() && item.id === S.messageId ? " is-open" : ""), role: "listitem", "data-id": item.id, "data-key": item.id, tabindex: "-1" });
 
-      var check = App.el("input", { type: "checkbox", "aria-label": T("select") });
+      var check = App.el("input", { type: "checkbox", "aria-label": T("select"), tabindex: "-1" });
       check.checked = S.selected.has(item.id);
       check.addEventListener("click", function (e) { e.stopPropagation(); });
       check.addEventListener("change", function () { toggleSelect(item.id, check.checked, row); });
@@ -934,10 +963,12 @@
       if (item.participants && item.participants.length && !showTo) { who = item.participants.join(", "); }
       row.appendChild(App.el("div", { class: "mail-row__from" }, [
         App.el("span", { class: "mail-row__who", text: who }),
-        item.ids && item.ids.length > 1 ? App.el("span", { class: "mail-row__count", text: String(item.ids.length), title: T("messagesCount").replace("{0}", item.ids.length) }) : null
+        item.ids && item.ids.length > 1 ? App.el("span", { class: "mail-row__count", text: String(item.ids.length), title: App.count("messagesCount", item.ids.length) }) : null
       ]));
 
+      var found = folder ? null : App.folder(item.folderId);
       var main = App.el("div", { class: "mail-row__main" }, [
+        found ? App.el("span", { class: "mat-tag mail-row__folder", text: App.folderLabel(found.folder) }) : null,
         App.el("span", { class: "mail-row__subject", text: item.subject || T("noSubject") }),
         item.snippet ? App.el("span", { class: "mail-row__snippet", text: " – " + item.snippet }) : null
       ]);
@@ -948,7 +979,7 @@
 
       var actions = App.el("div", { class: "mail-row__actions" });
       if (box && box.canEdit) {
-        if (folder && folder.kind !== "Archive" && folder.kind !== "Trash") { actions.appendChild(App.iconButton("archive", T("archive"), function (e) { e.stopPropagation(); act("archive", [item.id]); })); }
+        if (folder && folder.kind !== "Archive" && folder.kind !== "Trash") { actions.appendChild(App.iconButton("archive", T("archiveAction"), function (e) { e.stopPropagation(); act("archive", [item.id]); })); }
         actions.appendChild(App.iconButton("trash", T("delete"), function (e) { e.stopPropagation(); act("delete", [item.id]); }));
         actions.appendChild(App.iconButton(item.isRead ? "mail" : "mail-open", item.isRead ? T("markUnread") : T("markRead"), function (e) { e.stopPropagation(); act(item.isRead ? "unread" : "read", [item.id]); }));
       }
@@ -957,9 +988,22 @@
       row.draggable = true;
       row.addEventListener("dragstart", function (e) { dragRow(e, item); });
       row.addEventListener("dragend", endRowDrag);
-      row.addEventListener("click", function () { S.cursor = index; openItem(item); });
-      row.addEventListener("keydown", function (e) { if (e.key === "Enter") { openItem(item); } });
+      row.addEventListener("click", function () { S.cursor = index; markCursor(); openItem(item); });
+      row.addEventListener("focusin", function () { if (S.cursor !== index) { S.cursor = index; markCursor(); } });
       els.list.appendChild(row);
+    });
+    markCursor();
+  }
+
+  /** The list is one stop of the Tab key: the row of the cursor, with its box and its star. The arrow keys, j and k go from row to row. */
+  function markCursor() {
+    var stop = Math.max(0, S.cursor);
+    Array.prototype.forEach.call(els.list.children, function (row, index) {
+      row.classList.toggle("is-cursor", index === S.cursor);
+      var value = index === stop ? "0" : "-1";
+      if (row.getAttribute("tabindex") === value) { return; }
+      row.setAttribute("tabindex", value);
+      row.querySelectorAll("input, button.mail-row__star").forEach(function (control) { control.setAttribute("tabindex", value); });
     });
   }
 
@@ -1005,7 +1049,9 @@
   // ---------------------------------------------------------------------------------------------
   // Toolbars
   // ---------------------------------------------------------------------------------------------
-  function renderListToolbar() {
+  function renderListToolbar() { App.redraw(els.listToolbar, drawListToolbar); }
+
+  function drawListToolbar() {
     var bar = els.listToolbar;
     bar.innerHTML = "";
     var folder = currentFolder();
@@ -1024,7 +1070,7 @@
       App.showMenu(e.currentTarget, [
         { label: T("all"), onClick: function () { selectWhere(function () { return true; }); } },
         { label: T("none"), onClick: function () { selectWhere(function () { return false; }); } },
-        { label: T("read"), onClick: function (i) { selectWhere(function (m) { return m.isRead; }); } },
+        { label: T("read"), onClick: function () { selectWhere(function (m) { return m.isRead; }); } },
         { label: T("unread"), onClick: function () { selectWhere(function (m) { return !m.isRead; }); } },
         { label: T("starred"), onClick: function () { selectWhere(function (m) { return m.isStarred; }); } },
         { label: T("notStarred"), onClick: function () { selectWhere(function (m) { return !m.isStarred; }); } }
@@ -1043,7 +1089,7 @@
       // A search lists several folders (folder is null then); archive and spam make sense for those as well.
       var kind = folder ? folder.kind : "";
       if (box && box.canEdit) {
-        if (kind !== "Archive" && kind !== "Trash") { bar.appendChild(App.iconButton("archive", T("archive"), function () { actSelected("archive"); })); }
+        if (kind !== "Archive" && kind !== "Trash") { bar.appendChild(App.iconButton("archive", T("archiveAction"), function () { actSelected("archive"); })); }
         if (kind === "Junk") { bar.appendChild(App.iconButton("inbox", T("notSpam"), function () { actSelected("notspam"); })); }
         else if (kind !== "Trash") { bar.appendChild(App.iconButton("octagon-alert", T("reportSpam"), function () { actSelected("spam"); })); }
         bar.appendChild(App.iconButton("trash", kind === "Trash" ? T("deleteForever") : T("delete"), function () { actSelected("delete"); }));
@@ -1055,10 +1101,10 @@
           App.showMenu(e.currentTarget, [
             { label: T("addStar"), icon: "star", onClick: function () { actSelected("star"); } },
             { label: T("removeStar"), icon: "star", onClick: function () { actSelected("unstar"); } }
-          ]);
+          ], { title: T("more") });
         }));
       }
-      bar.appendChild(App.el("span", { class: "mail-toolbar__count", text: (S.allMatching ? T("allSelectedCount").replace("{0}", S.total.toLocaleString()) : T("selectedCount").replace("{0}", count)) }));
+      bar.appendChild(App.el("span", { class: "mail-toolbar__count", text: S.allMatching ? App.text("allSelectedCount", App.number(S.total)) : App.text("selectedCount", App.number(count)) }));
     }
 
     bar.appendChild(App.el("span", { class: "mail-toolbar__spacer" }));
@@ -1076,13 +1122,13 @@
     bar.hidden = !(offer || S.allMatching);
     if (bar.hidden) { return; }
     if (S.allMatching) {
-      bar.appendChild(App.el("span", { text: T("allMatchingSelected").replace("{0}", S.total.toLocaleString()) }));
+      bar.appendChild(App.el("span", { text: App.text("allMatchingSelected", App.number(S.total)) }));
       var clear = App.el("button", { type: "button", class: "mail-selectbar__link", text: T("clearSelection") });
       clear.addEventListener("click", function () { S.allMatching = false; S.selected.clear(); renderList(); renderListToolbar(); });
       bar.appendChild(clear);
     } else {
-      bar.appendChild(App.el("span", { text: T("pageSelected").replace("{0}", S.items.length.toLocaleString()) }));
-      var all = App.el("button", { type: "button", class: "mail-selectbar__link", text: T(S.query ? "selectAllMatching" : "selectAllInFolder").replace("{0}", S.total.toLocaleString()) });
+      bar.appendChild(App.el("span", { text: App.count("pageSelected", S.items.length) }));
+      var all = App.el("button", { type: "button", class: "mail-selectbar__link", text: App.text(S.query ? "selectAllMatching" : "selectAllInFolder", App.number(S.total)) });
       all.addEventListener("click", function () { S.allMatching = true; renderListToolbar(); });
       bar.appendChild(all);
     }
@@ -1095,14 +1141,16 @@
     if (!S.allMatching) { act(kind, Array.from(S.selected), targetFolderId); return; }
     var folder = currentFolder();
     var gentle = kind === "read" || kind === "unread" || kind === "star" || kind === "unstar";
-    var question = kind === "delete" && folder && folder.kind === "Trash" ? T("confirmDeleteForeverAll") : T("confirmAllMatching");
-    (gentle ? Promise.resolve(true) : App.confirm(question.replace("{0}", S.total.toLocaleString()), { danger: kind === "delete" })).then(function (ok) {
+    var forever = kind === "delete" && folder && folder.kind === "Trash";
+    var question = forever ? App.count("confirmDeleteForever", S.total) : App.text("confirmAllMatching", App.number(S.total));
+    var verb = forever ? T("deleteForever") : T({ archive: "archiveAction", move: "move", spam: "reportSpam", notspam: "notSpam" }[kind] || "delete");
+    (gentle ? Promise.resolve(true) : App.confirm(question, { danger: kind === "delete", ok: verb })).then(function (ok) {
       if (!ok) { return; }
       showLoading(true);
       var url = "/api/mail/messages/ids?mailboxId=" + S.mailboxId + (S.folderId ? "&folderId=" + S.folderId : "") + (S.query ? "&q=" + encodeURIComponent(S.query) : "");
       return App.get(url).then(function (all) {
         showLoading(false);
-        if (all.capped) { App.toast(T("onlyNewest").replace("{0}", all.ids.length.toLocaleString())); }
+        if (all.capped) { App.toast(App.text("onlyNewest", App.number(all.ids.length))); }
         var origin = all.ids.map(function (id, i) { return { id: id, folderId: all.folderIds[i] }; });
         act(kind, all.ids, targetFolderId, { origin: origin, confirmed: true });
       });
@@ -1134,7 +1182,7 @@
     var wrap = App.el("div", { class: "mail-pager" });
     if (!S.total) { return wrap; }
     var first = (S.page - 1) * S.pageSize + 1, last = Math.min(S.total, S.page * S.pageSize);
-    wrap.appendChild(App.el("span", { class: "mail-pager__text", text: T("pagerText").replace("{0}", first).replace("{1}", last).replace("{2}", S.total.toLocaleString()) }));
+    wrap.appendChild(App.el("span", { class: "mail-pager__text", text: App.text("pagerText", App.number(first), App.number(last), App.number(S.total)) }));
     var prev = App.iconButton("chevron-left", T("newer"), function () { navigate({ page: S.page - 1 }); });
     var next = App.iconButton("chevron-right", T("older"), function () { navigate({ page: S.page + 1 }); });
     prev.disabled = S.page <= 1;
@@ -1179,11 +1227,11 @@
 
     switch (kind) {
       case "archive": var archive = App.folderByKind(S.mailboxId, "Archive"); if (!archive) { return; } request = postIds("/api/mail/messages/move", ids, { folderId: archive.id }); message = T("movedToArchive"); undo = true; removes = true; break;
-      case "move": request = postIds("/api/mail/messages/move", ids, { folderId: targetFolderId }); message = T("moved"); undo = true; removes = true; break;
+      case "move": request = postIds("/api/mail/messages/move", ids, { folderId: targetFolderId }); message = movedTo(targetFolderId); undo = true; removes = true; break;
       case "delete":
         if (folder && folder.kind === "Trash") {
           var forever = function () { send(postIds("/api/mail/messages/delete", ids, { permanent: true }), T("deletedForever"), false, true); };
-          if (options.confirmed) { forever(); } else { App.confirm(T("confirmDeleteForever"), { danger: true }).then(function (ok) { if (ok) { forever(); } }); }
+          if (options.confirmed) { forever(); } else { App.confirm(App.count("confirmDeleteForever", ids.length), { danger: true, ok: T("deleteForever") }).then(function (ok) { if (ok) { forever(); } }); }
           return;
         }
         request = postIds("/api/mail/messages/delete", ids, { permanent: false }); message = T("movedToTrash"); undo = true; removes = true; break;
@@ -1197,6 +1245,11 @@
     }
 
     send(request, message, undo, removes, origin);
+  }
+
+  function movedTo(folderId) {
+    var target = App.folder(folderId);
+    return App.text("movedTo", target ? placeOf(target.mailbox, target.folder) : "");
   }
 
   /** A row of a list of conversations stands for all the messages of its conversation in that list: they are what an action changes. */
@@ -1372,7 +1425,7 @@
       showLoading(false);
       App.applyCounts(result.counts);
       if (S.folderId === folder.id) { loadList(true); }
-      App.toast(T("savedTo").replace("{0}", App.folderLabel(folder)), {
+      App.toast(App.text("savedTo", placeOf(box, folder)), {
         action: { label: T("open"), run: function () { navigate({ mailbox: box.id, folder: folder.id, page: 1, q: "", m: result.id }); } }
       });
     }).catch(function (error) {
@@ -1453,7 +1506,7 @@
     bar.appendChild(App.iconButton("back", T("back"), function () { navigate({ m: 0 }); }, "reader-back"));
     var ids = scope.ids, options = { origin: scope.origin };
     if (m.canEdit) {
-      if (m.folderKind !== "Archive" && m.folderKind !== "Trash") { bar.appendChild(App.iconButton("archive", T("archive"), function () { act("archive", ids, undefined, options); })); }
+      if (m.folderKind !== "Archive" && m.folderKind !== "Trash") { bar.appendChild(App.iconButton("archive", T("archiveAction"), function () { act("archive", ids, undefined, options); })); }
       if (m.folderKind === "Junk") { bar.appendChild(App.iconButton("inbox", T("notSpam"), function () { act("notspam", ids, undefined, options); })); }
       else if (m.folderKind !== "Trash") { bar.appendChild(App.iconButton("octagon-alert", T("reportSpam"), function () { act("spam", ids, undefined, options); })); }
       bar.appendChild(App.iconButton("trash", m.folderKind === "Trash" ? T("deleteForever") : T("delete"), function () { act("delete", ids, undefined, options); }));
@@ -1469,7 +1522,7 @@
         { label: T("downloadEml"), icon: "download", onClick: function () { window.location.href = "/api/mail/messages/" + m.id + "/raw"; } },
         { label: T("showOriginal"), icon: "file-text", onClick: function () { window.open("/api/mail/messages/" + m.id + "/raw", "_blank"); } }
       );
-      App.showMenu(e.currentTarget, items, { alignRight: true });
+      App.showMenu(e.currentTarget, items, { alignRight: true, title: T("more") });
     }));
   }
 
@@ -1477,8 +1530,8 @@
   function readerHead(subject, folderId, count) {
     var row = App.el("div", { class: "reader__head" }, [App.el("h1", { class: "reader__subject", text: subject || T("noSubject") })]);
     var hit = App.folder(folderId);
-    if (hit) { row.appendChild(App.el("span", { class: "mat-tag", text: App.folderLabel(hit.folder) })); }
-    if (count > 1) { row.appendChild(App.el("span", { class: "mat-tag", text: T("messagesCount").replace("{0}", count) })); }
+    if (hit) { row.appendChild(App.el("span", { class: "mat-tag", text: placeOf(hit.mailbox, hit.folder) })); }
+    if (count > 1) { row.appendChild(App.el("span", { class: "mat-tag", text: App.count("messagesCount", count) })); }
     return row;
   }
 
@@ -1562,7 +1615,7 @@
 
     // Sender line
     var from = m.from || { name: "", address: "" };
-    var toLine = m.to.length ? m.to.map(function (a) { return a.address === (App.boot.identities[0] || {}).address ? T("me") : App.displayName(a.name, a.address); }).join(", ") : "";
+    var toLine = m.to.map(function (a) { return isMe(a.address) ? T("me") : App.displayName(a.name, a.address); }).join(", ");
     var details = App.el("div", { class: "reader__details", hidden: true }, [
       detailRow(T("from"), addrLabel(from)),
       m.replyTo.length ? detailRow(T("replyTo"), m.replyTo.map(addrLabel).join(", ")) : null,
@@ -1570,7 +1623,7 @@
       m.cc.length ? detailRow(T("cc"), m.cc.map(addrLabel).join(", ")) : null,
       m.bcc.length ? detailRow(T("bcc"), m.bcc.map(addrLabel).join(", ")) : null,
       detailRow(T("date"), App.formatFullDate(m.date)),
-      m.envelopeRecipients ? detailRow(T("deliveredFor"), m.envelopeRecipients) : null
+      isWrittenIn(m, m.envelopeRecipients) ? null : detailRow(T("deliveredFor"), m.envelopeRecipients)
     ]);
     var toggle = App.el("button", { type: "button", class: "reader__to", "aria-expanded": "false" }, [App.el("span", { text: T("toPrefix") + " " + (toLine || "–") }), App.icon("chevron-down")]);
     toggle.addEventListener("click", function () { details.hidden = !details.hidden; toggle.setAttribute("aria-expanded", String(!details.hidden)); });
@@ -1587,7 +1640,7 @@
         App.el("div", { class: "reader__from" }, [App.el("b", { text: App.displayName(from.name, from.address) }), App.el("span", { class: "mat-muted", text: " <" + from.address + ">" })]),
         toggle
       ]),
-      App.el("div", { class: "reader__meta" }, [App.el("span", { class: "reader__date", text: App.formatFullDate(m.date), title: m.date }), options && options.preview ? null : star])
+      App.el("div", { class: "reader__meta" }, [App.el("span", { class: "reader__date", text: App.formatFullDate(m.date) }), options && options.preview ? null : star])
     ]);
     var meta = sender.querySelector(".reader__meta");
     var canAnswer = canWrite() && (m.canSend || m.canEdit);
@@ -1598,7 +1651,7 @@
           { label: T("reply"), icon: "reply", onClick: function () { App.compose.reply(m.id, "reply"); } },
           { label: T("replyAll"), icon: "reply-all", onClick: function () { App.compose.reply(m.id, "replyall"); } },
           { label: T("forward"), icon: "forward", onClick: function () { App.compose.reply(m.id, "forward"); } }
-        ], { alignRight: true });
+        ], { alignRight: true, title: T("reply") });
       }));
     }
     if (onCollapse) { meta.appendChild(App.iconButton("chevron-up", T("collapse"), onCollapse)); }
@@ -1627,7 +1680,7 @@
     wrap.appendChild(frame);
 
     if (m.attachments.length) {
-      var list = App.el("div", { class: "reader__attachments" }, [App.el("div", { class: "reader__attachments-title", text: T("attachmentsCount").replace("{0}", m.attachments.length) })]);
+      var list = App.el("div", { class: "reader__attachments" }, [App.el("div", { class: "reader__attachments-title", text: App.count("attachmentsCount", m.attachments.length) })]);
       var chips = App.el("div", { class: "attachment-list" });
       m.attachments.forEach(function (a) {
         var chip = App.el("a", { class: "attachment", href: a.url, download: a.fileName, title: a.fileName }, [
@@ -1683,6 +1736,15 @@
     });
   }
 
+  /** One of the own addresses (those of a shared mailbox are not "me"). */
+  function isMe(address) { return App.boot.identities.some(function (i) { return i.isOwn && i.address.toLowerCase() === (address || "").toLowerCase(); }); }
+
+  /** Whom the mail was delivered for says something only when that address is not among the recipients one can read anyway. */
+  function isWrittenIn(m, delivered) {
+    var written = m.to.concat(m.cc).map(function (a) { return (a.address || "").toLowerCase(); });
+    return (delivered || "").toLowerCase().split(/[\s,;]+/).every(function (address) { return !address || written.indexOf(address) >= 0; });
+  }
+
   function detailRow(label, value) { return App.el("div", { class: "reader__detail" }, [App.el("span", { class: "reader__detail-label", text: label }), App.el("span", { text: value })]); }
 
   function replyButton(icon, label, onClick) {
@@ -1696,14 +1758,18 @@
   // ---------------------------------------------------------------------------------------------
   function onKey(e) {
     var target = e.target;
-    var typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
+    // A box that is ticked is no text: the keys go on working after a click on it.
+    var typing = target && ((target.tagName === "INPUT" && target.type !== "checkbox") || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
     if (typing || e.ctrlKey || e.metaKey || e.altKey || doc.querySelector("dialog[open]")) { return; }
     var key = e.key;
     var open = !!S.messageId;
     var inReader = open && !isSplit();   // next to a reading pane the list keys keep working
     var cursorItem = S.items[S.cursor];
+    var inList = els.list.contains(target);
+    if ((key === "Enter" || key === " ") && target !== doc.body && !(inList && target.classList.contains("mail-row"))) { return; }   // the key of the button that has the focus
 
-    if (key === "c") { if (canWrite()) { e.preventDefault(); App.compose.open({}); } }
+    if (inList && /^(ArrowDown|ArrowUp|Home|End)$/.test(key)) { e.preventDefault(); moveCursor({ ArrowDown: 1, ArrowUp: -1, Home: -S.items.length, End: S.items.length }[key]); }
+    else if (key === "c") { if (canWrite()) { e.preventDefault(); App.compose.open({}); } }
     else if (key === "/") { e.preventDefault(); if (inReader) { navigate({ m: 0, p: "" }); } openSearch(); }
     else if (key === "j" && !inReader) { moveCursor(1); }
     else if (key === "k" && !inReader) { moveCursor(-1); }
@@ -1740,9 +1806,9 @@
   function moveCursor(delta) {
     if (!S.items.length) { return; }
     S.cursor = Math.max(0, Math.min(S.items.length - 1, S.cursor + delta));
-    var rows = els.list.querySelectorAll(".mail-row");
-    rows.forEach(function (r, i) { r.classList.toggle("is-cursor", i === S.cursor); });
-    if (rows[S.cursor]) { rows[S.cursor].scrollIntoView({ block: "nearest" }); }
+    markCursor();
+    var row = els.list.children[S.cursor];
+    if (row) { App.focus(row); row.scrollIntoView({ block: "nearest" }); }
     // Next to a reading pane the message under the cursor is the one shown there (after a moment, so that holding the key does not load them all).
     if (isSplit()) {
       var item = S.items[S.cursor];

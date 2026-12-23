@@ -103,7 +103,7 @@
     });
     button("image", T("picture", "Insert picture"), function () { fileInput.click(); });
     button("minus", T("rule", "Horizontal line"), function () { command("insertHorizontalRule"); });
-    button("type", T("clear", "Clear formatting"), function () { command("removeFormat"); command("unlink"); });
+    button("clear-format", T("clear", "Clear formatting"), function () { command("removeFormat"); command("unlink"); });
     separator();
 
     if (placeholders.length) {

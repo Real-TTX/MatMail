@@ -26,6 +26,8 @@
     var values = Array.prototype.slice.call(arguments, 1);
     return App.T(key).replace(/\{(\d)\}/g, function (all, index) { return values[index] !== undefined ? String(values[index]) : all; });
   };
+  /** One text for one, another one for several: count("attachments", 2). The page hands over both; the one for a single thing is called "attachmentsOne". */
+  App.count = function (key, number) { return number === 1 ? App.T(key + "One") : App.text(key, App.number(number)); };
   App.labels = { Inbox: App.T("inbox"), Drafts: App.T("drafts"), Sent: App.T("sent"), Archive: App.T("archive"), Junk: App.T("spam"), Trash: App.T("trash") };
 
   // ---- API -----------------------------------------------------------------------------------
@@ -162,6 +164,8 @@
     };
   };
 
+  App.number = function (value) { return Number(value).toLocaleString(locale); };
+
   App.formatSize = function (bytes) {
     var units = ["B", "KB", "MB", "GB"], value = bytes, unit = 0;
     while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
@@ -186,11 +190,13 @@
 
   App.displayName = function (name, address) { return name && name.trim() ? name : (address || ""); };
 
-  /** The first letter of the name in a flat accent circle (the avatar of the toolkit): no colour per sender, no inline style. */
+  /**
+   * The initials in a flat accent circle (the avatar of the toolkit): no colour per sender, no inline style. The first letters of the first two parts of the
+   * name, as in the menu (Ui.Initials) – only that a sender may be called anything: a part without a letter or a digit does not count.
+   */
   App.avatar = function (name, address) {
-    var label = (App.displayName(name, address) || "?").trim();
-    var letter = (label.match(/[A-Za-zÀ-ÿ0-9]/) || ["?"])[0].toUpperCase();
-    return App.el("span", { class: "mat-avatar mail-avatar", "aria-hidden": "true", text: letter });
+    var parts = App.displayName(name, address).split(/[ \-_.@]+/).map(function (part) { return (part.match(/[\p{L}\p{N}]/u) || [""])[0]; }).filter(Boolean);
+    return App.el("span", { class: "mat-avatar mail-avatar", "aria-hidden": "true", text: parts.slice(0, 2).join("").toUpperCase() || "?" });
   };
 
   // ---- Toasts (the host and the look are the toolkit's; one with a button, like "Undo", is built here) ----------------------------
@@ -221,10 +227,33 @@
 
   // ---- Menus (dropdowns; full-screen sheets on phones) ---------------------------------------
   var openMenu = null;
-  App.closeMenu = function () {
-    if (openMenu) { openMenu.node.remove(); openMenu = null; }
+  /** back: the focus returns to where it was when the menu opened (Escape, the cross, a choice); not after a click somewhere else. */
+  App.closeMenu = function (back) {
+    var closing = openMenu;
+    openMenu = null;
     var layer = doc.getElementById("mail-menu-layer");
     if (layer) { layer.hidden = true; layer.innerHTML = ""; }
+    if (closing && back === true) { App.focus(closing.from); }
+  };
+
+  /** Puts the focus on a control that is still there and can be seen; false when it cannot be. */
+  App.focus = function (node) {
+    if (!node || !node.isConnected || !node.getClientRects().length) { return false; }
+    node.focus({ preventScroll: true });
+    return doc.activeElement === node;
+  };
+
+  /** Draws a part of the page again: the control that had the focus there has it afterwards, too. It is found by its row (data-key) and its name; otherwise() says where to go when it is gone. */
+  App.redraw = function (area, draw, otherwise) {
+    var held = doc.activeElement, row = null, control = "";
+    if (held && held !== area && area.contains(held)) {
+      row = held.closest("[data-key]");
+      control = held === row ? "" : held.classList.contains("fold-toggle") ? ".fold-toggle" : '[aria-label="' + CSS.escape(held.getAttribute("aria-label") || "") + '"]';
+    }
+    draw();
+    if (!row && !control) { return; }
+    var place = row ? area.querySelector('[data-key="' + row.getAttribute("data-key") + '"]') : area;
+    if (!App.focus(place && control ? place.querySelector(control) : place) && otherwise) { otherwise(); }
   };
 
   // items: [{ label, icon, onClick, danger, disabled, divider, checked, indent }]
@@ -233,7 +262,7 @@
     App.closeMenu();
     var layer = doc.getElementById("mail-menu-layer");
     var menu = App.el("div", { class: "mat-menu mail-menu", role: "menu" });
-    var header = App.el("div", { class: "mail-menu__header" }, [App.el("span", { class: "mail-menu__title", text: options.title || "" }), App.iconButton("x", App.T("close"), App.closeMenu)]);
+    var header = App.el("div", { class: "mail-menu__header" }, [App.el("span", { class: "mail-menu__title", text: options.title || "" }), App.iconButton("x", App.T("close"), function () { App.closeMenu(true); })]);
     menu.appendChild(header);
     items.forEach(function (item) {
       if (item.divider) { menu.appendChild(App.el("div", { class: "mat-menu__sep", role: "separator" })); return; }
@@ -243,12 +272,13 @@
       if (item.indent) { label.style.setProperty("--mm-indent", String(item.indent)); }
       entry.appendChild(label);
       if (item.checked) { entry.appendChild(App.icon("check", "mat-menu__check")); }
-      entry.addEventListener("click", function () { App.closeMenu(); if (item.onClick) { item.onClick(); } });
+      // The focus is back before the choice does its work: a dialog that it opens returns there, too.
+      entry.addEventListener("click", function () { App.closeMenu(true); if (item.onClick) { item.onClick(); } });
       menu.appendChild(entry);
     });
     layer.appendChild(menu);
     layer.hidden = false;
-    openMenu = { node: menu };
+    openMenu = { node: menu, from: anchor && anchor.matches("button, a[href]") ? anchor : doc.activeElement };
 
     // Desktop: place under the anchor (flip when there is no room); phones: the style sheet makes it a full-screen sheet (DIALOG-07).
     if (window.matchMedia("(min-width: 721px)").matches && anchor) {
@@ -261,13 +291,31 @@
       menu.style.left = left + "px";
       menu.style.top = top + "px";
     }
+    var first = menuItems().filter(function (entry) { return entry.getAttribute("aria-checked") === "true"; })[0] || menuItems()[0];
+    if (first) { first.focus(); }
   };
+
+  function menuItems() { return Array.prototype.slice.call(openMenu.node.querySelectorAll(".mat-menu__item:not(:disabled)")); }
+
+  /** The keys of a menu: up and down go around, Home and End jump, Tab leaves it. */
+  function menuKey(e) {
+    if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); e.stopPropagation(); App.closeMenu(true); return; }
+    var all = menuItems(), at = all.indexOf(doc.activeElement);
+    var to = { ArrowDown: at + 1, ArrowUp: at < 0 ? all.length - 1 : at - 1, Home: 0, End: all.length - 1 }[e.key];
+    if (to === undefined || !all.length) { return; }
+    e.preventDefault();
+    e.stopPropagation();
+    all[(to + all.length) % all.length].focus();
+  }
 
   doc.addEventListener("mousedown", function (e) {
     if (openMenu && !e.target.closest(".mail-menu")) { App.closeMenu(); }
   }, true);
-  doc.addEventListener("keydown", function (e) { if (e.key === "Escape") { App.closeMenu(); } });
+  doc.addEventListener("keydown", function (e) { if (openMenu) { menuKey(e); } }, true);
   window.addEventListener("resize", function () { App.closeMenu(); });
+
+  /** Where the folders are a drawer: it goes as soon as something in it opens a window or another list. */
+  App.closeDrawer = function () { if (window.MatMail && window.MatMail.setSidebarOpen) { window.MatMail.setSidebarOpen(false); } };
 
   // ---- Lookups -------------------------------------------------------------------------------
   App.mailbox = function (id) { return (App.boot.mailboxes || []).filter(function (m) { return m.id === id; })[0]; };
@@ -338,8 +386,9 @@
   };
 
   /** Asks for one line of text; resolves with the trimmed text, or null when the person cancels. */
-  App.promptDialog = function (title, value, label) {
-    return window.MatUi.prompt(label || title, { title: title, value: value || "", ok: App.T("ok"), cancel: App.T("cancel") }).then(function (text) {
+  /** ok: what the button does, as a verb. */
+  App.promptDialog = function (title, value, label, ok) {
+    return window.MatUi.prompt(label || title, { title: title, value: value || "", ok: ok || App.T("ok"), cancel: App.T("cancel") }).then(function (text) {
       return text === null || text === undefined ? null : String(text).trim();
     });
   };

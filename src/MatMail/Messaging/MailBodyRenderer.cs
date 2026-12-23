@@ -132,7 +132,8 @@ public sealed partial class MailBodyRenderer
     private const string DocumentCss =
         "html{background:transparent;touch-action:pan-x pan-y}"
         + "body{margin:0;padding:0;font:14px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#202124;background:#fff;overflow-wrap:break-word}"
-        + "#mm-body{padding:14px 18px}"
+        + "#mm-body{padding:14px 0}"   // the text stands under the name and above the buttons of the reader, at the same edge
+        + "html.mm-paper #mm-body{padding:14px 18px}"
         + "img{max-width:100%;height:auto}"
         + "pre{white-space:pre-wrap}"
         + "blockquote{margin:.6em 0 .6em .4em;padding-left:.8em;border-left:3px solid #dadce0;color:#5f6368}"

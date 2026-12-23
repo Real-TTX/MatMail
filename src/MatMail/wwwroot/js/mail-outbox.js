@@ -15,7 +15,7 @@
   /** Items waiting for the signed-in user (kept up to date for the folder list). here: those of the company this page shows. */
   var state = { count: 0, here: 0, failed: 0 };
 
-  App.outbox = { add: add, list: list, edit: edit, remove: remove, flush: flush, state: state, refresh: refresh, isOffline: isOffline, isNetworkError: isNetworkError, isStillThere: isStillThere, open: openDialog };
+  App.outbox = { add: add, list: list, edit: edit, remove: remove, flush: flush, state: state, refresh: refresh, say: say, isOffline: isOffline, isNetworkError: isNetworkError, isStillThere: isStillThere, open: openDialog };
 
   function isOffline() { return navigator.onLine === false; }
 
@@ -197,10 +197,19 @@
     return flushing;
   }
 
+  /** Says what went out by itself, and what only became a draft on the server. */
+  function say(result) {
+    var parts = [];
+    if (result.sent) { parts.push(App.count("outboxSent", result.sent)); }
+    if (result.saved) { parts.push(App.count("outboxSaved", result.saved)); }
+    if (parts.length) { App.toast(parts.join(" ")); }
+  }
+
   // ---------------------------------------------------------------------------------------------
   // What is waiting: a window to look at it
   // ---------------------------------------------------------------------------------------------
   function openDialog() {
+    App.closeDrawer();
     return list().then(function (items) {
       var dialog = App.el("dialog", { class: "mat-dialog mat-dialog--sm", "aria-label": App.T("outbox") });
       var form = App.el("div", { class: "mat-dialog__form" });
@@ -232,19 +241,26 @@
             // Written in another company: it can only be sent there, and its addresses are not known here.
             actions.appendChild(App.el("button", { type: "button", class: "mat-btn mat-btn--secondary mat-btn--sm", text: App.text("switchTo", company.name), onclick: function () { dialog.close(); App.company.open(company.id); } }));
           }
-          actions.appendChild(App.iconButton("trash", App.T("delete"), function () { remove(item.id).then(list).then(render); }, "mat-btn--danger"));
+          actions.appendChild(App.iconButton("trash", App.T("discard"), function () { discard(item); }));
           row.appendChild(actions);
           body.appendChild(row);
         });
+        send.hidden = !current.length;
         send.disabled = !current.some(isHere) || isOffline() || !!App.other;
+      }
+
+      /** It is nowhere else than on this device: gone is gone, so it asks like a window that is discarded. */
+      function discard(item) {
+        App.confirm(App.T("confirmDiscard"), { danger: true, ok: App.T("discard") }).then(function (ok) {
+          if (ok) { remove(item.id).then(list).then(function (rest) { render(rest); close.focus(); }); }
+        });
       }
 
       send.addEventListener("click", function () {
         send.disabled = true;
-        flush().then(function (result) {
+        flush().then(function () {
           return list().then(function (rest) {
             render(rest);
-            if (result.sent + result.saved) { App.toast(App.T("outboxSent").replace("{0}", result.sent + result.saved)); }
             if (!rest.length) { dialog.close(); if (App.handlers.reloadList) { App.handlers.reloadList(); } }
           });
         });

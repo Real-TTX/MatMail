@@ -169,7 +169,7 @@
     });
   }
 
-  var HEADER_LABEL = /^(from|von|de|da|från|van|od|lähettäjä)s*:/i;
+  var HEADER_LABEL = /^(from|von|de|da|från|van|od|lähettäjä)\s*:/i;
 
   function findQuoteStart(holder) {
     // Gmail, Apple Mail, Thunderbird: a block with a known class or type.

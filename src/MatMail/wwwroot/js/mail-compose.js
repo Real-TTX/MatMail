@@ -19,8 +19,8 @@
   function open(options) {
     var model = options.model || {};
     if (windows.length >= 3 && !window.matchMedia("(max-width: 720px)").matches) { App.toast(T("tooManyWindows"), { error: true }); return null; }
-    var win = createWindow(model, options);
-    return win;
+    App.closeDrawer();   // the button may be in the menu of a phone: the window would stand in front of it
+    return createWindow(model, options);
   }
 
   function openDraft(id) {
@@ -49,7 +49,7 @@
     var identities = App.boot.identities;
     if (!identities.length) { App.toast(T("noIdentity"), { error: true }); return null; }
 
-    var win = { model: model, draftId: model.draftId || null, attachments: [], dirty: false, sending: false, saving: null, timer: null, uploading: 0 };
+    var win = { opener: doc.activeElement, model: model, draftId: model.draftId || null, attachments: [], dirty: false, sending: false, saving: null, timer: null, uploading: 0 };
     // A new mail starts with the address of the mailbox that is open, when one may send from it.
     var first = function (test) { return identities.filter(test)[0]; };
     var ofMailbox = function (i) { return i.mailboxId === App.state.mailboxId; };
@@ -57,11 +57,22 @@
       || first(function (i) { return i.isOwn && i.isPrimary; }) || identities[0];
 
     var title = App.el("span", { class: "compose__title", text: model.subject ? model.subject : T("newMessage") });
-    var minimize = App.iconButton("minus", T("minimize"), function () { root.classList.toggle("is-minimized"); });
-    var maximize = App.iconButton("maximize", T("fullScreen"), function () { root.classList.toggle("is-maximized"); });
+    var minimize = App.iconButton("minus", T("minimize"), function () { shape("is-minimized"); });
+    var maximize = App.iconButton("maximize", T("fullScreen"), function () { shape("is-maximized"); });
+
+    /** Small, full or as it opens: one of them at a time, and the buttons say what the next click does. */
+    function shape(wanted) {
+      var next = root.classList.contains(wanted) ? "" : wanted;
+      ["is-minimized", "is-maximized"].forEach(function (name) { root.classList.toggle(name, name === next); });
+      relabel(minimize, next === "is-minimized" ? T("open") : T("minimize"));
+      relabel(maximize, next === "is-maximized" ? T("leaveFullScreen") : T("fullScreen"));
+      if (next !== "is-minimized") { makeRoom(win); }
+    }
+    function relabel(button, label) { button.setAttribute("aria-label", label); button.setAttribute("data-tip", label); }
+
     var close = App.iconButton("x", T("saveAndClose"), function () { closeWindow(win, true); });
     var header = App.el("header", { class: "compose__header" }, [title, App.el("span", { class: "compose__header-actions" }, [minimize, maximize, close])]);
-    header.addEventListener("click", function (e) { if (e.target === header || e.target === title) { root.classList.toggle("is-minimized"); } });
+    header.addEventListener("click", function (e) { if (e.target === header || e.target === title) { shape("is-minimized"); } });
 
     var from = App.el("select", { class: "compose__from", "aria-label": T("from") });
     identities.forEach(function (i) { from.appendChild(App.el("option", { value: i.address, text: i.label, selected: i.address === defaultIdentity.address })); });
@@ -106,9 +117,9 @@
       toolButton("list-ordered", T("numberedList"), function () { format("insertOrderedList"); }),
       toolButton("link", T("link"), function () {
         var selection = saveSelection();
-        App.promptDialog(T("link"), "https://", "URL").then(function (url) { restoreSelection(selection); if (url) { format("createLink", url); } });
+        App.promptDialog(T("link"), "https://", T("linkAddress"), T("insert")).then(function (url) { restoreSelection(selection); if (url) { format("createLink", url); } });
       }),
-      toolButton("x", T("clearFormatting"), function () { format("removeFormat"); })
+      toolButton("clear-format", T("clearFormatting"), function () { format("removeFormat"); })
     ]);
 
     var send = App.el("button", { type: "button", class: "mat-btn mat-btn--primary compose__send" }, [App.el("span", { text: T("send") })]);
@@ -125,7 +136,7 @@
     root.addEventListener("drop", function (e) { root.classList.remove("is-dropping"); if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); addFiles(win, Array.from(e.dataTransfer.files)); } });
     root.addEventListener("keydown", function (e) {
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); sendWindow(win); }
-      if (e.key === "Escape" && root.classList.contains("is-maximized")) { root.classList.remove("is-maximized"); }
+      if (e.key === "Escape" && !e.defaultPrevented && root.classList.contains("is-maximized")) { shape("is-maximized"); }
     });
     send.addEventListener("click", function () { sendWindow(win); });
     from.addEventListener("change", function () { fillSignatures(win); applySignature(win); markDirty(win); });
@@ -133,8 +144,10 @@
     win.root = root; win.title = title; win.from = from; win.to = to; win.cc = cc; win.bcc = bcc; win.subject = subject; win.editor = editor;
     win.attachmentsBox = attachmentsBox; win.signature = signatureSelect; win.status = status; win.send = send; win.footerSend = send;
 
+    win.shape = shape;
     doc.getElementById("compose-dock").appendChild(root);
     windows.push(win);
+    makeRoom(win);
 
     fillSignatures(win, model.signatureId);
     if (!options.isDraft) { applySignature(win, true); }
@@ -147,6 +160,14 @@
     setTimeout(function () { (model.to && model.to.length ? win.editor : win.to.input).focus(); if (model.to && model.to.length) { placeCaretAtStart(win.editor); } }, 50);
     if (options.isReply) { win.dirty = false; }
     return win;
+  }
+
+  /** The windows stand beside each other: when they do not fit, the oldest ones are put aside, never pushed off the screen. */
+  function makeRoom(win) {
+    var dock = doc.getElementById("compose-dock");
+    windows.forEach(function (other) {
+      if (other !== win && !other.root.classList.contains("is-minimized") && dock.getBoundingClientRect().left < 0) { other.shape("is-minimized"); }
+    });
   }
 
   function toolButton(icon, label, onClick) {
@@ -182,12 +203,14 @@
   // ---------------------------------------------------------------------------------------------
   // Recipients (chips with suggestions)
   // ---------------------------------------------------------------------------------------------
+  var lists = 0;
   function chips(win, initial, label) {
     var values = [];
     var input = App.el("input", { type: "text", class: "chips__input", "aria-label": label, autocomplete: "off", spellcheck: "false" });
     var node = App.el("div", { class: "chips" }, [input]);
-    var list = App.el("div", { class: "suggest", hidden: true, role: "listbox" });
+    var list = App.el("div", { class: "suggest", hidden: true, role: "listbox", id: "suggest-" + (++lists), "aria-label": label });
     node.appendChild(list);
+    [["role", "combobox"], ["aria-autocomplete", "list"], ["aria-controls", list.id], ["aria-expanded", "false"]].forEach(function (a) { input.setAttribute(a[0], a[1]); });
     var suggestions = [], active = -1;
     var api = { node: node, input: input, values: function () { commit(); return values.slice(); } };
 
@@ -198,8 +221,8 @@
         var chip = App.el("span", { class: "chip-item" + (EMAIL.test(parsed.address) ? "" : " is-invalid"), title: parsed.address }, [
           App.el("span", { text: parsed.name || parsed.address })
         ]);
-        var remove = App.el("button", { type: "button", class: "chip-item__remove", "aria-label": "×", text: "×" });
-        remove.addEventListener("click", function () { values.splice(index, 1); render(); markDirty(win); });
+        var remove = App.el("button", { type: "button", class: "chip-item__remove", "aria-label": T("remove") + ": " + (parsed.name || parsed.address) }, [App.icon("x")]);
+        remove.addEventListener("click", function () { values.splice(index, 1); render(); markDirty(win); input.focus(); });
         chip.appendChild(remove);
         node.insertBefore(chip, input);
       });
@@ -218,19 +241,26 @@
       hide();
     }
 
-    function hide() { list.hidden = true; active = -1; }
+    function hide() { list.hidden = true; active = -1; announce(); }
+
+    /** For a screen reader: whether there are suggestions, and which one Enter takes. */
+    function announce() {
+      input.setAttribute("aria-expanded", String(!list.hidden));
+      if (list.hidden || active < 0) { input.removeAttribute("aria-activedescendant"); } else { input.setAttribute("aria-activedescendant", list.id + "-" + active); }
+    }
 
     function show() {
       list.innerHTML = "";
       suggestions.forEach(function (s, index) {
-        var item = App.el("div", { class: "suggest__item" + (index === active ? " is-active" : ""), role: "option" }, [
+        var item = App.el("div", { class: "suggest__item" + (index === active ? " is-active" : ""), role: "option", id: list.id + "-" + index, "aria-selected": String(index === active) }, [
           App.avatar(s.name, s.address),
-          App.el("span", { class: "suggest__text" }, [App.el("b", { text: s.name || s.address }), s.name ? App.el("span", { class: "mat-muted", text: " " + s.address }) : null])
+          App.el("span", { class: "suggest__text" }, [App.el("b", { text: s.name || s.address }), s.name ? App.el("span", { class: "mat-muted", text: s.address }) : null])
         ]);
         item.addEventListener("mousedown", function (e) { e.preventDefault(); pick(s); });
         list.appendChild(item);
       });
       list.hidden = !suggestions.length;
+      announce();
     }
 
     function pick(s) { input.value = ""; add(s.name ? s.name + " <" + s.address + ">" : s.address); hide(); input.focus(); }
@@ -250,7 +280,7 @@
       else if ((e.key === "Enter" || e.key === "Tab") && !list.hidden && active >= 0) { e.preventDefault(); pick(suggestions[active]); }
       else if (e.key === "Enter" || (e.key === "Tab" && input.value.trim())) { if (input.value.trim()) { e.preventDefault(); commit(); } }
       else if (e.key === "Backspace" && !input.value && values.length) { values.pop(); render(); markDirty(win); }
-      else if (e.key === "Escape") { hide(); }
+      else if (e.key === "Escape" && !list.hidden) { e.preventDefault(); hide(); }
     });
     input.addEventListener("blur", function () { setTimeout(commit, 120); });
     input.addEventListener("paste", function (e) {
@@ -285,7 +315,7 @@
     var list = signaturesFor(win);
     win.signature.innerHTML = "";
     win.signature.appendChild(App.el("option", { value: "", text: T("noSignature") }));
-    list.forEach(function (s) { win.signature.appendChild(App.el("option", { value: s.id, text: s.name })); });
+    list.forEach(function (s) { win.signature.appendChild(App.el("option", { value: s.id, text: App.text("signatureIs", s.name) })); });
     var wanted = selectedId || (list.filter(function (s) { return s.isDefault; })[0] || {}).id || "";
     win.signature.value = String(wanted);
     win.signature.hidden = list.length === 0;
@@ -326,7 +356,7 @@
 
   function applySignature(win, initial) {
     var existing = win.editor.querySelector(".mm-signature");
-    if (existing) { existing.remove(); }
+    if (existing && isUntouched(existing)) { existing.remove(); } else if (existing) { existing.removeAttribute("class"); }   // written into: it belongs to the message now
     var chosen = App.boot.signatures.filter(function (s) { return String(s.id) === win.signature.value; })[0];
     if (!chosen) { return; }
     var block = doc.createElement("div");
@@ -336,6 +366,15 @@
     var anchor = win.editor.querySelector(".mm-quote-header, .mm-forward-header");
     if (anchor) { win.editor.insertBefore(block, anchor); } else { win.editor.appendChild(block); }
     if (!initial) { markDirty(win); }
+  }
+
+  /** Whether a signature is still as it was put in. A click into an empty message lands in it, and what is written there is as good as any other text. */
+  function isUntouched(block) {
+    var signature = App.boot.signatures.filter(function (s) { return String(s.id) === block.getAttribute("data-signature-id"); })[0];
+    if (!signature) { return false; }
+    var plain = function (text) { return text.replace(/\s+/g, " ").trim(); };
+    var original = new DOMParser().parseFromString("-- <br>" + signature.html, "text/html").body;   // a document of its own: nothing in it loads or runs
+    return plain(block.textContent) === plain(original.textContent);
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -446,14 +485,20 @@
   // ---------------------------------------------------------------------------------------------
   // Model, drafts, sending
   // ---------------------------------------------------------------------------------------------
-  function markDirty(win) { win.dirty = true; win.status.textContent = ""; }
+  function markDirty(win) { win.dirty = true; say(win, ""); }
+
+  /** The line at the foot of a window; why something did not go stands on a line of its own above the buttons, on every screen. */
+  function say(win, text, isError) {
+    win.status.textContent = text;
+    win.status.classList.toggle("is-error", !!isError);
+  }
 
   function hasContent(win) {
     if (win.to.values().length || win.cc.values().length || win.bcc.values().length) { return true; }
     if (win.subject.value.trim() || win.attachments.length) { return true; }
-    // The body counts when there is more than the signature and the quoted original.
+    // The body counts when there is more than the signature as it is and the quoted original.
     var clone = win.editor.cloneNode(true);
-    clone.querySelectorAll(".mm-signature, .mm-quote, .mm-quote-header, .mm-forward-header").forEach(function (n) { n.remove(); });
+    clone.querySelectorAll(".mm-signature, .mm-quote, .mm-quote-header, .mm-forward-header").forEach(function (n) { if (!n.matches(".mm-signature") || isUntouched(n)) { n.remove(); } });
     return clone.innerText.trim().length > 0 || !!clone.querySelector("img");
   }
 
@@ -479,29 +524,28 @@
   function autosave(win) {
     if (!isUnsaved(win) || win.sending || win.uploading || win.saving || win.leaving || App.other) { return Promise.resolve(); }
     if (!hasContent(win)) { return Promise.resolve(); }
-    if (App.outbox.isOffline()) { win.status.textContent = T("offlineDraftStatus"); return Promise.resolve(); }
+    if (App.outbox.isOffline()) { say(win, T("offlineDraftStatus")); return Promise.resolve(); }
     win.dirty = false;
-    win.status.textContent = T("saving");
+    say(win, T("saving"));
     win.saving = uploadPending(win).then(function () { return App.post("/api/mail/drafts", buildModel(win)); }).then(function (result) {
       win.draftId = result.draftId;
-      win.status.textContent = T("draftSaved");
+      say(win, T("draftSaved"));
       if (App.handlers.reloadList && App.state.query === "" && App.folder(App.state.folderId) && App.folder(App.state.folderId).folder.kind === "Drafts") { App.handlers.reloadList(); }
-    }).catch(function (e) { win.dirty = true; win.status.textContent = App.outbox.isNetworkError(e) ? T("offlineDraftStatus") : e.message; }).then(function () { win.saving = null; });
+    }).catch(function (e) { win.dirty = true; if (App.outbox.isNetworkError(e)) { say(win, T("offlineDraftStatus")); } else { say(win, e.message, true); } }).then(function () { win.saving = null; });
     return win.saving;
   }
 
   function sendWindow(win) {
     if (win.sending || win.uploading) { return; }
     var recipients = win.to.values().concat(win.cc.values(), win.bcc.values());
-    if (!recipients.length) { win.status.textContent = T("addRecipient"); win.to.input.focus(); return; }
+    if (!recipients.length) { say(win, T("addRecipient"), true); win.to.input.focus(); return; }
     var invalid = recipients.filter(function (r) { return !EMAIL.test(parse(r).address); });
-    if (invalid.length) { win.status.textContent = T("invalidRecipient").replace("{0}", invalid[0]); return; }
+    if (invalid.length) { say(win, App.text("invalidRecipient", invalid[0]), true); return; }
 
     var proceed = function () {
       win.sending = true;
       win.send.disabled = true;
-      win.status.textContent = T("sending");
-      win.status.classList.remove("is-error");
+      say(win, T("sending"));
       win.sent = Promise.resolve(win.saving).then(function () {
         if (App.outbox.isOffline()) { throw new Error("offline"); }   // no status: the connection is gone
         if (App.other) { throw App.wrongCompany(App.other.text); }
@@ -515,13 +559,12 @@
       }).catch(function (e) {
         if (App.outbox.isNetworkError(e)) { return queueWindow(win, "send"); }   // kept on the device, sent as soon as the connection is back
         win.sending = false; win.send.disabled = false;
-        win.status.textContent = e.message;
-        win.status.classList.add("is-error");
+        say(win, e.message, true);
         if (e.wrongCompany) { App.fail(e); }   // on a phone the window covers the bar that says so
       });
     };
 
-    if (!win.subject.value.trim()) { App.confirm(T("sendWithoutSubject")).then(function (ok) { if (ok) { proceed(); } }); } else { proceed(); }
+    if (!win.subject.value.trim()) { App.confirm(T("sendWithoutSubject"), { ok: T("send") }).then(function (ok) { if (ok) { proceed(); } }); } else { proceed(); }
   }
 
   /**
@@ -539,8 +582,7 @@
       return true;
     }, function () {
       win.sending = false; win.send.disabled = false;
-      win.status.textContent = T("queueFailed");
-      win.status.classList.add("is-error");
+      say(win, T("queueFailed"), true);
       win.queueing = null;
       return false;
     });
@@ -574,17 +616,19 @@
   /** The company of the page is open again: files that wait go up, drafts are saved. */
   function resume() {
     windows.slice().forEach(function (win) {
-      win.status.textContent = "";
-      win.status.classList.remove("is-error");
+      say(win, "");
       renderAttachments(win);
       autosave(win);
     });
   }
 
+  /** The window goes; the focus returns to where it was opened from, unless the person is somewhere else by now. */
   function takeAway(win) {
+    var held = !doc.activeElement || doc.activeElement === doc.body || win.root.contains(doc.activeElement);
     clearInterval(win.timer);
     win.root.remove();
     windows = windows.filter(function (w) { return w !== win; });
+    if (held && !App.focus(win.opener)) { App.handlers.focusBack(); }
   }
 
   function closeWindow(win, saveFirst) {
@@ -592,7 +636,7 @@
     if (win.sending || win.closing) { return; }   // a message that is being sent closes its window itself, or stays with the reason why not
     if (!hasContent(win) || !isUnsaved(win)) { closeWindow(win, false); return; }
     win.closing = true;
-    win.status.textContent = T("saving");
+    say(win, T("saving"));
     // A file that is on its way arrives first, and a draft that is being saved: else it would be saved without the file, or twice.
     settled(win).then(function () { return autosave(win); }).then(function () {
       if (win.sending || windows.indexOf(win) < 0) { return; }   // sent after all, or kept because the page leaves
@@ -609,7 +653,7 @@
         if (win.draftId) { return App.api("DELETE", "/api/mail/drafts/" + win.draftId).catch(function () { /* gone already */ }); }
       }).then(after);
     };
-    if (hasContent(win)) { App.confirm(T("confirmDiscard"), { danger: true }).then(function (ok) { if (ok) { run(); } }); } else { run(); }
+    if (hasContent(win)) { App.confirm(T("confirmDiscard"), { danger: true, ok: T("discard") }).then(function (ok) { if (ok) { run(); } }); } else { run(); }
   }
 
   window.addEventListener("beforeunload", function (e) {

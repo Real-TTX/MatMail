@@ -284,7 +284,7 @@
 
     var search = App.el("button", { type: "submit", class: "mat-btn mat-btn--primary" }, [App.icon("search"), App.el("span", { text: T("searchButton") })]);
     var cancel = App.el("button", { type: "button", class: "mat-btn mat-btn--secondary", "data-dialog-close": "", text: T("cancel") });
-    var reset = App.el("button", { type: "button", class: "mat-btn mat-btn--ghost mat-btn--end", text: T("reset") });
+    var reset = App.el("button", { type: "button", class: "mat-btn mat-btn--ghost mat-btn--end search-reset", text: T("reset") });
     reset.addEventListener("click", function () { write(parseQuery("")); fields.from.focus(); });
     var foot = App.el("div", { class: "mat-dialog__foot" }, [App.el("div", { class: "mat-btn-row mat-btn-row--plain" }, [search, cancel, App.el("span", { class: "mat-btn-row__spacer" }), reset])]);
 

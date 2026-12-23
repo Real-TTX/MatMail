@@ -43,8 +43,8 @@
         <form method="post" class="mat-form" id="login-form" novalidate>
             <input type="hidden" asp-for="ReturnUrl" />
             <mm-field asp-for="Input.LoginName" label='@L["E-mail"]' help='@(Model.UsernamesInUse ? L["Or your username."].Value : null)'
-                      required="true" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" autofocus="@(passwordNext ? null : "autofocus")" />
-            <mm-field asp-for="Input.Password" kind="password" label='@L["Password"]' required="true" autocomplete="current-password" reveal="true" autofocus="@(passwordNext ? "autofocus" : null)" />
+                      autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" autofocus="@(passwordNext ? null : "autofocus")" />
+            <mm-field asp-for="Input.Password" kind="password" label='@L["Password"]' autocomplete="current-password" reveal="true" autofocus="@(passwordNext ? "autofocus" : null)" />
             <mm-field asp-for="Input.Remember" kind="checkbox" label='@L["Stay signed in"]' />
 
             <mm-button-row class="mat-btn-row--plain">

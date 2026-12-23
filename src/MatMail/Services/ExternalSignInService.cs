@@ -154,6 +154,11 @@ public sealed class ExternalSignInService(
             {
                 Placement place = await scope.ServiceProvider.GetRequiredService<NewPeopleService>().PlaceAsync(email, cancel);
                 InvitationOffer? offer = place.Invitations?.FirstOrDefault(i => i.Id == invitationId);
+                if (offer is not null && await WhoseContactAsync(inner, email, offer.TenantId, cancel) is { } maybe)
+                {
+                    return await RefuseAsync(ExternalRefusal.Exists, $"{email} is the contact address of '{maybe.AccountName}'", person, remoteIp, maybe);
+                }
+
                 if (offer is null || !await CreateAsync(inner, subject, email, person, offer.TenantId, offer.Id, cancel))
                 {
                     return new ExternalSignInResult(null, MembershipService.NoSuchInvitation);

@@ -300,6 +300,23 @@ public sealed class NewPeopleTests : IAsyncLifetime
         Assert.Equal(before + 2, await PeopleAsync());
     }
 
+    [DbFact]
+    public async Task An_invitation_makes_no_second_account_for_somebody_whose_contact_address_it_is()
+    {
+        const string address = "jana@mail.example";
+        Tenant other = await CreateCompanyAsync("Other");
+        await _host.WriteAsync(async db => (await db.Users.SingleAsync(u => u.Id == _seed.Alice.Id)).ContactEmail = " Jana@Mail.example");
+        TenantInvitation here = await InviteAsync(_seed.Tenant, address), there = await InviteAsync(other, address);
+        int before = await PeopleAsync();
+
+        Assert.True((await SignInAsync("sub-jana", address)).Join);
+        Assert.Equal(ExternalRefusal.Exists, (await JoinAsync(Person("sub-jana", address), here.Id)).Refusal);
+        Assert.Equal((before, InvitationState.Open), (await PeopleAsync(), await StateAsync(here)));
+
+        // what stands in a profile of one company keeps nobody out of another one
+        Assert.Equal(other.Id, (await JoinAsync(Person("sub-jana", address), there.Id)).User!.TenantId);
+    }
+
     // ---- who decides -----------------------------------------------------------------------------------------------------------------------
 
     [DbFact]

@@ -21,7 +21,7 @@ public sealed record MailboxQuery(
     int PageSize = Pager.DefaultPageSize);
 
 /// <summary>A mailbox in the list of mailboxes. Who can open it is asked for the whole page at once (<see cref="MailboxAccessService"/>).</summary>
-/// <param name="Address">The primary one, else the first, or null.</param>
+/// <param name="Address">The primary one, else the first, or null. Never a catch-all: nobody writes to it.</param>
 public sealed record MailboxRow(
     long Id, string Name, MailboxType Type, bool IsActive, bool HasOwner, string? Address, int AddressCount, int Messages, long UsedBytes, long? QuotaBytes);
 
@@ -572,7 +572,8 @@ public sealed class MailboxService
         => Order(Matching(query), query.Sort)
             .Select(m => new MailboxRow(
                 m.Id, m.Name, m.Type, m.IsActive, m.OwnerUserId != null,
-                _db.MailboxAliases.Where(a => a.MailboxId == m.Id).OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Address).Select(a => a.Address).FirstOrDefault(),
+                _db.MailboxAliases.Where(a => a.MailboxId == m.Id && !a.Address.StartsWith(MailAddresses.CatchAllPrefix))
+                    .OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Address).Select(a => a.Address).FirstOrDefault(),
                 _db.MailboxAliases.Count(a => a.MailboxId == m.Id),
                 _db.MailMessages.Count(x => x.MailboxId == m.Id),
                 _db.MailMessages.Where(x => x.MailboxId == m.Id && x.Storage == MessageStorage.Local).Sum(x => x.SizeBytes),

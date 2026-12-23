@@ -42,7 +42,7 @@ public class AccessModel(MailboxService mailboxes, MailboxAccessService access, 
         }
 
         (MailboxName, Type, IsActive) = (MailboxText.Name(mailbox.Name, mailbox.Type, l), mailbox.Type, mailbox.IsActive);
-        Address = (await mailboxes.GetAddressesAsync(Id, HttpContext.RequestAborted)).FirstOrDefault();
+        Address = (await mailboxes.GetMainAddressesAsync([Id], HttpContext.RequestAborted)).GetValueOrDefault(Id);
         People = await access.ListPeopleAsync(Id, HttpContext.RequestAborted);
         return Page();
     }

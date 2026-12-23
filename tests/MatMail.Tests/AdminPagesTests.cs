@@ -163,4 +163,32 @@ public sealed class AdminPagesTests(PlatformFactory site) : PeoplePagesFixture(s
         Assert.Contains(Rows(await company.Browser.GetStringAsync("/Admin/Users?show=nomailbox")), r => r.StartsWith("Helper"));
         Assert.True(ben.IsActive);
     }
+
+    // ---- mailboxes -------------------------------------------------------------------------------------------------------------------------
+
+    [DbFact]
+    public async Task A_catch_all_is_never_shown_as_the_address_of_a_mailbox()
+    {
+        Company company = await CompanyAsync();
+        long info = await SharedAsync(company.Id, "Info", $"info@{company.Domain}");
+        await WorkAsync(async (services, db) =>
+        {
+            Mailbox box = await db.Mailboxes.IgnoreQueryFilters().SingleAsync(m => m.Id == info);
+            var mailboxes = services.GetRequiredService<MailboxService>();
+            Assert.Null(await mailboxes.AddAddressAsync(box, $"sales@{company.Domain}", isPrimary: false));
+            Assert.Null(await mailboxes.AddAddressAsync(box, $"*@{company.Domain}", isPrimary: false));
+            return await db.MailboxAliases.IgnoreQueryFilters().Where(a => a.Address == $"info@{company.Domain}").ExecuteDeleteAsync();   // no other one becomes the main one
+        });
+
+        Assert.Contains(Rows(await company.Browser.GetStringAsync("/Admin/Mailboxes")), r => r.StartsWith($"Info sales@{company.Domain} +1 |"));
+        foreach (string page in new[] { "Edit", "Access" })
+        {
+            Assert.Contains($"Shared · sales@{company.Domain}", WebUtility.HtmlDecode(await company.Browser.GetStringAsync($"/Admin/Mailboxes/{page}?id={info}")));
+        }
+
+        HttpClient platform = await SignedInAsync(PlatformFactory.AdminUser, Password);
+        string text = Text(await platform.GetStringAsync($"/Platform/Mailboxes?TenantId={company.Id}"));
+        Assert.Contains($"sales@{company.Domain} +1", text);
+        Assert.DoesNotContain($"*@{company.Domain}", text);
+    }
 }

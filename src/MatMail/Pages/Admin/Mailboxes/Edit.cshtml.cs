@@ -242,7 +242,7 @@ public class EditModel(
         }
 
         (Type, QuotaBytesStored) = (_mailbox.Type, _mailbox.QuotaBytes);
-        Address = (await mailboxes.GetAddressesAsync(Id, HttpContext.RequestAborted)).FirstOrDefault();
+        Address = (await mailboxes.GetMainAddressesAsync([Id], HttpContext.RequestAborted)).GetValueOrDefault(Id);
         Usage = await usageService.GetAsync(Id, HttpContext.RequestAborted);
         FolderUsages = await usageService.GetFoldersAsync(Id, HttpContext.RequestAborted);
         if ((await access.ListPeopleAsync(Id, HttpContext.RequestAborted)).FirstOrDefault(p => p.Reason == AccessReason.Own) is { } owner)

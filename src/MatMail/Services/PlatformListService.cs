@@ -244,7 +244,8 @@ public sealed class PlatformListService(MatMailDbContext db, AccountNames names)
                 m.Type,
                 m.IsActive,
                 m.OwnerUser != null ? m.OwnerUser.DisplayName : null,
-                db.MailboxAliases.Where(a => a.MailboxId == m.Id).OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Address).Select(a => a.Address).FirstOrDefault(),
+                db.MailboxAliases.Where(a => a.MailboxId == m.Id && !a.Address.StartsWith(MailAddresses.CatchAllPrefix))
+                    .OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Address).Select(a => a.Address).FirstOrDefault(),
                 db.MailboxAliases.Count(a => a.MailboxId == m.Id),
                 db.MailMessages.Count(x => x.MailboxId == m.Id),
                 db.MailMessages.Where(x => x.MailboxId == m.Id && x.Storage == MessageStorage.Local).Sum(x => x.SizeBytes),

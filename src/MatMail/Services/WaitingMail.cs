@@ -9,7 +9,11 @@ public static class WaitingMail
     public static IQueryable<MailMessage> WaitingToBeAssigned(this IQueryable<MailMessage> messages)
         => messages.Where(m => m.Folder!.Kind == FolderKind.Inbox && m.Folder.Mailbox!.Type == MailboxType.Unassigned);
 
-    /// <summary>What goes out by itself. One that failed for good waits for a person.</summary>
+    /// <summary>What has not left yet, also what failed for good and waits for a person: the outgoing queue as it opens.</summary>
+    public static IQueryable<OutboundMessage> NotSentYet(this IQueryable<OutboundMessage> messages)
+        => messages.Where(o => o.Status != OutboundStatus.Sent && o.Status != OutboundStatus.Cancelled);
+
+    /// <summary>What goes out by itself.</summary>
     public static IQueryable<OutboundMessage> WaitingToBeSent(this IQueryable<OutboundMessage> messages)
         => messages.Where(o => o.Status == OutboundStatus.Pending || o.Status == OutboundStatus.Sending);
 }

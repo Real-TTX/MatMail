@@ -324,7 +324,7 @@ public sealed class PlatformListService(MatMailDbContext db, AccountNames names)
             await db.BackupPlans.CountAsync(p => p.IsActive, cancel),
             await db.BackupPlans.AnyAsync(p => p.IsActive && p.LastStatus == BackupRunStatus.Failed, cancel));
 
-    /// <summary>The outgoing queue of all tenants. Status: an <see cref="OutboundStatus"/>; sort: <c>created_asc</c>, <c>next_asc</c>, else the newest first.</summary>
+    /// <summary>The outgoing queue of all tenants. Status: an <see cref="OutboundStatus"/> or <c>All</c>, else what has not left yet; sort: <c>created_asc</c>, <c>next_asc</c>, else the newest first.</summary>
     public async Task<PageResult<PlatformQueueRow>> QueueAsync(PlatformListQuery list)
     {
         IQueryable<OutboundMessage> query = db.OutboundMessages.IgnoreQueryFilters().AsNoTracking();
@@ -344,6 +344,10 @@ public sealed class PlatformListService(MatMailDbContext db, AccountNames names)
         if (Enum.TryParse(list.Status, out OutboundStatus status))
         {
             query = query.Where(o => o.Status == status);
+        }
+        else if (string.IsNullOrEmpty(list.Status))
+        {
+            query = query.NotSentYet();   // like the page of a tenant
         }
 
         query = list.Sort switch

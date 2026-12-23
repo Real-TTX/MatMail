@@ -112,7 +112,7 @@ public sealed class AdminPagesTests(PlatformFactory site) : PeoplePagesFixture(s
         List<(string Label, string Address, int Number)> tiles = Regex
             .Matches(html, "<a class=\"mat-stat\" href=\"([^\"]+)\"><span[^>]*>([^<]+)</span><span[^>]*>(\\d+)</span>")
             .Select(m => (m.Groups[2].Value, WebUtility.HtmlDecode(m.Groups[1].Value), int.Parse(m.Groups[3].Value))).ToList();
-        Assert.Equal(["People 4", "Mailboxes 3", "Domains 1", "External accounts 1", "Queue 2"], tiles.Select(t => $"{t.Label} {t.Number}"));
+        Assert.Equal(["People 4", "Mailboxes 3", "Domains 1", "External accounts 1", "Queue 3"], tiles.Select(t => $"{t.Label} {t.Number}"));
         List<(string Label, string Address, int Number)> steps = Regex
             .Matches(html, "<span>([^<]+): (\\d+)</span>\\s*<a[^>]*href=\"([^\"]+)\"", RegexOptions.Singleline)
             .Select(m => (m.Groups[1].Value, WebUtility.HtmlDecode(m.Groups[3].Value), int.Parse(m.Groups[2].Value))).ToList();

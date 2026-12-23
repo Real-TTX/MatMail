@@ -13,7 +13,7 @@ public class IndexModel(MatMailDbContext db, OutboundQueue queue, IStringLocaliz
     [BindProperty(SupportsGet = true)]
     public string? Search { get; set; }
 
-    /// <summary>waiting (the dashboard links here with it) | the name of a state | All; empty: what has not left yet.</summary>
+    /// <summary>waiting | the name of a state | All; empty: what has not left yet.</summary>
     [BindProperty(SupportsGet = true)]
     public string? Status { get; set; }
 
@@ -60,7 +60,7 @@ public class IndexModel(MatMailDbContext db, OutboundQueue queue, IStringLocaliz
         else if (string.IsNullOrEmpty(Status))
         {
             // What the page is about: what has not left yet. The others are one choice of the filter away.
-            query = query.Where(o => o.Status != OutboundStatus.Sent && o.Status != OutboundStatus.Cancelled);
+            query = query.NotSentYet();
         }
 
         query = Sort switch

@@ -343,7 +343,7 @@ public sealed class PlatformAttackTests(PlatformFactory site) : IClassFixture<Pl
     [InlineData("/Platform/Users", "Person", "Companies", "Sign-in")]
     [InlineData("/Platform/Administrators", "Person", "Company")]
     [InlineData("/Platform/Mailboxes", "Mailbox", "Company")]   // the address stands below the name: the next test
-    [InlineData("/Platform/Queue", "Message", "Company", "Recipients", "Status")]
+    [InlineData("/Platform/Queue?Status=Sent", "Message", "Company", "Recipients", "Status")]
     public async Task A_phone_shows_who_belongs_where_and_how_they_sign_in(string page, params string[] columns)
     {
         long home = await _pages.HomeAsync();   // a table without rows has no columns
@@ -375,6 +375,29 @@ public sealed class PlatformAttackTests(PlatformFactory site) : IClassFixture<Pl
     [DbFact]
     public async Task A_search_without_a_result_does_not_call_the_queue_empty()
         => Assert.Contains("No messages match your search.", await PageDriver.TextAsync(await _pages.SignedInAsync(), "/Platform/Queue?Search=nobody-writes-this"));
+
+    [DbFact]
+    public async Task The_queue_opens_with_what_has_not_left_yet_as_in_a_company()
+    {
+        long home = await _pages.HomeAsync();
+        string word = PageDriver.New("Offer").Replace(' ', '-');
+        await _pages.WriteAsync(db =>
+        {
+            foreach (OutboundStatus status in new[] { OutboundStatus.Failed, OutboundStatus.Sent, OutboundStatus.Cancelled })
+            {
+                db.OutboundMessages.Add(new OutboundMessage { TenantId = home, Subject = word + status, EnvelopeFrom = "a@example.org", Recipients = ["b@example.net"], Status = status, NextAttemptDate = DateTime.UtcNow });
+            }
+        });
+        HttpClient browser = await _pages.SignedInAsync();
+        foreach (string page in new[] { "/Platform/Queue", "/Admin/Queue" })
+        {
+            Assert.Equal([word + "Failed"], await SubjectsAsync(page));
+            Assert.Equal([word + "Cancelled", word + "Failed", word + "Sent"], await SubjectsAsync(page + "?Status=All"));
+        }
+
+        async Task<IEnumerable<string>> SubjectsAsync(string page)
+            => System.Text.RegularExpressions.Regex.Matches(await PageDriver.TextAsync(browser, page), word + "[A-Z][a-z]+").Select(m => m.Value).Distinct().Order();
+    }
 
     [DbFact]
     public async Task What_does_not_fit_into_the_branding_is_said_at_its_field()

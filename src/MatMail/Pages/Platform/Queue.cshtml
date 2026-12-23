@@ -14,12 +14,13 @@
         @foreach (var tenant in Model.Tenants) { <option value="@tenant.Id">@tenant.Name</option> }
     </mm-toolbar-select>
     <mm-toolbar-select name="Status" label='@L["Status"]' value="@Model.Status">
-        <option value="">@L["All"]</option>
+        <option value="">@L["Not sent yet"]</option>
         <option value="Pending">@L["Waiting to be sent"]</option>
         <option value="Sending">@L["Is being sent"]</option>
         <option value="Sent">@L["Sent"]</option>
         <option value="Failed">@L["Failed"]</option>
         <option value="Cancelled">@L["Cancelled"]</option>
+        <option value="All">@L["All"]</option>
     </mm-toolbar-select>
     <mm-toolbar-select name="Sort" label='@L["Sort"]' value="@Model.Sort">
         <option value="created_desc">@L["Newest first"]</option>
@@ -28,7 +29,7 @@
     </mm-toolbar-select>
 </mm-toolbar>
 
-<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L[Model.IsFiltered ? "No messages match your search." : "The queue is empty."]' empty-icon="send">
+<mm-table item-count="Model.Paged.Rows.Count" empty-text='@L[Model.IsFiltered ? "No messages match your search." : "Everything is sent."]' empty-icon="send">
     <thead>
         <tr>
             <th>@L["Message"]</th>

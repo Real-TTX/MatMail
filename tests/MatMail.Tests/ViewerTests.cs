@@ -6,7 +6,7 @@ namespace MatMail.Tests;
 /// <summary>
 /// The reader has to cope with whatever the world sends: Outlook, newsletters of T-Online and WEB.DE, Apple Mail, plain text.
 /// Sample mails live in Fixtures/Mail; set MATMAIL_VIEWER_LAB_OUT to a folder to get every one of them rendered as a page there
-/// (the lab script in the session scratchpad turns them into screenshots).
+/// (to look at them in a browser, or to take pictures of them).
 /// </summary>
 public class ViewerTests
 {

@@ -1914,7 +1914,7 @@ public class ImapFormatTests
     }
 }
 
-/// <summary>Findings of the security review: what an administrator takes away must reach sessions that are already open.</summary>
+/// <summary>What an administrator takes away must reach sessions that are already open.</summary>
 public class ImapSecurityTests : ImapTestBase
 {
     [DbFact]

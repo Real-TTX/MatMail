@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace MatMail.Tests;
 
-/// <summary>Findings of the security reviews, kept as tests.</summary>
+/// <summary>What must not work, whoever tries it.</summary>
 public class UserAdministrationSecurityTests : IAsyncLifetime
 {
     private TestHost _host = null!;

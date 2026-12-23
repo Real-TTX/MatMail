@@ -4,14 +4,22 @@ namespace MatMail.Tests.Support;
 
 /// <summary>
 /// Tests against a real Active Directory read <c>MATMAIL_TEST_AD</c>: <c>host:port[;ldaps=port]</c>. They are made for a Samba domain controller
-/// (the image <c>nowsci/samba-domain</c>), which answers the way Active Directory does: <c>sAMAccountName</c>, <c>userPrincipalName</c>,
-/// <c>userAccountControl</c>, <c>memberOf</c> and the in-chain rule for nested groups, <c>objectGUID</c>, referrals to the other partitions, the
-/// error codes of a bind (<c>data 52e</c> wrong password, <c>data 533</c> disabled). Not part of the CI (provisioning a domain takes a minute and the
-/// container is privileged), so without the variable the tests are skipped. Locally:
+/// (Samba of Debian, in a container of the official image), which answers the way Active Directory does: <c>sAMAccountName</c>,
+/// <c>userPrincipalName</c>, <c>userAccountControl</c>, <c>memberOf</c> and the in-chain rule for nested groups, <c>objectGUID</c>, referrals to the
+/// other partitions, the error codes of a bind (<c>data 52e</c> wrong password, <c>data 533</c> disabled). Not part of the CI (installing Samba and
+/// making the domain takes minutes), so without the variable the tests are skipped. The container needs no privileges: Samba keeps the access lists of
+/// the domain in <c>security.*</c> attributes, which only a privileged one may write, so <c>acl_xattr:security_acl_name</c> moves them to
+/// <c>user.*</c>. Both options are needed while the domain is made and afterwards, in <c>smb.conf</c>. Locally:
 /// <code>
-/// docker run -d --name ci-ad --privileged -h dc1.example.test -e DOMAIN=EXAMPLE.TEST -e DOMAINPASS='Adm1n-Passw0rd!' -e HOSTNAME=dc1.example.test \
-///     -e DNSFORWARDER=8.8.8.8 -e NOCOMPLEXITY=true -e INSECURELDAP=true -p 1389:389 -p 1636:636 nowsci/samba-domain:latest
-/// # after a minute, the people (samba-tool inside the container):
+/// docker run -d --name ci-ad -h dc1.example.test -p 127.0.0.1:1389:389 -p 127.0.0.1:1636:636 debian:stable-slim sleep infinity
+/// docker exec -it ci-ad bash      # the rest runs inside the container
+/// apt-get update; apt-get install -y --no-install-recommends samba samba-ad-dc samba-ad-provision winbind python3-samba samba-dsdb-modules samba-vfs-modules
+/// rm -f /etc/samba/smb.conf
+/// samba-tool domain provision --server-role=dc --use-rfc2307 --dns-backend=SAMBA_INTERNAL --realm=EXAMPLE.TEST --domain=EXAMPLE --adminpass='Adm1n-Passw0rd!' \
+///     --option='acl_xattr:security_acl_name = user.NTACL' --option='ldap server require strong auth = no'
+/// sed -i 's/^\[global\]/[global]\n\tldap server require strong auth = no\n\tacl_xattr:security_acl_name = user.NTACL/' /etc/samba/smb.conf
+/// samba -F --no-process-group >/tmp/samba.log 2>&amp;1 &amp;
+/// samba-tool domain passwordsettings set --complexity=off      # as soon as it answers; then the people:
 /// samba-tool user create svc-matmail 'Svc-Passw0rd!1'
 /// samba-tool user create fry 'Fry-Passw0rd!1' --given-name=Philip --surname=Fry --mail-address=fry@example.test --job-title="Delivery boy" --department=Delivery --telephone-number="+49 721 1"
 /// samba-tool user create leela 'Leela-Passw0rd!1' --given-name=Turanga --surname=Leela --mail-address=leela@example.test --job-title=Captain --department=Ship
@@ -20,8 +28,8 @@ namespace MatMail.Tests.Support;
 /// samba-tool user disable bender
 /// samba-tool group add crew;  samba-tool group addmembers crew fry,leela,bender
 /// samba-tool group add fleet; samba-tool group addmembers fleet crew      # a group inside a group
-/// MATMAIL_TEST_AD=localhost:1389;ldaps=1636
 /// </code>
+/// and then <c>MATMAIL_TEST_AD=localhost:1389;ldaps=1636</c>.
 /// </summary>
 public static class TestAd
 {

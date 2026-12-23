@@ -169,11 +169,17 @@ public sealed class DirectoryProvisioner
     private static bool IsContactOf(User user, string address) => AccountNames.Normalize(user.ContactEmail) == address;
 
     /// <summary>
-    /// Whether an entry that was found by the login of a user is another person: an entry that has moved keeps its id, so one with another name and
-    /// another id only got the login of somebody who has left.
+    /// Whether an entry that was found by the login or the name of a user is another person: an entry keeps its id wherever it moves and whatever it is
+    /// called, so one with another id only got the login of somebody who has left. The same name proves nothing: many directories make it from the login.
     /// </summary>
-    private static bool IsSomebodyElse(string? dnHere, string? uidHere, DirectoryUser entry)
-        => !string.IsNullOrEmpty(uidHere) && !string.IsNullOrEmpty(entry.Uid) && uidHere != entry.Uid && !LdapFilter.SameDn(dnHere, entry.Dn);
+    private static bool IsSomebodyElse(string? uidHere, DirectoryUser entry)
+        => !string.IsNullOrEmpty(uidHere) && !string.IsNullOrEmpty(entry.Uid) && uidHere != entry.Uid;
+
+    /// <summary>The entry where the one of the user was the last time; null when there is none, or that of somebody else by now.</summary>
+    private async Task<DirectoryUser?> ReadEntryAsync(DirectoryConnection dir, User user, CancellationToken cancel)
+        => !string.IsNullOrWhiteSpace(user.DirectoryDn) && await _directories.ReadUserAsync(dir, user.DirectoryDn, cancel) is { } entry && !IsSomebodyElse(user.DirectoryUid, entry)
+            ? entry
+            : null;
 
     /// <summary>The person behind a typed login, for the limits: the directory counts wrong passwords per person, whichever of their logins was typed.</summary>
     private static string PersonKey(DirectoryConnection dir, DirectoryUser entry) => $"{dir.Id}|{entry.Dn}";
@@ -213,12 +219,7 @@ public sealed class DirectoryProvisioner
 
         try
         {
-            DirectoryUser? entry = null;
-            if (!string.IsNullOrWhiteSpace(user.DirectoryDn))
-            {
-                entry = await _directories.ReadUserAsync(dir, user.DirectoryDn, cancel);
-            }
-
+            DirectoryUser? entry = await ReadEntryAsync(dir, user, cancel);
             if (entry is null)
             {
                 // moved there since the last time, or never seen with a name: by the login
@@ -233,7 +234,7 @@ public sealed class DirectoryProvisioner
                     return false;
                 }
 
-                if (IsSomebodyElse(user.DirectoryDn, user.DirectoryUid, entry))
+                if (IsSomebodyElse(user.DirectoryUid, entry))
                 {
                     await _log.WarnAsync(
                         ActivityCategory.Auth, $"Sign-in refused: the login of '{user.AccountName}' belongs to somebody else in the directory '{dir.Name}' now.",
@@ -436,16 +437,17 @@ public sealed class DirectoryProvisioner
 
     private static string Shorten(string text) => text.Length > 100 ? text[..100] + "…" : text;
 
-    /// <summary>The user that was made from this person of the directory: found by the stable id of the entry, else by its name. Null when there is none.</summary>
+    /// <summary>The user that was made from this person of the directory: found by the stable id of the entry, else by its name while no id is known. Null when there is none.</summary>
     private async Task<User?> FindLinkedAsync(DirectoryConnection dir, DirectoryUser entry, CancellationToken cancel)
     {
         IQueryable<User> mine = _db.Users.IgnoreQueryFilters().Where(u => u.DirectoryId == dir.Id);
-        if (!string.IsNullOrEmpty(entry.Uid) && await mine.FirstOrDefaultAsync(u => u.DirectoryUid == entry.Uid, cancel) is { } byUid)
+        bool hasId = !string.IsNullOrEmpty(entry.Uid);
+        if (hasId && await mine.FirstOrDefaultAsync(u => u.DirectoryUid == entry.Uid, cancel) is { } byUid)
         {
             return byUid;
         }
 
-        return await mine.FirstOrDefaultAsync(u => u.DirectoryDn == entry.Dn, cancel);
+        return await mine.FirstOrDefaultAsync(u => u.DirectoryDn == entry.Dn && (!hasId || string.IsNullOrEmpty(u.DirectoryUid)), cancel);
     }
 
     /// <summary>
@@ -474,11 +476,11 @@ public sealed class DirectoryProvisioner
         {
             string login = AccountNames.Normalize(person.Login);
             var user = users.FirstOrDefault(u => u.DirectoryId == dir.Id && !string.IsNullOrEmpty(person.Uid) && u.DirectoryUid == person.Uid)
-                       ?? users.FirstOrDefault(u => u.DirectoryId == dir.Id && u.DirectoryDn == person.Dn)
+                       ?? users.FirstOrDefault(u => u.DirectoryId == dir.Id && u.DirectoryDn == person.Dn && !IsSomebodyElse(u.DirectoryUid, person))
                        ?? users.FirstOrDefault(u => u.Username == login);
             if (user is not null)
             {
-                bool somebodyElse = user.DirectoryId == dir.Id && IsSomebodyElse(user.DirectoryDn, user.DirectoryUid, person);
+                bool somebodyElse = user.DirectoryId == dir.Id && IsSomebodyElse(user.DirectoryUid, person);
                 return new KnownPerson(user.Id, user.DisplayName, user.DirectoryId, ByAddress: false, somebodyElse);
             }
 
@@ -865,8 +867,8 @@ public sealed class DirectoryProvisioner
             foreach (User user in users)
             {
                 cancel.ThrowIfCancellationRequested();
-                DirectoryUser? entry = !string.IsNullOrWhiteSpace(user.DirectoryDn) ? await _directories.ReadUserAsync(dir, user.DirectoryDn, cancel) : null;
-                entry ??= (await _directories.FindUserAsync(dir, LoginOf(user), cancel)).User is { } found && !IsSomebodyElse(user.DirectoryDn, user.DirectoryUid, found) ? found : null;
+                DirectoryUser? entry = await ReadEntryAsync(dir, user, cancel);
+                entry ??= (await _directories.FindUserAsync(dir, LoginOf(user), cancel)).User is { } found && !IsSomebodyElse(user.DirectoryUid, found) ? found : null;
                 if (entry is not { Disabled: false })
                 {
                     if (await BlockAsync(dir, user, cancel))

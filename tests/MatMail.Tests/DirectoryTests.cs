@@ -462,6 +462,62 @@ public class DirectoryProvisioningTests : IAsyncLifetime
     }
 
     [DbFact]
+    /// <summary>Many directories name an entry by the login: whoever gets the login of somebody who has left then stands at the very same place, only the id tells them apart.</summary>
+    [DbFact]
+    public async Task An_entry_at_the_place_of_somebody_who_has_left_does_not_get_the_account_either()
+    {
+        DirectoryEntry Smith(string name, string id, string login = "psmith") => DirectoryEntry.Of(
+            $"uid=psmith,{FakeDirectory.People}", ("objectClass", ["inetOrgPerson"]), ("uid", [login]), ("cn", [name]), ("mail", [$"{login}@example.test"]), ("entryUUID", [id]));
+
+        DirectoryEntry paula = Smith("Paula Smith", "11111111-1111-1111-1111-111111111111");
+        _directory.Entries.Add(paula);
+        _directory.Passwords[paula.Dn] = "Password-of-Paula";
+        User account = (await SignInAsync("psmith", "Password-of-Paula")).User!;
+        string appPassword;
+        using (IServiceScope scope = _host.ScopeAs(account))
+        {
+            (string? wrong, string? made) = await scope.ServiceProvider.GetRequiredService<TwoFactorService>().CreateAppPasswordAsync(account.Id, "Phone", "Password-of-Paula", "192.0.2.5");
+            Assert.Null(wrong);
+            appPassword = made!;
+        }
+
+        Assert.True((await SignInAsync("psmith", appPassword, SignInPurpose.Protocol)).Succeeded);
+
+        // she leaves and somebody new gets the login, whether a comparison came between or not
+        foreach (bool compared in new[] { false, true })
+        {
+            _directory.Remove(paula);
+            if (compared)
+            {
+                await SyncAsync();
+            }
+
+            _directory.Entries.Add(Smith("Peter Smith", "22222222-2222-2222-2222-222222222222"));
+            _directory.Passwords[paula.Dn] = "Password-of-Peter";
+            Assert.False((await SignInAsync("psmith", "Password-of-Peter")).Succeeded);
+            DirectorySyncResult result = await SyncAsync();
+            Assert.Equal((compared ? 0 : 1, 0, 0), (result.Blocked, result.Updated, result.UnblockedAgain));
+            Assert.False((await SignInAsync("psmith", "Password-of-Peter")).Succeeded);
+            Assert.False((await SignInAsync("psmith", appPassword, SignInPurpose.Protocol)).Succeeded);
+            Assert.Equal("Paula Smith", (await UserAsync("psmith"))!.DisplayName);
+        }
+
+        Assert.Equal(ImportModel.PersonState.Taken, (await ImportListAsync())["psmith"]);
+        Assert.Contains($"psmith: {AccountNames.UsernameTaken}", await ImportAsync(switchExisting: true, asPlatform: false, "psmith"));
+
+        // with a login of his own he is somebody new, at whatever place, and she is not touched
+        _directory.Replace(paula, Smith("Peter Smith", "22222222-2222-2222-2222-222222222222", "peter"));
+        User peter = (await SignInAsync("peter", "Password-of-Peter")).User!;
+        Assert.NotEqual(account.Id, peter.Id);
+        Assert.Equal((0, 0), ((await SyncAsync()).UnblockedAgain, (await SyncAsync()).Blocked));
+        Assert.NotNull((await UserAsync("psmith"))!.DirectoryDisabledDate);
+
+        // and back again she is who she was
+        _directory.Entries.Add(DirectoryEntry.Of($"uid=psmith,ou=back,{FakeDirectory.People}", ("objectClass", ["inetOrgPerson"]), ("uid", ["psmith"]), ("cn", ["Paula Smith"]), ("entryUUID", ["11111111-1111-1111-1111-111111111111"])));
+        Assert.Equal(1, (await SyncAsync()).UnblockedAgain);
+        Assert.True((await SignInAsync("psmith", appPassword, SignInPurpose.Protocol)).Succeeded);
+    }
+
     public async Task What_the_directory_says_is_taken_over_at_every_sign_in_but_what_it_does_not_say_stays()
     {
         DirectoryEntry fry = _directory.AddPerson("fry", "Philip Fry", "fry@example.test", phone: "+49 1");

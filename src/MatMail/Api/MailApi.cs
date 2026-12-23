@@ -27,7 +27,7 @@ public static class MailApi
 
     public static void MapMailApi(this IEndpointRouteBuilder app)
     {
-        RouteGroupBuilder api = app.MapGroup("/api/mail").RequireAuthorization(Permissions.MailUse).AddEndpointFilter(RequireAntiforgery).AddEndpointFilter(RequireOpenCompany);
+        RouteGroupBuilder api = app.MapGroup("/api/mail").RequireAuthorization(Permissions.MailUse).AddEndpointFilter(RequireAntiforgery);
 
         api.MapGet("/bootstrap", Bootstrap);
         api.MapGet("/counts", Counts);
@@ -156,21 +156,24 @@ public static class MailApi
     /// <summary>
     /// A session has one company open for all its windows. A page that still shows another one must neither read nor write in this one: what it sends
     /// carries the number of its company (the event stream in the address, it can send no headers). Without a number everything is about the open company.
+    /// A step of the pipeline (Program.cs) and no filter: it comes before what the open company demands (a second factor, the permission for mail), which
+    /// would answer 403 for a page that does not mean this company at all, and before the log of what a platform administrator does in it.
     /// </summary>
-    private static async ValueTask<object?> RequireOpenCompany(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    public static async Task RequireOpenCompanyAsync(HttpContext http, RequestDelegate next)
     {
-        HttpContext http = context.HttpContext;
-        string? wanted = http.Request.Headers[CompanyHeader].FirstOrDefault() ?? http.Request.Query["company"].FirstOrDefault();
+        string? wanted = http.Request.Path.StartsWithSegments("/api/mail") ? http.Request.Headers[CompanyHeader].FirstOrDefault() ?? http.Request.Query["company"].FirstOrDefault() : null;
         var current = http.RequestServices.GetRequiredService<CurrentUser>();
         if (string.IsNullOrEmpty(wanted) || current.TenantId is not long open || (long.TryParse(wanted, out long number) && number == open))
         {
-            return await next(context);
+            await next(http);
+            return;
         }
 
         var l = http.RequestServices.GetRequiredService<IStringLocalizer<SharedResource>>();
         string name = current.TenantName ?? string.Empty;
-        return Results.Json(
-            new CompanyChangedDto(l["You are in {0} now.", name].Value, new CompanyNameDto(open, name), number > 0 ? number : null), statusCode: StatusCodes.Status409Conflict);
+        await Results.Json(
+            new CompanyChangedDto(l["You are in {0} now.", name].Value, new CompanyNameDto(open, name), number > 0 ? number : null), statusCode: StatusCodes.Status409Conflict)
+            .ExecuteAsync(http);
     }
 
     // ---------------------------------------------------------------------------------------------------------------

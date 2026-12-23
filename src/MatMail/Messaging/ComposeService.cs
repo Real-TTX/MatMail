@@ -155,7 +155,16 @@ public sealed partial class ComposeService
             return new ComposeResult(false, "You are not allowed to send as this address.");
         }
 
-        MimeMessage message = await BuildAsync(user, identity, model, cancel, forDraft: true);
+        MimeMessage message;
+        try
+        {
+            message = await BuildAsync(user, identity, model, cancel, forDraft: true);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return new ComposeResult(false, ex.Message);
+        }
+
         MailFolder? drafts = await _folders.FindByKindAsync(identity.Mailbox.Id, FolderKind.Drafts, cancel);
         if (drafts is null)
         {

@@ -332,6 +332,32 @@ public class PushDatabaseTests : IAsyncLifetime
     }
 
     [DbFact]
+    public async Task A_guest_is_not_told_about_a_company_that_is_switched_off()
+    {
+        await SubscribeAsync(_seed.Alice, "https://push.example.test/alice");
+        long company, inbox;
+        using (IServiceScope scope = _host.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+            company = (await scope.ServiceProvider.GetRequiredService<TenantService>().CreateAsync("Other company", null)).Tenant!.Id;
+            db.TenantMemberships.Add(new TenantMembership { TenantId = company, UserId = _seed.Alice.Id });
+            await db.SaveChangesAsync();
+            Mailbox box = await scope.ServiceProvider.GetRequiredService<MailboxService>().CreateMailboxAsync("Alice", MailboxType.Personal, _seed.Alice.Id, company);
+            inbox = await db.MailFolders.IgnoreQueryFilters().Where(f => f.MailboxId == box.Id && f.Kind == FolderKind.Inbox).Select(f => f.Id).SingleAsync();
+        }
+
+        MailMessage message = await ArriveAsync(inbox, "a@x.test", "new");
+        Assert.Equal("Other company · new", Payload(Assert.Single(await PlanAsync(message))).GetProperty("body").GetString());
+
+        using (IServiceScope scope = _host.Scope())
+        {
+            await scope.ServiceProvider.GetRequiredService<MatMailDbContext>().Tenants.Where(t => t.Id == company).ExecuteUpdateAsync(t => t.SetProperty(x => x.IsActive, false));
+        }
+
+        Assert.Empty(await PlanAsync(message));   // it could not be opened
+    }
+
+    [DbFact]
     public async Task Several_messages_at_once_make_one_notification_and_a_person_who_is_off_gets_none()
     {
         await SubscribeAsync(_seed.Alice, "https://push.example.test/alice");

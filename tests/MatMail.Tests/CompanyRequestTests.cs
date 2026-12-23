@@ -174,6 +174,105 @@ public sealed class CompanyRequestTests(PlatformFactory site) : IClassFixture<Pl
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/Mail")).StatusCode);
     }
 
+    /// <summary>The client sends a person to the sign-in page for a 401 and keeps what they are writing; any other answer is a refusal.</summary>
+    [DbFact]
+    public async Task When_the_session_has_ended_a_change_is_401_too()
+    {
+        Place place = await SeedAsync();
+        HttpClient browser = await SignedInAsync();
+        string token = (await browser.GetFromJsonAsync<JsonElement>("/api/mail/csrf")).GetProperty("token").GetString()!;
+        Assert.Equal(HttpStatusCode.Redirect, (await SignIn.PostAsync(browser, "/Account", "/Account/Logout")).StatusCode);
+
+        foreach (HttpMethod method in new[] { HttpMethod.Post, HttpMethod.Delete })
+        {
+            using var request = new HttpRequestMessage(method, method == HttpMethod.Post ? "/api/mail/drafts" : "/api/mail/drafts/1");
+            request.Headers.Add("X-CSRF-TOKEN", token);
+            request.Headers.Add(MailApi.CompanyHeader, place.First.ToString());
+            request.Content = JsonContent.Create(new { from = FirstAddress, subject = "Written meanwhile" });
+            Assert.Equal((method, HttpStatusCode.Unauthorized), (method, (await browser.SendAsync(request)).StatusCode));
+        }
+    }
+
+    [DbFact]
+    public async Task A_refused_request_of_a_platform_administrator_is_not_in_the_log_of_the_company_that_is_open()
+    {
+        Place place = await SeedAsync();
+        HttpClient browser = site.Browser();
+        await SignIn.LocalAsync(browser, "/Account/Login");
+        await SwitchAsync(browser, place.Second);
+        async Task<int> LinesAsync()
+        {
+            using IServiceScope scope = site.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<MatMailDbContext>().ActivityLogs.IgnoreQueryFilters()
+                .CountAsync(l => l.TenantId == place.Second && l.Message.Contains("/api/mail/folders"));
+        }
+
+        // the page still shows their own company: nothing was done in this one
+        var folder = new { mailboxId = place.FirstMailbox, path = "Made by the administrator" };
+        Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(browser, HttpMethod.Post, "/api/mail/folders", place.First.ToString(), folder)).StatusCode);
+        Assert.Equal(0, await LinesAsync());
+
+        // what they really try there is noted, also when it does not work
+        Assert.NotEqual(HttpStatusCode.Conflict, (await SendAsync(browser, HttpMethod.Post, "/api/mail/folders", place.Second.ToString(), folder)).StatusCode);
+        Assert.Equal(1, await LinesAsync());
+    }
+
+    /// <summary>A page that shows another company does not mean this one, so what this one demands is no answer to it: the person would read an error they can do nothing about.</summary>
+    [DbTheory]
+    [InlineData(true)]    // the open company demands a second factor
+    [InlineData(false)]   // there is no mail for them in it
+    public async Task What_the_open_company_demands_is_no_answer_to_a_page_of_another(bool secondFactor)
+    {
+        Place place = await SeedAsync();
+        await ChangeSecondAsync(locked: true);
+        try
+        {
+            HttpClient browser = await SignedInAsync();
+            string token = (await browser.GetFromJsonAsync<JsonElement>("/api/mail/csrf")).GetProperty("token").GetString()!;
+            await SwitchAsync(browser, place.Second);
+            async Task<HttpStatusCode> AskAsync(HttpMethod method, string url, long? company)
+            {
+                using var request = new HttpRequestMessage(method, url);
+                request.Headers.Add("X-CSRF-TOKEN", token);
+                request.Headers.Add(MailApi.CompanyHeader, company?.ToString() ?? string.Empty);
+                return (await browser.SendAsync(request)).StatusCode;
+            }
+
+            Assert.Equal(HttpStatusCode.Conflict, await AskAsync(HttpMethod.Get, "/api/mail/bootstrap", place.First));
+            Assert.Equal(HttpStatusCode.Conflict, await AskAsync(HttpMethod.Post, "/api/mail/drafts", place.First));
+
+            // a page of this company, and one that names none, is refused as before
+            Assert.Equal(HttpStatusCode.Forbidden, await AskAsync(HttpMethod.Get, "/api/mail/bootstrap", place.Second));
+            Assert.Equal(HttpStatusCode.Forbidden, await AskAsync(HttpMethod.Get, "/api/mail/bootstrap", null));
+        }
+        finally
+        {
+            await ChangeSecondAsync(locked: false);
+        }
+
+        async Task ChangeSecondAsync(bool locked)
+        {
+            using IServiceScope scope = site.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+            if (secondFactor)
+            {
+                await db.Tenants.Where(t => t.Id == place.Second).ExecuteUpdateAsync(s => s.SetProperty(t => t.TwoFactorMode, locked ? TwoFactorMode.Everyone : TwoFactorMode.Optional));
+                return;
+            }
+
+            scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAsSystem();
+            long role = await UserRoleAsync(db, place.Second);
+            if (locked)
+            {
+                await db.UserRoles.Where(r => r.UserId == place.UserId && r.RoleId == role).ExecuteDeleteAsync();
+                return;
+            }
+
+            db.UserRoles.Add(new UserRole { UserId = place.UserId, RoleId = role });
+            await db.SaveChangesAsync();
+        }
+    }
+
     [DbFact]
     public async Task The_card_of_another_company_is_409()
     {

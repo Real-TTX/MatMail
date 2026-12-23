@@ -160,6 +160,28 @@ public class ComposeTests : IAsyncLifetime
         }
     }
 
+    /// <summary>Uploads are thrown away after a day; a draft may wait longer, in a window or in the outbox of a device.</summary>
+    [DbFact]
+    public async Task An_attachment_that_is_gone_is_said_when_saving_as_when_sending()
+    {
+        (MailUser alice, IServiceScope scope) = await ScopeAsync(_seed.Alice);
+        using (scope)
+        {
+            var compose = scope.ServiceProvider.GetRequiredService<ComposeService>();
+            var model = new ComposeModel { From = "alice@example.test", To = ["bob@example.test"], Subject = "Plan", AttachmentIds = [Guid.NewGuid().ToString("N")] };
+            const string gone = "An attachment is no longer available. Please add it again.";
+
+            Assert.Equal((false, gone), await ErrorAsync(compose.SendAsync(alice, model)));
+            Assert.Equal((false, gone), await ErrorAsync(compose.SaveDraftAsync(alice, model)));
+        }
+
+        static async Task<(bool Ok, string? Error)> ErrorAsync(Task<ComposeResult> work)
+        {
+            ComposeResult result = await work;
+            return (result.Ok, result.Error);
+        }
+    }
+
     [DbFact]
     public async Task Sending_as_an_address_without_the_right_is_refused()
     {

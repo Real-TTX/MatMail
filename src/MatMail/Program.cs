@@ -250,6 +250,7 @@ app.UseAuthentication();
 app.UseRequestLocalization(app.Services.GetRequiredService<IOptions<RequestLocalizationOptions>>().Value);
 app.UseMiddleware<SetupRedirectMiddleware>();
 app.UseMiddleware<MustChangePasswordMiddleware>();
+app.Use(MailApi.RequireOpenCompanyAsync);   // the mail client says which company its page shows: 409 when another one is open
 app.UseMiddleware<TwoFactorSetupMiddleware>();
 app.UseMiddleware<CompanyFormMiddleware>();   // a form of the administration that was opened while another company was open changes nothing
 app.UseAuthorization();

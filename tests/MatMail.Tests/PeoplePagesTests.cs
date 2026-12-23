@@ -432,6 +432,24 @@ public sealed class PeoplePagesTests(PlatformFactory site) : PeoplePagesFixture(
         Assert.NotNull((await AdaAsync()).ExternalSubject);
     }
 
+    /// <summary>Somebody waits for a link to another address and gets one from the administrator meanwhile: the old link is no news any more.</summary>
+    [DbFact]
+    public async Task An_address_from_the_administrator_ends_the_wait_for_another_one()
+    {
+        Company company = await CompanyAsync();
+        User ben = await PersonAsync(company.Id, $"ben@{company.Domain}", "Ben");
+        Task<string?> PendingAsync() => ReadAsync(db => db.Users.IgnoreQueryFilters().Where(u => u.Id == ben.Id).Select(u => u.PendingEmail).SingleAsync());
+        await ReadAsync(db => db.Users.IgnoreQueryFilters().Where(u => u.Id == ben.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.PendingEmail, "ben@mail.test")));
+        string page = $"/Admin/Users/Edit?id={ben.Id}";
+
+        Assert.Equal("/Admin/Users", Target(await (await FormAsync(company.Browser, page)).With("Input.JobTitle", "Driver").SendAsync(company.Browser)));
+        Assert.Equal("ben@mail.test", await PendingAsync());
+
+        string question = await PageAsync(await (await FormAsync(company.Browser, page)).With("Input.Email", $"ben.two@{company.Domain}").SendAsync(company.Browser));
+        Assert.Equal("/Admin/Users", Target(await new PageForm(question).SendAsync(company.Browser)));
+        Assert.Null(await PendingAsync());
+    }
+
     [DbFact]
     public async Task Nobody_gets_at_the_account_of_somebody_who_has_more_rights()
     {

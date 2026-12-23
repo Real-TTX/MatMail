@@ -284,6 +284,7 @@ public sealed class UserService
             // Typed by an administrator, so it proves nothing – unless the address is the person's own by their mailbox.
             bool proven = after.Email is not null && await _names.IsProvenByMailboxAsync(id, after.Email);
             user.SetEmail(after.Email, proven ? DateTime.UtcNow : null);
+            user.PendingEmail = null;   // a link to another address that is still open would not be taken any more
         }
 
         bool switched = user.IsActive != input.IsActive;

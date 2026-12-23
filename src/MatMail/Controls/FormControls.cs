@@ -201,6 +201,9 @@ public sealed class FormSectionTagHelper(Toolkit toolkit) : TagHelper
 [HtmlTargetElement("mm-field", Attributes = "asp-for")]
 public sealed class FieldTagHelper(IHtmlGenerator generator, IStringLocalizer<SharedResource> l, Toolkit toolkit) : TagHelper
 {
+    /// <summary>In the ViewData of a page: the fields an environment variable sets, with its name. They are only shown.</summary>
+    internal const string FixedKey = "mm-fixed-fields";
+
     /// <summary>The star behind the label of a required field, the same for every control.</summary>
     internal const string Star = " <span class=\"mat-req\" aria-hidden=\"true\">*</span>";
 
@@ -291,6 +294,12 @@ public sealed class FieldTagHelper(IHtmlGenerator generator, IStringLocalizer<Sh
         string id = TagBuilder.CreateSanitizedId(fullName, "_");
         string? error = ViewContext.ViewData.ModelState.TryGetValue(fullName, out ModelStateEntry? entry) ? entry.Errors.FirstOrDefault()?.ErrorMessage : null;
         bool invalid = !string.IsNullOrEmpty(error);
+        if (ViewContext.ViewData[FixedKey] is IReadOnlyDictionary<string, string> fixedFields && fixedFields.TryGetValue(fullName, out string? variable))
+        {
+            string attribute = kind is "checkbox" or "select" ? "disabled" : "readonly";   // the first one knows no "readonly"
+            passThrough[attribute] = attribute;
+            Help = string.Format(l["Set through {0}."].Value, variable);
+        }
 
         output.Attributes.Clear();
         output.TagName = "div";

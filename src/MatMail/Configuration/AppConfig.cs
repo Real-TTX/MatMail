@@ -244,9 +244,14 @@ public static class AppConfigLoader
             .AddEnvironmentVariables("MATMAIL__")
             .Build();
         AppConfig config = configuration.Get<AppConfig>() ?? new AppConfig();
+        config.Queue.RetryMinutes = configuration.GetSection("Queue:RetryMinutes").Get<int[]>() ?? config.Queue.RetryMinutes;   // the binder adds to an array that has values
         config.DataDir = dataDir;
         return config;
     }
+
+    /// <summary>Whether an environment variable sets a value (<c>MATMAIL__Section__Key</c>): what the file says does not count then.</summary>
+    public static bool IsSetByEnvironment(string section, string key)
+        => new ConfigurationBuilder().AddEnvironmentVariables("MATMAIL__").Build().GetSection($"{section}:{key}").Exists();
 
     /// <summary>The configuration exactly as stored in the file (without environment overrides).</summary>
     public static AppConfig LoadFile(string dataDir)

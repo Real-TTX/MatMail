@@ -20,9 +20,6 @@ public sealed class ServerName(AppConfig config, ActivityLogger log, Certificate
     /// <summary>The name as configured.</summary>
     public string Configured => config.Server.Hostname;
 
-    /// <summary>An environment variable sets the name (<c>MATMAIL__Server__Hostname</c>): what <c>app.json</c> says does not count then.</summary>
-    public static bool IsSetByEnvironment => !string.IsNullOrWhiteSpace(new ConfigurationBuilder().AddEnvironmentVariables("MATMAIL__").Build()["Server:Hostname"]);
-
     /// <summary>No name has been given yet: empty, <c>localhost</c>, an IP address or a name without a dot.</summary>
     public bool IsUnset => !IsPublicName(config.Server.Hostname);
 

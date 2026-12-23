@@ -129,6 +129,32 @@
     });
   }
 
+  // ---- A long menu starts at the page that is open, not at its top -------------------------------------------
+  function showOpenEntry() {
+    $$(".mat-nav__scroll:not([hidden])").forEach(function (menu) {
+      var entry = $('[aria-current="page"]', menu);
+      if (!entry || menu.scrollHeight <= menu.clientHeight) { return; }
+      var below = entry.getBoundingClientRect().bottom - menu.getBoundingClientRect().bottom;
+      if (below > 0) { menu.scrollTop += below + menu.clientHeight / 3; }
+    });
+  }
+
+  // ---- An address that names a tab or a dialog of the page opens it ------------------------------------------
+  function openNamed() {
+    var target = window.location.hash.length > 1 ? doc.getElementById(window.location.hash.slice(1)) : null;
+    if (!target || !target.matches('[role="tab"], dialog.mat-dialog')) { return; }
+    history.replaceState(history.state, "", window.location.pathname + window.location.search);   // once: not again when the page is loaded again
+    if (target.matches("dialog")) { window.MatUi.dialog.open(target); } else { target.click(); }
+  }
+
+  // A form with tabs says which one was open (its field data-open-tab), so that the page it comes back to can open it.
+  function initOpenTab() {
+    doc.addEventListener("submit", function (e) {
+      var field = $("input[data-open-tab]", e.target), tab = $('[role="tab"][aria-selected="true"]', e.target);
+      if (field && tab) { field.value = tab.id; }
+    });
+  }
+
   // ---- The theme button names the state in the language of the page; the bar of the browser follows the theme -----------------------
   function labelThemeButton() {
     var state = root.getAttribute("data-theme");
@@ -184,10 +210,13 @@
     initSyncNow();
     initLiveChoices();
     initKeepHash();
+    initOpenTab();
+    openNamed();
     labelThemeButton();
     openTabWithError();
     initTabWithError();
     showOpenTab();
+    showOpenEntry();
     root.addEventListener("mat:theme", labelThemeButton);
   });
 })();

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using MatMail.Configuration;
 using MatMail.Data;
 using MatMail.Services;
@@ -15,6 +16,10 @@ public class IndexModel(
 {
     [BindProperty]
     public InputModel Input { get; set; } = new();
+
+    /// <summary>The tab that was open when the form was sent (<c>data-open-tab</c>): it is open again afterwards.</summary>
+    [BindProperty]
+    public string? Tab { get; set; }
 
     /// <summary>What the servers show; it has a page of its own.</summary>
     public CertificateInfo? Certificate => certificates.Describe();
@@ -79,29 +84,45 @@ public class IndexModel(
 
     public string? SuggestedName => ServerName.PublicNameOf(Request.Host);
 
-    /// <summary>An environment variable sets the name: the page shows the one that holds, and what stands in the file stays as it is.</summary>
-    public bool NameIsFixed { get; } = ServerName.IsSetByEnvironment;
+    /// <summary>
+    /// The fields an environment variable sets, with its name. They show the value that holds and cannot be changed here; what stands in the file for them
+    /// stays as it is.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Fixed { get; } = (
+        from section in typeof(AppConfig).GetProperties()
+        from value in section.PropertyType.GetProperties()
+        from field in typeof(InputModel).GetProperties()
+        where (field.Name == value.Name || field.Name == section.Name + value.Name) && AppConfigLoader.IsSetByEnvironment(section.Name, value.Name)
+        select (field, section, value)).ToDictionary(f => "Input." + f.field.Name, f => $"MATMAIL__{f.section.Name}__{f.value.Name}");
 
     public async Task OnGetAsync()
     {
         Input = ToInput(AppConfigLoader.LoadFile(AppInfo.DataDir));
         Input.SystemMailAccountId = await systemMail.ChosenAsync(HttpContext.RequestAborted);
-        ShowFixedName();
+        ShowFixed();
         await LoadAccountsAsync();
     }
 
-    private void ShowFixedName()
+    private void ShowFixed()
     {
-        if (NameIsFixed)
+        TakeFixed(ToInput(AppConfigLoader.Load(AppInfo.DataDir)));
+        foreach (string field in Fixed.Keys)
         {
-            ModelState.Remove("Input.Hostname");
-            Input.Hostname = serverName.Configured;
+            ModelState.Remove(field);
+        }
+    }
+
+    private void TakeFixed(InputModel from)
+    {
+        foreach (PropertyInfo field in typeof(InputModel).GetProperties().Where(p => Fixed.ContainsKey("Input." + p.Name)))
+        {
+            field.SetValue(Input, field.GetValue(from));
         }
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
-        ShowFixedName();
+        ShowFixed();
         await LoadAccountsAsync();
         Validate();
         if (!ModelState.IsValid)
@@ -111,6 +132,7 @@ public class IndexModel(
 
         AppConfig config = AppConfigLoader.LoadFile(AppInfo.DataDir);
         string nameBefore = config.Server.Hostname;
+        TakeFixed(ToInput(config));
         Apply(config);
         try
         {
@@ -123,13 +145,14 @@ public class IndexModel(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             ModelState.AddModelError(string.Empty, l["The configuration file could not be written: {0}", ex.Message]);
+            ShowFixed();
             return Page();
         }
 
         await systemMail.SaveAsync(Input.SystemMailAccountId);
         await log.InfoAsync(ActivityCategory.Admin, "Server settings were changed.", userId: currentUser.UserId);
         this.Notify(l["The settings were saved. Ports and server switches apply after a restart of the container."].Value);
-        return RedirectToPage();
+        return RedirectToPage(null, null, null, fragment: Tab?.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') == true ? Tab : null);
     }
 
     private async Task LoadAccountsAsync()
@@ -225,7 +248,7 @@ public class IndexModel(
 
     private void Apply(AppConfig c)
     {
-        c.Server.Hostname = NameIsFixed ? c.Server.Hostname : Input.Hostname.Trim();
+        c.Server.Hostname = Input.Hostname.Trim();
         c.Server.MaxUploadMb = Input.MaxUploadMb;
         c.Smtp.Enabled = Input.SmtpEnabled;
         c.Smtp.Port = Input.SmtpPort;

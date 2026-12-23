@@ -130,7 +130,7 @@
   <data name="{0} got access to the mailbox “{1}”: {2}." xml:space="preserve"><value>{0} hat Zugriff auf das Postfach „{1}“ bekommen: {2}.</value></data>
   <data name="{0} got the mailbox “{1}”, which had no owner." xml:space="preserve"><value>{0} hat das Postfach „{1}“ bekommen, das keinen Besitzer hatte.</value></data>
   <data name="{0} has invited you" xml:space="preserve"><value>{0} lädt Sie ein</value></data>
-  <data name="{0} has invited you to work in {1}. In MatMail, open “Companies and mailboxes” to accept or decline. The invitation is valid until {2}." xml:space="preserve"><value>{0} lädt Sie zu {1} ein. Öffnen Sie in MatMail „Firmen und Postfächer“ und antworten Sie bis {2}.</value></data>
+  <data name="{0} has invited you to work in {1}. In MatMail, open “Companies and mailboxes” to accept or decline. The invitation is valid until {2}." xml:space="preserve"><value>{0} lädt Sie zu {1} ein. Öffnen Sie in MatMail „Firmen und Postfächer“ und nehmen Sie die Einladung bis {2} an.</value></data>
   <data name="{0} has invited you." xml:space="preserve"><value>{0} lädt Sie ein.</value></data>
   <data name="{0} has no mailbox yet: {1}" xml:space="preserve"><value>{0} hat noch kein Postfach: {1}</value></data>
   <data name="{0} has no mailbox." xml:space="preserve"><value>{0} hat kein Postfach.</value></data>
@@ -201,6 +201,7 @@
   <data name="{0} was saved." xml:space="preserve"><value>{0} wurde gespeichert.</value></data>
   <data name="{0} will manage your account." xml:space="preserve"><value>{0} verwaltet dann Ihr Konto.</value></data>
   <data name="{0}–{1} of {2}" xml:space="preserve"><value>{0}–{1} von {2}</value></data>
+  <data name="{0}, Unassigned" xml:space="preserve"><value>{0}, Unverteilt</value></data>
   <data name="{0}: a message in the folder {1} could not be fetched and stays at the provider." xml:space="preserve"><value>{0}: Eine Nachricht im Ordner {1} ließ sich nicht abholen und bleibt beim Anbieter.</value></data>
   <data name="{0}: a message in the folder {1} is too large ({3}) and stays at the provider." xml:space="preserve"><value>{0}: Eine Nachricht im Ordner {1} ist zu groß ({3}) und bleibt beim Anbieter.</value></data>
   <data name="{0}: cannot connect ({1})." xml:space="preserve"><value>{0}: Verbindung nicht möglich ({1}).</value></data>
@@ -819,7 +820,6 @@
   <data name="Inactive: MatMail accepts no mail for this domain." xml:space="preserve"><value>Inaktiv: Für diese Domäne nimmt MatMail keine E-Mails an.</value></data>
   <data name="Inactive: nobody can open it." xml:space="preserve"><value>Inaktiv: Niemand kann es öffnen.</value></data>
   <data name="Inactive: nobody of this company can sign in, and no mail is fetched or sent." xml:space="preserve"><value>Inaktiv: Niemand aus dieser Firma kann sich anmelden, und es werden keine E-Mails abgeholt oder gesendet.</value></data>
-  <data name="Inactive: nobody of this company can sign in, and no mail is fetched." xml:space="preserve"><value>Inaktiv: Niemand aus dieser Firma kann sich anmelden, und es werden keine E-Mails abgeholt.</value></data>
   <data name="Inactive: people of this directory cannot sign in." xml:space="preserve"><value>Inaktiv: Personen dieses Verzeichnisses können sich nicht anmelden.</value></data>
   <data name="Inactive: the person cannot sign in." xml:space="preserve"><value>Inaktiv: Die Person kann sich nicht anmelden.</value></data>
   <data name="Inactive: the rule does nothing." xml:space="preserve"><value>Inaktiv: Die Regel tut nichts.</value></data>
@@ -1090,6 +1090,7 @@
   <data name="No limit" xml:space="preserve"><value>Kein Limit</value></data>
   <data name="No mail server of {0} can be reached." xml:space="preserve"><value>Kein Mailserver von {0} ist erreichbar.</value></data>
   <data name="No mailbox" xml:space="preserve"><value>Kein Postfach</value></data>
+  <data name="No mailbox has this address. The message waits in “Unassigned”." xml:space="preserve"><value>Kein Postfach hat diese Adresse. Die Nachricht liegt in „Unverteilt“.</value></data>
   <data name="No mailboxes match." xml:space="preserve"><value>Keine passenden Postfächer.</value></data>
   <data name="No messages match your search." xml:space="preserve"><value>Keine Nachrichten entsprechen Ihrer Suche.</value></data>
   <data name="No messages match." xml:space="preserve"><value>Keine passenden Nachrichten.</value></data>
@@ -1444,7 +1445,7 @@
   <data name="Sessions" xml:space="preserve"><value>Sitzungen</value></data>
   <data name="Set a password first." xml:space="preserve"><value>Legen Sie zuerst ein Passwort fest.</value></data>
   <data name="Set these variables and restart MatMail." xml:space="preserve"><value>Setzen Sie diese Variablen und starten Sie MatMail neu.</value></data>
-  <data name="Set through MATMAIL__Server__Hostname." xml:space="preserve"><value>Über MATMAIL__Server__Hostname festgelegt.</value></data>
+  <data name="Set through {0}." xml:space="preserve"><value>Über {0} festgelegt.</value></data>
   <data name="Set up" xml:space="preserve"><value>Einrichten</value></data>
   <data name="Set up MatMail" xml:space="preserve"><value>MatMail einrichten</value></data>
   <data name="Set up the authenticator app" xml:space="preserve"><value>Authenticator-App einrichten</value></data>
@@ -1989,6 +1990,7 @@
   <data name="Undo" xml:space="preserve"><value>Rückgängig</value></data>
   <data name="Unknown addresses" xml:space="preserve"><value>Unbekannte Adressen</value></data>
   <data name="Unread" xml:space="preserve"><value>Ungelesen</value></data>
+  <data name="Until" xml:space="preserve"><value>Bis</value></data>
   <data name="Upload" xml:space="preserve"><value>Hochladen</value></data>
   <data name="Uploading …" xml:space="preserve"><value>Wird hochgeladen …</value></data>
   <data name="Use a self-signed certificate" xml:space="preserve"><value>Selbstsigniertes Zertifikat verwenden</value></data>

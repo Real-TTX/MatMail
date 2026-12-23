@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using MatMail.Configuration;
 using MatMail.Services;
 using MatMail.Tests.Support;
@@ -169,6 +170,66 @@ public sealed class ServerNameWebTests(PlatformFactory site) : IClassFixture<Pla
         {
             Environment.SetEnvironmentVariable(variable, null);
             config.Server.Hostname = before;
+        }
+    }
+
+    /// <summary>What an environment variable sets holds whatever the file says: the page shows it, and does not write it into the file.</summary>
+    [DbFact]
+    public async Task What_the_environment_sets_is_shown_and_not_changed_on_the_page()
+    {
+        const string page = "/Platform/Settings";
+        (string Name, string Value)[] variables = [("MATMAIL__Smtp__Port", "2525"), ("MATMAIL__Queue__AllowDirectDelivery", "false"), ("MATMAIL__Display__Culture", "de-DE")];
+        HttpClient admin = site.Browser();
+        await SignIn.LocalAsync(admin, "/Account/Login");
+        AppConfig before = AppConfigLoader.LoadFile(site.DataDir);
+        Assert.Equal((25, true, "en-US"), (before.Smtp.Port, before.Queue.AllowDirectDelivery, before.Display.Culture));
+
+        try
+        {
+            foreach ((string name, string value) in variables)
+            {
+                Environment.SetEnvironmentVariable(name, value);
+            }
+
+            string html = await admin.GetStringAsync(page);
+            string Field(string name) => Regex.Match(html, $"<(input|select)[^>]*name=\"Input\\.{name}\"[^>]*>").Value;
+            Assert.Contains("value=\"2525\"", Field("SmtpPort"));
+            Assert.Contains("readonly", Field("SmtpPort"));
+            Assert.Contains("disabled", Field("QueueAllowDirectDelivery"));
+            Assert.DoesNotContain("checked", Field("QueueAllowDirectDelivery"));
+            Assert.Contains("disabled", Field("Culture"));
+            Assert.DoesNotContain("readonly", Field("SmtpSubmissionPort"));
+            Assert.All(variables, v => Assert.Contains($"Set through {v.Name}.", html));
+
+            HttpResponseMessage saved = await new PageForm(html, "name=\"Input.Hostname\"", page).With("Input.JunkDays", 17).With("Tab", "tabpanel-4-tab").SendAsync(admin);
+            Assert.Equal(page + "#tabpanel-4-tab", saved.Headers.Location?.OriginalString);   // where one was
+            AppConfig after = AppConfigLoader.LoadFile(site.DataDir);
+            Assert.Equal((25, true, "en-US", 17), (after.Smtp.Port, after.Queue.AllowDirectDelivery, after.Display.Culture, after.Retention.JunkDays));
+        }
+        finally
+        {
+            foreach ((string name, _) in variables)
+            {
+                Environment.SetEnvironmentVariable(name, null);
+            }
+        }
+    }
+
+    /// <summary>The binder of the framework adds what the file says to the values an array has already.</summary>
+    [Fact]
+    public void The_waiting_times_of_the_file_are_the_ones_that_hold()
+    {
+        string folder = Directory.CreateTempSubdirectory("matmail-config-").FullName;
+        try
+        {
+            var config = new AppConfig();
+            config.Queue.RetryMinutes = [7, 9];
+            AppConfigLoader.Save(folder, config);
+            Assert.Equal([7, 9], AppConfigLoader.Load(folder).Queue.RetryMinutes);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
         }
     }
 }

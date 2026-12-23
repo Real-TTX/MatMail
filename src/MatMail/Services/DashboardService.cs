@@ -80,7 +80,7 @@ public sealed class DashboardService(MatMailDbContext db, CurrentUser current, P
             return [];
         }
 
-        int waiting = await db.MailMessages.CountAsync(m => m.Folder!.Kind == FolderKind.Inbox && m.Folder.Mailbox!.Type == MailboxType.Unassigned, cancel);   // as the list does
+        int waiting = await db.MailMessages.WaitingToBeAssigned().CountAsync(cancel);
         return waiting == 0 ? [] : [new DashboardStep(Texts.TextKey("Unassigned messages: {0}"), waiting, Texts.TextKey("Assign"), "/Admin/Unassigned")];
     }
 

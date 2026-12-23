@@ -53,11 +53,9 @@ public sealed class InstanceOverviewService(MatMailDbContext db)
             .Where(m => m.Storage == MessageStorage.Local)
             .SumAsync(m => (long?)m.SizeBytes, cancel) ?? 0;
 
-        int queueWaiting = await db.OutboundMessages.IgnoreQueryFilters()
-            .CountAsync(o => o.Status == OutboundStatus.Pending || o.Status == OutboundStatus.Sending, cancel);
+        int queueWaiting = await db.OutboundMessages.IgnoreQueryFilters().WaitingToBeSent().CountAsync(cancel);
         int queueFailed = await db.OutboundMessages.IgnoreQueryFilters().CountAsync(o => o.Status == OutboundStatus.Failed, cancel);
-        long unassigned = await db.MailMessages.IgnoreQueryFilters()
-            .LongCountAsync(m => db.Mailboxes.IgnoreQueryFilters().Any(b => b.Id == m.MailboxId && b.Type == MailboxType.Unassigned), cancel);
+        long unassigned = await db.MailMessages.IgnoreQueryFilters().WaitingToBeAssigned().LongCountAsync(cancel);
 
         DateTime? lastReceived = await db.MailTransfers.IgnoreQueryFilters()
             .Where(t => t.Direction == TransferDirection.Inbound && t.Status == TransferStatus.Delivered)

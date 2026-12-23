@@ -21,8 +21,7 @@ public class IndexModel(MatMailDbContext db) : PageModel
 
     public async Task OnGetAsync()
     {
-        IQueryable<MailMessage> query = db.MailMessages.AsNoTracking()
-            .Where(m => m.Folder!.Kind == FolderKind.Inbox && m.Folder.Mailbox!.Type == MailboxType.Unassigned);
+        IQueryable<MailMessage> query = db.MailMessages.AsNoTracking().WaitingToBeAssigned();
 
         if (!string.IsNullOrWhiteSpace(Search))
         {

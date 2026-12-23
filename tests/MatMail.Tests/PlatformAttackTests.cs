@@ -278,6 +278,7 @@ public sealed class PlatformAttackTests(PlatformFactory site) : IClassFixture<Pl
         Tenant company = await _pages.CompanyAsync("Counts");
         User boss = await _pages.PersonAsync(company.Id, "boss", [.. Permissions.All]);
         User guest = await _pages.PersonAsync(await _pages.HomeAsync(), "guest"), off = await _pages.PersonAsync(company.Id, "off"), waits = await _pages.PersonAsync(company.Id, "waits");
+        long before = await UnassignedAsync();
         await _pages.WorkAsync(async (services, db) =>
         {
             db.TenantMemberships.Add(new TenantMembership { TenantId = company.Id, UserId = guest.Id });
@@ -312,6 +313,10 @@ public sealed class PlatformAttackTests(PlatformFactory site) : IClassFixture<Pl
         string waiting = await PageDriver.TextAsync(browser, "/Admin/Unassigned");
         Assert.Contains("Lost in Inbox", waiting);
         Assert.DoesNotContain("Lost in Trash", waiting);
+        Assert.Equal(before + 1, await UnassignedAsync());
+
+        // what the platform outside is told of the whole server
+        Task<long> UnassignedAsync() => _pages.WorkAsync(async (services, _) => (await services.GetRequiredService<InstanceOverviewService>().GetSnapshotAsync()).Unassigned);
     }
 
     [DbTheory]

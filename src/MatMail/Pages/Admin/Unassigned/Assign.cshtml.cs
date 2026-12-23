@@ -1,5 +1,6 @@
 using MatMail.Data;
 using MatMail.Messaging;
+using MatMail.Pages.Admin.Mailboxes;
 using MatMail.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -9,7 +10,8 @@ using Microsoft.Extensions.Localization;
 
 namespace MatMail.Pages.Admin.Unassigned;
 
-public class AssignModel(MatMailDbContext db, MailStore store, FolderService folders, MailboxService mailboxes, MailboxQuotaService quota, IStringLocalizer<SharedResource> l) : PageModel
+public class AssignModel(
+    MatMailDbContext db, MailStore store, FolderService folders, MailboxService mailboxes, MailboxQuotaService quota, AccountNames names, IStringLocalizer<SharedResource> l) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
@@ -55,29 +57,43 @@ public class AssignModel(MatMailDbContext db, MailStore store, FolderService fol
 
         MailFolder inbox = (await folders.FindByKindAsync(target.Id, FolderKind.Inbox))!;
         var toMove = new List<long> { Id };
-
-        if (Input.AddAddresses)
+        List<AddressRefusal> refused = Input.AddAddresses ? await GiveAddressesAsync(target) : [];
+        if (Input.AddAddresses && Input.MoveSimilar)
         {
-            foreach (string address in Addresses)
-            {
-                // Only addresses of registered domains can be claimed; one that already belongs to someone is left alone.
-                await mailboxes.AddAddressAsync(target, address, isPrimary: false);
-            }
-
-            if (Input.MoveSimilar)
-            {
-                List<MailMessage> candidates = await db.MailMessages
-                    .Where(m => m.Id != Id && m.Folder!.Mailbox!.Type == MailboxType.Unassigned && m.EnvelopeRecipients != null)
-                    .Take(500).ToListAsync();
-                toMove.AddRange(candidates
-                    .Where(m => RecipientsOf(m).Any(Addresses.Contains))
-                    .Select(m => m.Id));
-            }
+            // What is written to an address of somebody else goes on waiting for them.
+            List<string> addresses = Addresses.Except(refused.Where(r => r.IsSomebodyElses).Select(r => r.Address)).ToList();
+            List<MailMessage> candidates = await db.MailMessages.WaitingToBeAssigned().Where(m => m.Id != Id && m.EnvelopeRecipients != null).Take(500).ToListAsync();
+            toMove.AddRange(candidates.Where(m => RecipientsOf(m).Any(addresses.Contains)).Select(m => m.Id));
         }
 
         IReadOnlyList<MailMessage> moved = await store.MoveAsync(toMove, inbox.Id);
-        this.Notify(string.Format(l["Assigned to “{1}”: {0}"].Value, moved.Count, target.Name));
+        string result = string.Format(l["Assigned to “{1}”: {0}"].Value, moved.Count, target.Name);
+        if (refused.Count == 0)
+        {
+            this.Notify(result);
+        }
+        else
+        {
+            this.Notify($"{result}. {string.Join(' ', refused.Select(r => r.TextWithAddress(l)))}", NoticeKind.Warn);
+        }
+
         return RedirectToPage("Index");
+    }
+
+    /// <summary>The mailbox gets the addresses the message went to. Returns those it cannot have: their next message is unassigned again.</summary>
+    private async Task<List<AddressRefusal>> GiveAddressesAsync(Mailbox target)
+    {
+        List<string> has = await mailboxes.GetAddressesAsync(target.Id);
+        var refused = new List<AddressRefusal>();
+        foreach (string address in Addresses.Except(has))
+        {
+            if (await mailboxes.AddAddressAsync(target, address, isPrimary: false) is { } error)
+            {
+                refused.Add(await AddressRefusal.OfAsync(names, error, address, HttpContext.RequestAborted));
+            }
+        }
+
+        return refused;
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()

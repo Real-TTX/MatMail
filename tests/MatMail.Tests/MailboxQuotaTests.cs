@@ -393,7 +393,7 @@ public class MailboxQuotaWebTests : IAsyncLifetime
         IServiceProvider services = scope.ServiceProvider;
         AssignModel page = new(
             services.GetRequiredService<MatMailDbContext>(), services.GetRequiredService<MailStore>(), services.GetRequiredService<FolderService>(),
-            services.GetRequiredService<MailboxService>(), services.GetRequiredService<MailboxQuotaService>(),
+            services.GetRequiredService<MailboxService>(), services.GetRequiredService<MailboxQuotaService>(), services.GetRequiredService<AccountNames>(),
             services.GetRequiredService<IStringLocalizer<SharedResource>>()) { Id = messageId };
         return Prepare(page);
     }

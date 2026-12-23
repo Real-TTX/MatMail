@@ -26,5 +26,9 @@
         {
             <mm-button variant="secondary" href='@($"/Admin/Queue/Details?id={item.OutboundMessageId}")' icon="send">@L["Open in the queue"]</mm-button>
         }
+        @if (Model.WaitingMessageId is long waiting)
+        {
+            <mm-button variant="secondary" href='@($"/Admin/Unassigned/Assign?id={waiting}")' icon="folder-input">@L["Assign"]</mm-button>
+        }
     </mm-button-row>
 }

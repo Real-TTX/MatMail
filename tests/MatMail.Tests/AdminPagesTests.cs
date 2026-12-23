@@ -266,6 +266,41 @@ public sealed class AdminPagesTests(PlatformFactory site) : PeoplePagesFixture(s
         return message.Id;
     });
 
+    [DbFact]
+    public async Task The_line_of_mail_that_waits_says_so_and_leads_to_where_it_is_handed_out()
+    {
+        Company company = await CompanyAsync();
+        long message = await LostAsync(company.Id, "Offer", $"nobody@{company.Domain}");
+        long line = await ReadAsync(async db =>
+        {
+            await db.MailMessages.IgnoreQueryFilters().Where(m => m.Id == message).ExecuteUpdateAsync(set => set.SetProperty(m => m.MessageIdHeader, "offer@sender.test"));
+            var transfer = new MailTransfer
+            {
+                TenantId = company.Id, Direction = TransferDirection.Inbound, Channel = TransferChannel.SmtpServer, Status = TransferStatus.Unassigned, Sender = "x@sender.test",
+                Recipients = $"nobody@{company.Domain}", RecipientCount = 1, Subject = "Offer", MessageIdHeader = "offer@sender.test", Detail = "Delivered to Unassigned (unassigned).",
+            };
+            db.MailTransfers.Add(transfer);
+            await db.SaveChangesAsync();
+            return transfer.Id;
+        });
+        string assign = $"/Admin/Unassigned/Assign?id={message}";
+        Task<string> DetailsAsync(HttpClient browser) => browser.GetStringAsync($"/Admin/Transfers/Details?id={line}");
+
+        string details = await DetailsAsync(company.Browser);
+        Assert.Matches("mat-pill--warn[^>]*>\\s*Unassigned", details);
+        Assert.Contains(assign, details);
+        Assert.Contains("No mailbox has this address.", details);
+        Assert.Contains("Offer", await company.Browser.GetStringAsync("/Admin/Transfers?Status=Unassigned"));
+
+        // not on the platform, which belongs to no company, and not when somebody has taken it already
+        HttpClient platform = _site.Browser();
+        await SignIn.LocalAsync(platform, "/Account/Login");
+        Assert.DoesNotContain(assign, await platform.GetStringAsync($"/Platform/Transfers/Details?id={line}"));
+        long info = await SharedAsync(company.Id, "Info", $"info@{company.Domain}");
+        Assert.Equal("/Admin/Unassigned", Target(await (await FormAsync(company.Browser, assign)).With("Input.MailboxId", info.ToString()).SendAsync(company.Browser)));
+        Assert.DoesNotContain(assign, await DetailsAsync(company.Browser));
+    }
+
     private Task<string[]> AddressesAsync(long mailbox)
         => ReadAsync(db => db.MailboxAliases.IgnoreQueryFilters().Where(a => a.MailboxId == mailbox).OrderBy(a => a.Address).Select(a => a.Address).ToArrayAsync());
 

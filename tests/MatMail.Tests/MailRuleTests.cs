@@ -551,6 +551,22 @@ public class MailRuleDeliveryTests : IAsyncLifetime
         Assert.Contains("unknown.test", line.Detail);
     }
 
+    [DbFact]
+    public async Task Mail_that_no_mailbox_has_the_address_of_is_not_called_delivered()
+    {
+        using IServiceScope scope = _host.Scope();
+        async Task<TransferStatus> ArrivesAsync(string subject, params string[] recipients)
+        {
+            await scope.ServiceProvider.GetRequiredService<MailDelivery>().DeliverAsync(
+                RawMail.Build("x@sender.test", string.Join(", ", recipients), subject, "text"),
+                new DeliverySource { EnvelopeRecipients = recipients, Channel = TransferChannel.SmtpServer, RemoteIp = "203.0.113.8" });
+            return Assert.Single(await TransfersAsync(), t => t.Subject == subject).Status;
+        }
+
+        Assert.Equal(TransferStatus.Unassigned, await ArrivesAsync("For nobody", "nobody@example.test"));
+        Assert.Equal(TransferStatus.Delivered, await ArrivesAsync("For somebody", "nobody@example.test", "bob@example.test"));
+    }
+
     /// <summary>A second company with the mailbox "Miriam", miriam@other.test.</summary>
     private async Task<long> OtherCompanyAsync()
     {

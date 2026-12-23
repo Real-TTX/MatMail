@@ -8,7 +8,7 @@ public class DetailsModel(LogListService logs, CurrentUser currentUser, IStringL
 {
     public override string ListPath => "/Platform/Transfers";
 
-    public override bool ShowQueueLink => false;
+    public override bool LinksToTenant => false;
 
     protected override LogScope Scope => LogScope.OfPlatform(null);
 }

@@ -56,8 +56,6 @@ public class IndexModel(LogListService logs, CurrentUser currentUser, AppConfig 
     /// <summary>The log is switched off (<c>Retention.TransferLogDays</c> is 0): the page says so instead of showing an empty list.</summary>
     public bool LogIsOff => config.Retention.TransferLogDays <= 0;
 
-    public int KeptDays => config.Retention.TransferLogDays;
-
     public bool ShowsSubjects => config.Retention.TransferLogSubjects;
 
     /// <summary>The list shows every tenant (the platform), with a column and a filter for the tenant.</summary>

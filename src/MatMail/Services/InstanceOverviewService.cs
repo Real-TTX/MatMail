@@ -58,7 +58,7 @@ public sealed class InstanceOverviewService(MatMailDbContext db)
         long unassigned = await db.MailMessages.IgnoreQueryFilters().WaitingToBeAssigned().LongCountAsync(cancel);
 
         DateTime? lastReceived = await db.MailTransfers.IgnoreQueryFilters()
-            .Where(t => t.Direction == TransferDirection.Inbound && t.Status == TransferStatus.Delivered)
+            .Where(t => t.Direction == TransferDirection.Inbound && (t.Status == TransferStatus.Delivered || t.Status == TransferStatus.Unassigned))
             .MaxAsync(t => (DateTime?)t.CreateDate, cancel);
         DateTime? lastSent = await db.OutboundMessages.IgnoreQueryFilters()
             .Where(o => o.Status == OutboundStatus.Sent)

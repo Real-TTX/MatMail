@@ -48,6 +48,7 @@ public sealed class TransferLabels(IStringLocalizer<SharedResource> l)
         TransferStatus.Deferred => l["Is tried again"].Value,
         TransferStatus.Failed => l["Failed"].Value,
         TransferStatus.Rejected => l["Rejected"].Value,
+        TransferStatus.Unassigned => l["Unassigned"].Value,
         _ => l["Deleted by a rule"].Value,
     };
 
@@ -55,7 +56,7 @@ public sealed class TransferLabels(IStringLocalizer<SharedResource> l)
     {
         TransferStatus.Delivered => "ok",
         TransferStatus.Queued => "info",
-        TransferStatus.Deferred => "warn",
+        TransferStatus.Deferred or TransferStatus.Unassigned => "warn",
         TransferStatus.Discarded => "muted",
         _ => "danger",
     };

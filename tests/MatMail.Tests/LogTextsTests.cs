@@ -109,6 +109,8 @@ public partial class LogTextsTests
     [InlineData("Strato: the synchronisation works again (No new messages)", "Strato: Das Abholen klappt wieder (Keine neuen Nachrichten)")]
     [InlineData("folder Sent: over quota; folder Old does not exist at the provider (1 new message; 2 flag changes)", "Ordner Sent: over quota; den Ordner Old gibt es beim Anbieter nicht (1 neue Nachricht; 2 Kennzeichen geändert)")]
     [InlineData("Delivered to Info (already there), Sales, Lena Sommer (2 rule(s) applied). Unknown recipients: x@example.org.", "Zugestellt an Info (schon vorhanden), Sales, Lena Sommer (angewendete Regeln: 2). Unbekannte Empfänger: x@example.org.")]
+    [InlineData("Delivered to Unassigned (unassigned).", "Kein Postfach hat diese Adresse. Die Nachricht liegt in „Unverteilt“.")]
+    [InlineData("Delivered to Info, Unassigned (unassigned).", "Zugestellt an Info, Unverteilt.")]
     [InlineData("Sent 'Angebot' from a@example.org to b@example.net, c@example.net and 3 more via account 'Strato'.", "„Angebot“ von a@example.org wurde an b@example.net, c@example.net und 3 weitere gesendet (über Strato).")]
     [InlineData("Given up after 48 hours. b@example.net: mx.example.net: the server did not answer in time.", "Nach 48 Stunden aufgegeben. b@example.net: mx.example.net: Der Server hat nicht rechtzeitig geantwortet.")]
     [InlineData("SMTP: '10.0.0.7' may not send as a@example.org (10.0.0.7). (4 more like this since the last entry)", "10.0.0.7 darf nicht als a@example.org senden (10.0.0.7). (4 weitere dieser Art)")]

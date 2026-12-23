@@ -131,6 +131,11 @@ public sealed class LogListService(MatMailDbContext db)
     /// <summary>Whether the queue entry of an outgoing message still exists (in the tenant the person works in).</summary>
     public Task<bool> QueueEntryExistsAsync(long queueId) => db.OutboundMessages.AnyAsync(o => o.Id == queueId);
 
+    /// <summary>The message of a line that still waits in "Unassigned" (in the tenant the person works in), or null.</summary>
+    public Task<long?> WaitingMessageAsync(MailTransfer line)
+        => line.Status != TransferStatus.Unassigned || line.MessageIdHeader is null ? Task.FromResult<long?>(null)
+            : db.MailMessages.WaitingToBeAssigned().Where(m => m.MessageIdHeader == line.MessageIdHeader).OrderByDescending(m => m.Id).Select(m => (long?)m.Id).FirstOrDefaultAsync();
+
     private IQueryable<MailTransfer> Transfers(LogScope scope) => scope switch
     {
         { Platform: true, Tenant: null } => db.MailTransfers.AsNoTracking(),

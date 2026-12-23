@@ -343,11 +343,12 @@ public sealed class MailDelivery
 
             bool inbound = channel is TransferChannel.SmtpServer or TransferChannel.ProviderAccount;
             bool allDiscarded = made.Count > 0 && made.All(c => IsDiscarded(c) && c.Mailbox.TenantId == tenantId);
+            bool allUnassigned = made.Count > 0 && made.All(c => c.WentToUnassigned && c.Mailbox.TenantId == tenantId);
             bool tellsWhoSent = home is null || tenantId == home;
             return _transfers.RecordAsync(
                 inbound ? TransferDirection.Inbound : TransferDirection.Internal,
                 channel,
-                made.Count == 0 ? TransferStatus.Failed : allDiscarded ? TransferStatus.Discarded : TransferStatus.Delivered,
+                made.Count == 0 ? TransferStatus.Failed : allDiscarded ? TransferStatus.Discarded : allUnassigned ? TransferStatus.Unassigned : TransferStatus.Delivered,
                 string.IsNullOrWhiteSpace(source.EnvelopeSender) ? parsed.FromAddress : source.EnvelopeSender,
                 recipients,
                 parsed.Subject,

@@ -252,12 +252,15 @@ public static partial class LogTexts
             TextKey("Comes from a restored backup. Check whether it was sent before.")),
 
         // Mail that arrived (the details of a transfer)
+        ("Delivered to Unassigned (unassigned).", TextKey("No mailbox has this address. The message waits in “Unassigned”.")),
         ("Delivered to {0:text}.", TextKey("Delivered to {0}.")),
         ("Delivered to {0:text}. Unknown recipients: {1}.", TextKey("Delivered to {0}. Unknown recipients: {1}.")),
         ("Not delivered: no mailbox.", TextKey("Not delivered: there is no mailbox for it.")),
         ("Not delivered: no mailbox. Unknown recipients: {0}.", TextKey("Not delivered: there is no mailbox for {0}.")),
         ("{0:text} (deleted by a rule)", TextKey("{0} (deleted by a rule)")),
         ("{0:text} (already there)", TextKey("{0} (already there)")),
+        ("Unassigned (unassigned)", TextKey("Unassigned")),
+        ("{0:text}, Unassigned (unassigned)", TextKey("{0}, Unassigned")),
         ("{0:text} (unassigned)", TextKey("{0} (Unassigned)")),
         ("{0:text} ({1} rule(s) applied)", TextKey("{0} (rules applied: {1})")),
 

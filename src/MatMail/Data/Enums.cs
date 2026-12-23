@@ -277,6 +277,9 @@ public enum TransferStatus
 
     /// <summary>Accepted, but deleted at once by a mailbox rule.</summary>
     Discarded,
+
+    /// <summary>Accepted, but no mailbox has the address: it waits in "Unassigned" for somebody to hand it out.</summary>
+    Unassigned,
 }
 
 public enum BackupTargetKind

@@ -52,11 +52,11 @@
                 <td>
                     <div class="mat-table__name"><span><partial name="_OpenInTenant" model="new OpenInTenant(mailbox.TenantId, target, mailbox.Name)" /> @if (!mailbox.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }@if (mailbox.OwnerName is not null && mailbox.OwnerName != mailbox.Name) { <small>@mailbox.OwnerName</small> }</span></div>
                 </td>
-                <td>@Model.TenantName(mailbox.TenantId)</td>
+                <td class="mm-names">@Model.TenantName(mailbox.TenantId)</td>
                 <td class="mat-hide-sm">
                     @(mailbox.Type == MailboxType.Shared ? L["Shared mailbox"] : L["Personal"])
                 </td>
-                <td>
+                <td class="mm-names">
                     @if (mailbox.PrimaryAddress is null) { <span class="mat-muted">–</span> }
                     else { <span>@mailbox.PrimaryAddress @if (mailbox.AddressCount > 1) { <span class="mat-muted">+@(mailbox.AddressCount - 1)</span> }</span> }
                 </td>

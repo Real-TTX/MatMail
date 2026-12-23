@@ -10,7 +10,7 @@
 
 <mm-form enctype="multipart/form-data">
     <mm-form-section title='@L["Name and logo"]' icon="image">
-        <mm-field asp-for="Input.BrandName" label='@L["Name on the sign-in page"]' placeholder="MatMail"
+        <mm-field asp-for="Input.BrandName" label='@L["Name on the sign-in page"]' placeholder="MatMail" maxlength="@BrandingService.NameLength"
                   help='@L["Only shown without a logo."]' />
         <div class="mat-field@(logoInvalid ? " is-invalid" : string.Empty)">
             <label class="mat-label" for="Logo">@L["Logo"]</label>
@@ -66,7 +66,7 @@
         {
             <p class="mat-hint">@L["Sign-in page of this company:"] <a href="@Model.SignInAddress" target="_blank" rel="noopener"><code>@Model.SignInAddress</code></a></p>
         }
-        <mm-field asp-for="Input.Website" kind="url" label='@L["Web address of the company"]' placeholder="https://www.example.com"
+        <mm-field asp-for="Input.Website" kind="url" label='@L["Web address of the company"]' placeholder="https://www.example.com" maxlength="@BrandingService.WebsiteLength"
                   help='@L["Available in signatures as {{Website}}."]' />
     </mm-form-section>
 

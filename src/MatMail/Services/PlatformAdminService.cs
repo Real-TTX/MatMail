@@ -1,6 +1,7 @@
 using MatMail.Data;
 using MatPlatform;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace MatMail.Services;
 
@@ -27,6 +28,7 @@ public sealed class PlatformAdminService(
     public const string NotConfirmed = "This e-mail address is not confirmed yet.";
     public const string NameNeeded = "Enter an e-mail address or a username.";
     public const string SwitchedOff = "This account is switched off.";
+    public const string Decided = "MatIdentity sets the role at every sign-in.";
     private const string AlreadyOne = "This person is a platform administrator already.";
     private const string LastOne = "There must be at least one active platform administrator.";
 
@@ -40,20 +42,23 @@ public sealed class PlatformAdminService(
         var people = await db.Users.IgnoreQueryFilters().AsNoTracking()
             .Where(u => u.IsSystemAdmin)
             .OrderBy(u => u.DisplayName).ThenBy(u => u.Email ?? u.Username)
-            .Select(u => new { u.Id, Company = db.Tenants.Where(t => t.Id == u.TenantId).Select(t => t.Name).First(), Account = u.Email ?? u.Username ?? string.Empty, u.DisplayName, u.IsActive, u.LastLoginDate, u.ExternalSubject })
+            .Select(u => new { u.Id, Company = db.Tenants.Where(t => t.Id == u.TenantId).Select(t => t.Name).First(), Account = u.Email ?? u.Username ?? string.Empty, u.DisplayName, IsActive = u.IsActive && u.DirectoryDisabledDate == null, u.LastLoginDate, u.ExternalSubject })
             .ToListAsync();
         ILookup<long, (long Id, string Name)> companies = await AdministeredAsGuestAsync(people.Select(p => p.Id).ToArray());
 
         var list = new List<PlatformAdministrator>();
         foreach (var person in people)
         {
-            bool decided = access is not null && platform is { IdentityEnabled: true } && person.ExternalSubject is { } subject && await access.IsDecidedAsync(subject);
             list.Add(new PlatformAdministrator(
-                person.Id, person.Company, person.Account, person.DisplayName, person.IsActive, person.LastLoginDate, decided, companies[person.Id].Select(c => c.Name).ToList()));
+                person.Id, person.Company, person.Account, person.DisplayName, person.IsActive, person.LastLoginDate, await IsDecidedAsync(person.ExternalSubject),
+                companies[person.Id].Select(c => c.Name).ToList()));
         }
 
         return list;
     }
+
+    private async Task<bool> IsDecidedAsync(string? subject)
+        => access is not null && platform is { IdentityEnabled: true } && subject is not null && await access.IsDecidedAsync(subject);
 
     /// <summary>
     /// The person with this address or username. Only by a name that proves who it is: anybody could have typed the address of somebody else into
@@ -84,11 +89,12 @@ public sealed class PlatformAdminService(
     {
         var person = await db.Users.IgnoreQueryFilters().AsNoTracking()
             .Where(u => u.Id == userId)
-            .Select(u => new { u.IsSystemAdmin, IsActive = u.IsActive && u.DirectoryDisabledDate == null, Account = u.Email ?? u.Username ?? string.Empty, u.DisplayName, Company = db.Tenants.Where(t => t.Id == u.TenantId).Select(t => t.Name).First() })
+            .Select(u => new { u.IsSystemAdmin, IsActive = u.IsActive && u.DirectoryDisabledDate == null, Account = u.Email ?? u.Username ?? string.Empty, u.DisplayName, u.ExternalSubject, Company = db.Tenants.Where(t => t.Id == u.TenantId).Select(t => t.Name).First() })
             .FirstOrDefaultAsync();
         return person is null ? (null, NoAccount)
             : person.IsSystemAdmin ? (null, AlreadyOne)
             : !person.IsActive ? (null, SwitchedOff)
+            : await IsDecidedAsync(person.ExternalSubject) ? (null, Decided)   // the right would be gone at the next sign-in
             : (new PlatformCandidate(userId, person.Account, person.DisplayName, person.Company), null);
     }
 
@@ -118,9 +124,15 @@ public sealed class PlatformAdminService(
             return MembershipService.NotAllowed;
         }
 
-        if (!await db.Users.IgnoreQueryFilters().AnyAsync(u => u.IsSystemAdmin && u.IsActive && u.Id != userId))
+        var person = await db.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => new { u.IsSystemAdmin, u.ExternalSubject }).FirstOrDefaultAsync();
+        if (person is not { IsSystemAdmin: true })
         {
-            return LastOne;
+            return person is null ? UserService.NoSuchPerson : null;   // taken away in another window: what they administer has nothing to do with the platform any more
+        }
+
+        if (await IsDecidedAsync(person.ExternalSubject))
+        {
+            return Decided;
         }
 
         List<long> companies = leaveCompanies ? (await AdministeredAsGuestAsync([userId]))[userId].Select(c => c.Id).ToList() : [];
@@ -149,6 +161,8 @@ public sealed class PlatformAdminService(
         scope.ServiceProvider.GetRequiredService<CurrentUser>().RunAs(current.UserId, null, true, Permissions.All);
         var inner = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
 
+        // One at a time: two who take the right from each other would both still find the other one.
+        await using IDbContextTransaction? own = await scope.ServiceProvider.GetRequiredService<AccountNames>().BeginAsync();
         User? user = await inner.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == userId);
         if (user is null)
         {
@@ -160,8 +174,14 @@ public sealed class PlatformAdminService(
             return null;
         }
 
+        if (!administrator && !await inner.Users.IgnoreQueryFilters().AnyAsync(u => u.IsSystemAdmin && u.IsActive && u.DirectoryDisabledDate == null && u.Id != userId))
+        {
+            return LastOne;
+        }
+
         user.IsSystemAdmin = administrator;
         await inner.SaveChangesAsync();
+        await own!.CommitAsync();
         cache.InvalidateUser(user.Id);
         await log.InfoAsync(
             ActivityCategory.Admin, administrator ? $"'{user.AccountName}' became a platform administrator." : $"'{user.AccountName}' is no longer a platform administrator.",

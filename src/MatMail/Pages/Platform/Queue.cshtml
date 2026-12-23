@@ -48,8 +48,8 @@
                 <td>
                     <div class="mat-table__name"><span><partial name="_OpenInTenant" model="new OpenInTenant(item.TenantId, target, subject)" /><small>@item.EnvelopeFrom · @Fmt.Size(item.SizeBytes)</small></span></div>
                 </td>
-                <td>@Model.TenantName(item.TenantId)</td>
-                <td class="mat-hide-sm">@string.Join(", ", item.Recipients.Take(2))@(item.Recipients.Length > 2 ? $" +{item.Recipients.Length - 2}" : "")</td>
+                <td class="mm-names">@Model.TenantName(item.TenantId)</td>
+                <td class="mat-hide-sm mm-names">@string.Join(", ", item.Recipients.Take(2))@(item.Recipients.Length > 2 ? $" +{item.Recipients.Length - 2}" : "")</td>
                 <td>
                     <div>
                         @switch (item.Status)

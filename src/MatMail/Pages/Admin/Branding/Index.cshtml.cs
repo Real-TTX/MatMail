@@ -46,7 +46,7 @@ public class IndexModel(BrandingService branding, CurrentUser currentUser, Activ
         {
             if (Logo.Length > BrandingService.MaxLogoBytes)
             {
-                ModelState.AddModelError("Logo", l["The logo is larger than 512 KB."]);
+                ModelState.AddModelError("Logo", l[BrandingService.LogoTooLarge]);
             }
             else
             {
@@ -69,7 +69,7 @@ public class IndexModel(BrandingService branding, CurrentUser currentUser, Activ
             }, HttpContext.RequestAborted);
             if (error is not null)
             {
-                ModelState.AddModelError(string.Empty, l[error]);
+                ModelState.AddModelError(FieldOf(error), l[error]);
             }
         }
 
@@ -83,6 +83,16 @@ public class IndexModel(BrandingService branding, CurrentUser currentUser, Activ
         this.Notify(l["The branding was saved."].Value);
         return RedirectToPage();
     }
+
+    private static string FieldOf(string error) => error switch
+    {
+        BrandingService.NameTooLong => "Input.BrandName",
+        BrandingService.SlugInvalid or BrandingService.SlugTaken => "Input.Slug",
+        BrandingService.WebsiteInvalid or BrandingService.WebsiteTooLong => "Input.Website",
+        BrandingService.ColorInvalid => "Input.AccentColor",
+        BrandingService.LogoTooLarge or BrandingService.LogoInvalid => "Logo",
+        _ => string.Empty,
+    };
 
     private async Task LoadAsync()
     {

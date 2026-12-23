@@ -100,11 +100,12 @@ public class EditModel(TenantService tenants, MembershipService members, SignInS
     private async Task<bool> OpenAsync(long tenantId)
         => Guid.TryParse(User.FindFirstValue(AppClaims.SessionToken), out Guid token) && await signIn.SwitchTenantAsync(token, tenantId);
 
-    /// <summary>The field of the page an error belongs to. "Name is required." is said of the tenant and of the person.</summary>
+    /// <summary>The field of the page an error belongs to. What is wrong with a name is said of the tenant and of the person in the same words.</summary>
     private string FieldOf(string? error, bool myself) => error switch
     {
         TenantService.NameTaken => "Input.Name",
         UserService.NameMissing => myself || string.IsNullOrWhiteSpace(Input.Name) ? "Input.Name" : "Input.AdminName",
+        TenantService.NameTooLong => Input.Name?.Trim().Length > TenantService.NameLength ? "Input.Name" : "Input.AdminName",
         _ => UserService.FieldOf(error) switch
         {
             nameof(UserInput.Email) => "Input.AdminEmail",

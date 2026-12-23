@@ -69,7 +69,8 @@ public class IndexModel(NewPeopleService newPeople, WebAddress address, MatPlatf
         string? error = nobody || tenantId is not null ? await newPeople.SaveAsync(tenantId, nobody, Domains) : "Choose a company.";
         if (error is not null)
         {
-            ModelState.AddModelError(nameof(Company), l[error]);
+            // The chosen one was deleted or switched off while the page was open: it is no longer in the list, so another one has to be chosen.
+            ModelState.AddModelError(nameof(Company), l[error == MembershipService.CannotBeOpened ? "Choose a company." : error]);
             await LoadAsync();
             return Page();
         }
@@ -94,6 +95,6 @@ public class IndexModel(NewPeopleService newPeople, WebAddress address, MatPlatf
 
         var companies = View.Companies.Select(c => new SelectListItem(c.Name, IdOf(c.Id))).Append(new SelectListItem(l["None, only by invitation"].Value, Nobody));
         CompanyItems = (NeedsChoice ? companies.Prepend(new SelectListItem(l["Choose a company…"].Value, string.Empty)) : companies).ToList();
-        DomainItems = View.Domains.Select(d => new SelectListItem($"{d.Name} – {d.CompanyName}", IdOf(d.Id))).ToList();
+        DomainItems = View.Domains.Select(d => new SelectListItem($"{d.Name} – {d.CompanyName}{(d.Confirmed ? string.Empty : $" ({l["Not confirmed"].Value})")}", IdOf(d.Id))).ToList();   // to take it in confirms it: nobody does that unseen
     }
 }

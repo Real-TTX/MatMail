@@ -74,7 +74,7 @@ public sealed class MailPlatform(
         o.Tile(new MatStateItem("accountErrors", T("Konten mit Fehler", "Accounts with errors")) { Icon = "alert", WarnAbove = 0 });
         o.Tile("lastReceived", T("Zuletzt empfangen", "Last received"), "time", icon: "download");
         o.Tile("lastSent", T("Zuletzt gesendet", "Last sent"), "time", icon: "upload");
-        o.Tile("lastBackup", T("Letzte Sicherung", "Last backup"), "time", icon: "database");
+        o.Tile("lastBackup", T("Letztes Backup", "Last backup"), "time", icon: "database");
 
         o.Field(new MatField("hostname", T("Hostname", "Host name"), "text")
         {
@@ -115,7 +115,7 @@ public sealed class MailPlatform(
         });
         o.Field(new MatField("allowDirectDelivery", T("Direkt zustellen (MX), wenn kein Konto passt", "Deliver directly (MX) when no account applies"), "bool")
         {
-            Hint = T("Aus: ohne passendes Anbieterkonto bleibt die Nachricht im Ausgang.", "Off: without a matching provider account the message stays in the queue."),
+            Hint = T("Aus: ohne passendes externes Konto bleibt die Nachricht im Ausgang.", "Off: without a matching external account the message stays in the queue."),
             Restart = true,
         });
         o.Field(new MatField("trashDays", T("Papierkorb leeren nach (Tagen)", "Empty the trash after (days)"), "number")
@@ -153,7 +153,7 @@ public sealed class MailPlatform(
 
         o.Role(PlatformRoles.Admin, T("Plattform-Administrator", "Platform administrator"));
         o.Role(PlatformRoles.TenantAdmin, T("Administrator der Firma", "Company administrator"));
-        o.Role(PlatformRoles.User, T("Person", "Person"));
+        o.Role(PlatformRoles.User, T("Nur E-Mail", "Mail only"));   // the name the built-in role has in MatMail
     }
 
     public async Task<IReadOnlyList<MatHealthCheck>> CheckHealthAsync(MatPlatformCall call, CancellationToken ct)
@@ -173,7 +173,7 @@ public sealed class MailPlatform(
             ? new MatHealthCheck("accounts", "ok")
             : new MatHealthCheck("accounts", "degraded", call.T($"Externe Konten mit Fehler beim Abruf: {health.AccountErrors}.", $"External accounts that could not be fetched: {health.AccountErrors}.")));
         checks.Add(health.BackupFailed
-            ? new MatHealthCheck("backup", "degraded", call.T("Die letzte geplante Sicherung ist fehlgeschlagen.", "The last scheduled backup failed."))
+            ? new MatHealthCheck("backup", "degraded", call.T("Das letzte geplante Backup ist fehlgeschlagen.", "The last scheduled backup failed."))
             : new MatHealthCheck("backup", "ok"));
         return checks;
     }
@@ -316,11 +316,11 @@ public sealed class MailPlatform(
                 }
 
                 await log.InfoAsync(ActivityCategory.Sync, $"Fetching all {accounts.Count} account(s) was requested through the platform API ({call.Caller}).");
-                return new MatActionResult(true, call.T($"Abruf von {accounts.Count} Konto/Konten gestartet.", $"Started fetching {accounts.Count} account(s)."));
+                return new MatActionResult(true, call.T($"Abruf gestartet, externe Konten: {accounts.Count}.", $"Fetching started, external accounts: {accounts.Count}."));
             case "retryQueue":
                 int retried = await queue.RetryAllAsync(ct);
                 await log.InfoAsync(ActivityCategory.Queue, $"{retried} outgoing message(s) were tried again through the platform API ({call.Caller}).");
-                return new MatActionResult(true, call.T($"{retried} Nachricht(en) werden jetzt gesendet.", $"{retried} message(s) are being sent now."));
+                return new MatActionResult(true, call.T($"Nachrichten, die jetzt gesendet werden: {retried}.", $"Messages being sent now: {retried}."));
             default:
                 return null;
         }

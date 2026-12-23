@@ -30,7 +30,9 @@ public sealed class TenantService
 {
     public const string AdministratorRoleName = "Administrator";
     public const string UserRoleName = "User";
+    public const int NameLength = 200;
     public const string NameTaken = "A company with this name already exists.";
+    public const string NameTooLong = "The name is too long.";
     public const string NoTenant = "The company does not exist.";
     public const string OwnStaysOn = "You cannot switch off your own company.";
     public const string HasPlatformAdministrator = "A platform administrator belongs to this company. Take that right away first.";
@@ -100,6 +102,11 @@ public sealed class TenantService
         if (address.Length == 0)
         {
             return new FirstOne(UserService.EmailMissing);
+        }
+
+        if (wanted.DisplayName?.Trim().Length > NameLength)
+        {
+            return new FirstOne(NameTooLong);
         }
 
         string? taken = await services.GetRequiredService<AccountNames>().CheckEmailAsync(address, null, tenantId);
@@ -183,6 +190,11 @@ public sealed class TenantService
             return (null, "Name is required.");
         }
 
+        if (trimmed.Length > NameLength)
+        {
+            return (null, NameTooLong);
+        }
+
         if (await db.Tenants.AnyAsync(t => t.Name.ToLower() == trimmed.ToLower()))
         {
             return (null, NameTaken);
@@ -253,6 +265,7 @@ public sealed class TenantService
     {
         using IServiceScope scope = OwnScope();
         var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+        await using IDbContextTransaction? own = await scope.ServiceProvider.GetRequiredService<AccountNames>().BeginAsync();   // as when one is made: two at once could take the same name
         Tenant? tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId);
         if (tenant is null)
         {
@@ -261,8 +274,9 @@ public sealed class TenantService
 
         string trimmed = (name ?? string.Empty).Trim();
         string? error = trimmed.Length == 0 ? UserService.NameMissing
+            : trimmed.Length > NameLength ? NameTooLong
             : await db.Tenants.AnyAsync(t => t.Id != tenantId && t.Name.ToLower() == trimmed.ToLower()) ? NameTaken
-            : !isActive && tenantId == (_current.HomeTenantId ?? _current.TenantId) ? OwnStaysOn   // whoever does it could not sign in any more
+            : !isActive && tenantId == (_current.HomeTenantId ?? _current.TenantId) ? OwnStaysOn   // everybody they work with would be out, and nobody means that
             : null;
         if (error is not null)
         {
@@ -273,6 +287,7 @@ public sealed class TenantService
         tenant.Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
         tenant.IsActive = isActive;
         await db.SaveChangesAsync();
+        await own!.CommitAsync();
         scope.ServiceProvider.GetRequiredService<SessionCache>().Clear();   // the name is in every session of its people; one that has it open ends or goes home when it is off
         return null;
     }
@@ -290,6 +305,8 @@ public sealed class TenantService
             return HasPlatformAdministrator;
         }
 
+        string? name = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.Name).FirstOrDefaultAsync();
+
         // Its people go with it, also where they are guests: what they forward out of other tenants stops, as when one of them is deleted.
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync();
         var stopped = new List<StoppedForwarding>();
@@ -306,6 +323,11 @@ public sealed class TenantService
         foreach (StoppedForwarding forwarding in stopped.Where(s => s.TenantId != tenantId))
         {
             await mailboxes.TellAsync(forwarding);
+        }
+
+        if (name is not null)
+        {
+            await _log.InfoAsync(ActivityCategory.Admin, $"The tenant '{name}' was deleted.", userId: _current.UserId);   // of the platform: its own events went with it
         }
 
         return null;

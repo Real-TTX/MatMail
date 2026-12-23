@@ -53,7 +53,7 @@
                 <td>
                     <div class="mat-table__name"><span><partial name="_OpenInTenant" model="new OpenInTenant(account.TenantId, target, account.Name)" /> @if (!account.IsEnabled) { <mm-badge kind="muted">@L["Disabled"]</mm-badge> }<small>@account.Address</small></span></div>
                 </td>
-                <td>@Model.TenantName(account.TenantId)</td>
+                <td class="mm-names">@Model.TenantName(account.TenantId)</td>
                 <td>@Model.RoleLabel(account.Role)</td>
                 <td class="mat-hide-sm">
                     @if (account.Role == MailAccountRole.SendOnly) { <span>SMTP @account.SendHost</span> }

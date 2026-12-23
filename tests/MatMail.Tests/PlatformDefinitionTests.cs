@@ -58,7 +58,7 @@ public sealed class PlatformDefinitionTests
         MatApiDefinition definition = MatPlatformBuilder.Build(MailPlatform.Describe, "en");
 
         Assert.Equal(PlatformRoles.All, definition.Roles!.Select(r => r.Key));
-        Assert.Equal(["Platform administrator", "Company administrator", "Person"], definition.Roles!.Select(r => r.Label));
+        Assert.Equal(["Platform administrator", "Company administrator", "Mail only"], definition.Roles!.Select(r => r.Label));
     }
 
     [Fact]

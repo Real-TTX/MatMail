@@ -59,7 +59,7 @@
                         </span>
                     </div>
                 </td>
-                <td>@string.Join(", ", person.Companies)</td>
+                <td class="mm-names">@string.Join(", ", person.Companies)</td>
                 <td class="mat-hide-sm">@Model.SignInOf(person)</td>
                 <td class="mat-hide-sm mat-nowrap">@(person.LastLoginDate is null ? L["Never"].Value : Fmt.Ago(person.LastLoginDate))</td>
                 <td class="mat-table__cell-actions">

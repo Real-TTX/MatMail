@@ -44,6 +44,16 @@ public sealed record BrandPalette(string Light, string Dark, string OnLight, str
 public sealed partial class BrandingService
 {
     public const int MaxLogoBytes = 512 * 1024;
+    public const int NameLength = 100;
+    public const int WebsiteLength = 300;
+    public const string NameTooLong = "The name is too long.";
+    public const string SlugInvalid = "The address may only contain lower-case letters, digits and hyphens (3 to 40 characters).";
+    public const string SlugTaken = "This address is already taken.";
+    public const string ColorInvalid = "The colour must look like #1a73e8.";
+    public const string WebsiteInvalid = "The web address must start with http:// or https://.";
+    public const string WebsiteTooLong = "The web address is too long.";
+    public const string LogoTooLarge = "The logo is larger than 512 KB.";
+    public const string LogoInvalid = "The logo must be a PNG, JPEG, GIF, WebP or SVG picture.";
 
     private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(30);
 
@@ -106,19 +116,30 @@ public sealed partial class BrandingService
         string? slug = string.IsNullOrWhiteSpace(input.Slug) ? null : input.Slug.Trim().ToLowerInvariant();
         if (slug is not null && !SlugPattern().IsMatch(slug))
         {
-            return "The address may only contain lower-case letters, digits and hyphens (3 to 40 characters).";
+            return SlugInvalid;
+        }
+
+        string? brandName = Clean(input.BrandName);
+        if (brandName?.Length > NameLength)
+        {
+            return NameTooLong;
         }
 
         string? color = NormalizeColor(input.AccentColor);
         if (!string.IsNullOrWhiteSpace(input.AccentColor) && color is null)
         {
-            return "The colour must look like #1a73e8.";
+            return ColorInvalid;
         }
 
         string? website = Clean(input.Website);
         if (website is not null && !IsWebAddress(website))
         {
-            return "The web address must start with http:// or https://.";
+            return WebsiteInvalid;
+        }
+
+        if (website?.Length > WebsiteLength)
+        {
+            return WebsiteTooLong;
         }
 
         string? logoType = null;
@@ -126,13 +147,13 @@ public sealed partial class BrandingService
         {
             if (logo.Length > MaxLogoBytes)
             {
-                return "The logo is larger than 512 KB.";
+                return LogoTooLarge;
             }
 
             logoType = DetectImageType(logo);
             if (logoType is null)
             {
-                return "The logo must be a PNG, JPEG, GIF, WebP or SVG picture.";
+                return LogoInvalid;
             }
         }
 
@@ -146,7 +167,7 @@ public sealed partial class BrandingService
 
         if (slug is not null && await db.Tenants.AnyAsync(t => t.Slug == slug && t.Id != tenantId, cancel))
         {
-            return "This address is already taken.";
+            return SlugTaken;
         }
 
         tenant.Slug = slug;
@@ -157,7 +178,7 @@ public sealed partial class BrandingService
             db.TenantBrandings.Add(branding);
         }
 
-        branding.BrandName = Clean(input.BrandName);
+        branding.BrandName = brandName;
         branding.Website = website;
         branding.AccentColor = color;
         if (logoType is not null)

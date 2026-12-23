@@ -128,7 +128,9 @@ public sealed class PeopleService(MatMailDbContext db, CurrentUser current, Acco
         return query.Show switch
         {
             "guests" => people.Where(u => u.TenantId != here),
-            "noemail" => people.Where(u => u.Email == null),
+
+            // Those who need one: the address of a guest is given by the tenant they come from.
+            "noemail" => people.Where(u => u.TenantId == here && u.Email == null && u.IsActive && u.DirectoryDisabledDate == null),
             "inactive" => people.Where(u => u.TenantId == here && (!u.IsActive || u.DirectoryDisabledDate != null)),
 
             // Of the people of this tenant only those who can sign in; a guest is there in either case, or the list would tell that they cannot.

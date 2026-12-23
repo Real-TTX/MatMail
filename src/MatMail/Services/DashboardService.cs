@@ -80,7 +80,7 @@ public sealed class DashboardService(MatMailDbContext db, CurrentUser current, P
             return [];
         }
 
-        int waiting = await db.MailMessages.CountAsync(m => db.Mailboxes.Any(b => b.Id == m.MailboxId && b.Type == MailboxType.Unassigned), cancel);
+        int waiting = await db.MailMessages.CountAsync(m => m.Folder!.Kind == FolderKind.Inbox && m.Folder.Mailbox!.Type == MailboxType.Unassigned, cancel);   // as the list does
         return waiting == 0 ? [] : [new DashboardStep(Texts.TextKey("Unassigned messages: {0}"), waiting, Texts.TextKey("Assign"), "/Admin/Unassigned")];
     }
 
@@ -119,8 +119,7 @@ public sealed class DashboardService(MatMailDbContext db, CurrentUser current, P
             steps.Add(new DashboardStep(Texts.TextKey("People without a mailbox: {0}"), withoutMailbox, Texts.TextKey("Show"), "/Admin/Users?show=nomailbox"));
         }
 
-        // Only those at home here: the address of a guest is given by the tenant they come from.
-        int withoutEmail = await db.Users.CountAsync(u => u.TenantId == here && u.Email == null && u.IsActive && u.DirectoryDisabledDate == null, cancel);
+        (_, int withoutEmail) = await people.ListAsync(new PeopleQuery(Show: "noemail", PageSize: 1), cancel);
         if (withoutEmail > 0)
         {
             steps.Add(new DashboardStep(Texts.TextKey("People without an e-mail address: {0}"), withoutEmail, Texts.TextKey("Show"), "/Admin/Users?show=noemail"));

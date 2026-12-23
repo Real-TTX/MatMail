@@ -38,7 +38,7 @@
                     <td>
                         <div class="mat-table__name"><span><a href="/Platform/Tenants/Edit?id=@company.Id">@company.Name</a> @if (!company.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> }@if (!string.IsNullOrEmpty(company.Description)) { <small>@company.Description</small> }</span></div>
                     </td>
-                    <td>
+                    <td class="mm-names">
                         @if (company.Administrators.Count == 0) { <mm-badge kind="warn">@L["None"]</mm-badge> }
                         else { <span>@string.Join(", ", company.Administrators.Take(2))@(company.Administrators.Count > 2 ? $" +{company.Administrators.Count - 2}" : "")</span> }
                     </td>

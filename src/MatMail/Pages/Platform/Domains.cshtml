@@ -44,7 +44,7 @@
                 <td>
                     <div class="mat-table__name"><span><partial name="_OpenInTenant" model="new OpenInTenant(domain.TenantId, target, domain.Name)" /> @if (!domain.IsActive) { <mm-badge kind="muted">@L["Inactive"]</mm-badge> } @if (domain.Waits) { <mm-badge kind="warn">@L["Not confirmed"]</mm-badge> }@if (!string.IsNullOrEmpty(domain.Notes)) { <small>@domain.Notes</small> }</span></div>
                 </td>
-                <td>@Model.TenantName(domain.TenantId)</td>
+                <td class="mm-names">@Model.TenantName(domain.TenantId)</td>
                 <td class="mat-num mat-hide-sm">@domain.Addresses</td>
                 <td class="mat-hide-sm">@(domain.CatchAllMailbox is null ? L["Unassigned"].Value : domain.CatchAllMailbox)</td>
                 <td class="mat-table__cell-actions">

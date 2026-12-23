@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using MatMail.Data;
 using MatMail.Versioning;
 using MatPlatform;
@@ -159,7 +160,7 @@ public sealed class NewPeopleService(
         return null;
     }
 
-    /// <summary>Whether MatIdentity answers now. False as well when it is not configured.</summary>
+    /// <summary>Whether MatIdentity answers now. False as well when it is not configured, and when something else answers there: a web page is no sign-in.</summary>
     public async Task<bool> AnswersAsync(CancellationToken cancel = default)
     {
         // The client of the sign-in itself: it knows the address of MatIdentity inside a cluster, if there is one.
@@ -173,10 +174,16 @@ public sealed class NewPeopleService(
         time.CancelAfter(AnswerTime);
         try
         {
-            using HttpResponseMessage response = await client.GetAsync(options.MetadataAddress, HttpCompletionOption.ResponseHeadersRead, time.Token);
-            return response.IsSuccessStatusCode;
+            using HttpResponseMessage response = await client.GetAsync(options.MetadataAddress, time.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                return false;
+            }
+
+            using JsonDocument about = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(time.Token));
+            return about.RootElement.ValueKind == JsonValueKind.Object && about.RootElement.TryGetProperty("authorization_endpoint", out _);
         }
-        catch (Exception ex) when (ex is HttpRequestException || (ex is OperationCanceledException && !cancel.IsCancellationRequested))
+        catch (Exception ex) when (ex is HttpRequestException or JsonException || (ex is OperationCanceledException && !cancel.IsCancellationRequested))
         {
             return false;
         }

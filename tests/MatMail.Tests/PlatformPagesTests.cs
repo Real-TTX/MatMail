@@ -228,7 +228,7 @@ public sealed class PlatformPagesTests(PlatformFactory site) : IClassFixture<Pla
         Assert.Equal(HttpStatusCode.Redirect, (await PageDriver.SubmitAsync(admin, page, TheForm, page + "&handler=Delete")).StatusCode);
         Assert.Contains(TenantService.HasPlatformAdministrator, await PageDriver.TextAsync(admin, page));
 
-        // nor can it be switched off: nobody could switch it on again
+        // nor can it be switched off: everybody they work with would be out
         string name = await _pages.ReadAsync(db => db.Tenants.Where(t => t.Id == home).Select(t => t.Name).SingleAsync());
         HttpResponseMessage off = await PageDriver.SubmitAsync(admin, page, TheForm, null, ("Input.Name", name), ("Input.IsActive", "false"));
         Assert.Contains(TenantService.OwnStaysOn, PageDriver.TextOf(await off.Content.ReadAsStringAsync()));

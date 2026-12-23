@@ -14,12 +14,12 @@ public sealed record SystemMailChoice(long Id, string Address, string Company);
 /// </summary>
 public sealed class SystemMailSetting(MatMailDbContext db)
 {
-    /// <summary>The accounts of all tenants that can send. One that is switched off is listed while it is the chosen one: it would still be used.</summary>
+    /// <summary>The accounts of all tenants that can send, and always the chosen one: it is used, whatever has become of it, and the page must not say "automatic".</summary>
     public async Task<IReadOnlyList<SystemMailChoice>> ChoicesAsync(CancellationToken cancel = default)
     {
         long? chosen = await StoredAsync(cancel);
         return await db.MailAccounts.IgnoreQueryFilters().AsNoTracking()
-            .Where(a => a.Role != MailAccountRole.Backup && a.SendHost != null && a.SendHost != "" && (a.IsEnabled || a.Id == chosen))
+            .Where(a => a.Id == chosen || (a.IsEnabled && a.Role != MailAccountRole.Backup && a.SendHost != null && a.SendHost != ""))
             .Join(db.Tenants, a => a.TenantId, t => t.Id, (a, t) => new { a.Id, a.Address, Company = t.Name })
             .OrderBy(a => a.Company).ThenBy(a => a.Address)
             .Select(a => new SystemMailChoice(a.Id, a.Address, a.Company))

@@ -40,7 +40,10 @@ public sealed class NewPeopleTests : IAsyncLifetime
 
     private sealed class StandInIdentity : HttpMessageHandler
     {
-        public Func<CancellationToken, Task<HttpResponseMessage>> Answer { get; set; } = _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+        public Func<CancellationToken, Task<HttpResponseMessage>> Answer { get; set; } = _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"authorization_endpoint":"http://identity.test/connect/authorize"}"""),
+        });
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Answer(cancellationToken);
     }

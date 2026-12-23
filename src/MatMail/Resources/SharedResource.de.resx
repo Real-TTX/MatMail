@@ -1827,6 +1827,7 @@
   <data name="The username comes from the directory." xml:space="preserve"><value>Der Benutzername kommt aus dem Verzeichnis.</value></data>
   <data name="The users listed here work in this shared mailbox (public folder), for example everybody who answers info@." xml:space="preserve"><value>Die hier aufgeführten Benutzer arbeiten in diesem gemeinsamen Postfach (öffentlicher Ordner), z. B. alle, die info@ beantworten.</value></data>
   <data name="The value is not valid." xml:space="preserve"><value>Der Wert ist ungültig.</value></data>
+  <data name="The web address is too long." xml:space="preserve"><value>Die Webadresse ist zu lang.</value></data>
   <data name="The web address must start with http:// or https://." xml:space="preserve"><value>Die Webadresse muss mit http:// oder https:// beginnen.</value></data>
   <data name="The web interface listens on port {0} (set by the container)." xml:space="preserve"><value>Die Weboberfläche lauscht auf Port {0} (vom Container festgelegt).</value></data>
   <data name="The web interface, SMTP and IMAP are encrypted with it." xml:space="preserve"><value>Damit sind die Weboberfläche, SMTP und IMAP verschlüsselt.</value></data>

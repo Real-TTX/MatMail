@@ -237,7 +237,7 @@ already in place.
 
 | The app page | Writing offline |
 |---|---|
-| ![Install the app, turn on notifications, the devices that get them](docs/images/account-app.png) | ![Without a connection: the message waits in the outbox on the device](docs/images/mail-offline.png) |
+| ![Install the app, turn on notifications for this device, choose the mailboxes](docs/images/account-app.png) | ![Without a connection: the message waits in the outbox on the device](docs/images/mail-offline.png) |
 
 MatMail installs like an app (PWA) and opens in a window of its own. Without a connection it still
 opens; what you write – with attachments – waits in an outbox on the device and goes out as soon as
@@ -284,15 +284,22 @@ Name, logo and accent colour per company, shown in the app and on the company's 
 (`/t/<name>`); its website is `{{Website}}` in signatures. Somebody who chose an accent colour of
 their own keeps it.
 
+| The switcher in the menu | My account: where you belong | The people of a company |
+|---|---|---|
+| ![The open switcher at the foot of the menu with two companies](docs/images/menu-switcher.png) | ![Companies and mailboxes: the person's own company, the one where they are a guest, and why they may open each mailbox](docs/images/account-companies.png) | ![The people of Café Morgenrot, two of them guests, and one open invitation](docs/images/admin-people.png) |
+
+One person can belong to several companies: an administrator invites an address, the person accepts,
+and from then on the switcher at the foot of the menu offers both.
+
 ### Sign in with the company directory
 
 | The connection | Who is a person, and the mapper | Who may sign in |
 |---|---|---|
-| ![A directory: server, encryption, the account that searches](docs/images/admin-directory.png) | ![Base, filter, login attribute and the attributes that fill the user](docs/images/admin-directory-people.png) | ![A group decides who may sign in; what a first-time user gets](docs/images/admin-directory-access.png) |
+| ![A directory: server, encryption, the account that searches](docs/images/admin-directory.png) | ![Base, filter, attribute of the username and the attributes that fill a person](docs/images/admin-directory-people.png) | ![A group decides who may sign in; what new people get](docs/images/admin-directory-access.png) |
 
 | Import people | In the list of people |
 |---|---|
-| ![People of the directory, some of them here already](docs/images/admin-directory-import.png) | ![People that a directory signs in carry a badge](docs/images/admin-users-directory.png) |
+| ![People of the directory, some of them here already](docs/images/admin-directory-import.png) | ![The people of the company, those of the directory among them, with role, mailbox and last sign-in](docs/images/admin-users-directory.png) |
 
 Active Directory, OpenLDAP, FreeIPA and the like – plain LDAP, STARTTLS or LDAPS. The connection
 page tests what is in the form (the server, the account, how many people the filter finds) before
@@ -329,11 +336,11 @@ once, revocable, valid for IMAP and SMTP only.
 
 | The history | A schedule | A NAS as target |
 |---|---|---|
-| ![Backups with their history](docs/images/admin-backups.png) | ![A schedule: when, how many are kept, encrypted](docs/images/admin-backup-schedule.png) | ![A network share as target: server, share, folder and user](docs/images/admin-backup-target.png) |
+| ![Backups with their history](docs/images/admin-backups.png) | ![A schedule: when, where to, how many are kept](docs/images/admin-backup-schedule.png) | ![A network share as target: server, share, folder and user](docs/images/admin-backup-target.png) |
 
-| Restore from the NAS | Before anything is replaced |
+| Choose a backup | Before anything is replaced |
 |---|---|
-| ![The backups on the share, newest first](docs/images/admin-backup-restore.png) | ![What is restored, and the options of the restore](docs/images/admin-backup-confirm.png) |
+| ![The backups of a target, newest first](docs/images/admin-backup-restore.png) | ![What is restored, and the options of the restore](docs/images/admin-backup-confirm.png) |
 
 A schedule says when a backup is made, where it goes and how long it is kept. A target is a folder of
 the server or a share on the NAS, which MatMail reaches itself (SMB 2 or 3). Backups are written in
@@ -353,9 +360,13 @@ permission for are shown.
 
 ### The whole installation: the platform
 
-| Overview of the companies | Mailboxes of all companies | People of all companies |
-|---|---|---|
-| ![The platform: every company with its people, mailboxes, domains and external accounts](docs/images/platform.png) | ![All mailboxes of all companies with their company and how full they are](docs/images/platform-mailboxes.png) | ![Everybody in all companies, with the company they belong to](docs/images/platform-users.png) |
+| Overview of the companies | Mailboxes of all companies |
+|---|---|
+| ![The platform: every company with its people, mailboxes, domains and external accounts, and the state of the server](docs/images/platform.png) | ![All mailboxes of all companies with their company and how full they are](docs/images/platform-mailboxes.png) |
+
+| People of all companies | The connection with MatIdentity |
+|---|---|
+| ![Everybody in all companies, with their companies and how they sign in](docs/images/platform-users.png) | ![Connections: the state of MatIdentity, the company for new people and the domains whose people are always taken in](docs/images/platform-connections.png) |
 
 A platform administrator has a menu of their own, *Platform*: an overview of the companies, one list each of the people,
 mailboxes, domains, external accounts, outgoing mail, mail transfers and the activity log of all companies, and what belongs

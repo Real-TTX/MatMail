@@ -109,12 +109,14 @@
   <data name="{0} cannot sign in any more." xml:space="preserve"><value>{0} kann sich nicht mehr anmelden.</value></data>
   <data name="{0} changed server settings: {1}. They apply after a restart." xml:space="preserve"><value>{0} hat Servereinstellungen geändert: {1}. Sie gelten nach einem Neustart.</value></data>
   <data name="{0} changed the password." xml:space="preserve"><value>{0} hat das Passwort geändert.</value></data>
+  <data name="{0} connected the app on “{1}”." xml:space="preserve"><value>{0} hat die App auf „{1}“ verbunden.</value></data>
   <data name="{0} could not be deleted from {1}." xml:space="preserve"><value>{0} ließ sich nicht aus {1} löschen.</value></data>
   <data name="{0} created new recovery codes." xml:space="preserve"><value>{0} hat neue Wiederherstellungscodes erstellt.</value></data>
   <data name="{0} created the app password “{1}”." xml:space="preserve"><value>{0} hat das App-Passwort „{1}“ erstellt.</value></data>
   <data name="{0} declined the invitation to the company." xml:space="preserve"><value>{0} hat die Einladung in die Firma abgelehnt.</value></data>
   <data name="{0} deleted at the provider" xml:space="preserve"><value>{0} beim Anbieter gelöscht</value></data>
   <data name="{0} did not answer within {2} seconds." xml:space="preserve"><value>{0} hat nicht innerhalb von {2} Sekunden geantwortet.</value></data>
+  <data name="{0} disconnected the app on “{1}”." xml:space="preserve"><value>{0} hat die App auf „{1}“ getrennt.</value></data>
   <data name="{0} does not answer. Until it does, only a password works." xml:space="preserve"><value>{0} antwortet nicht. Bis dahin geht nur die Anmeldung mit Passwort.</value></data>
   <data name="{0} does not offer SMB 2.0.2 to 3.0.2, which MatMail needs." xml:space="preserve"><value>{0} bietet kein SMB 2.0.2 bis 3.0.2 an, das MatMail braucht.</value></data>
   <data name="{0} does not work with POP3. Choose IMAP." xml:space="preserve"><value>{0} funktioniert nicht mit POP3. Wählen Sie IMAP.</value></data>
@@ -515,6 +517,7 @@
   <data name="Connect" xml:space="preserve"><value>Verbinden</value></data>
   <data name="Connect the MatIdentity account {0}?" xml:space="preserve"><value>MatIdentity-Konto {0} verbinden?</value></data>
   <data name="Connected" xml:space="preserve"><value>Verbunden</value></data>
+  <data name="Connected apps" xml:space="preserve"><value>Verbundene Apps</value></data>
   <data name="Connected people: {0} of {1}" xml:space="preserve"><value>Verbundene Personen: {0} von {1}</value></data>
   <data name="Connected with {0}." xml:space="preserve"><value>Verbunden mit {0}.</value></data>
   <data name="Connected with {0}. MatMail can write to “{1}”." xml:space="preserve"><value>Verbunden mit {0}. MatMail kann in „{1}“ schreiben.</value></data>
@@ -985,6 +988,7 @@
   <data name="MatMail creates it when it is missing." xml:space="preserve"><value>MatMail legt ihn an, wenn er fehlt.</value></data>
   <data name="MatMail fetches mail from these providers." xml:space="preserve"><value>Von diesen Anbietern holt MatMail E-Mails ab.</value></data>
   <data name="MatMail fetches the mail and puts it into the mailboxes." xml:space="preserve"><value>MatMail holt die E-Mails ab und legt sie in die Postfächer.</value></data>
+  <data name="MatMail on your computer and your phone." xml:space="preserve"><value>MatMail auf Ihrem Computer und Ihrem Handy.</value></data>
   <data name="MatMail restarts and restores the backup. If nothing happens for a minute, start MatMail again." xml:space="preserve"><value>MatMail startet neu und stellt das Backup wieder her. Passiert eine Minute lang nichts, starten Sie MatMail von Hand.</value></data>
   <data name="MatMail restarts for it. Nobody can use it meanwhile." xml:space="preserve"><value>MatMail startet dafür neu. Solange kann niemand damit arbeiten.</value></data>
   <data name="MatMail tries again in 30 minutes." xml:space="preserve"><value>MatMail versucht es in 30 Minuten noch einmal.</value></data>
@@ -1443,6 +1447,7 @@
   <data name="Server" xml:space="preserve"><value>Server</value></data>
   <data name="Server settings" xml:space="preserve"><value>Servereinstellungen</value></data>
   <data name="Sessions" xml:space="preserve"><value>Sitzungen</value></data>
+  <data name="Set a new password in the browser first." xml:space="preserve"><value>Legen Sie zuerst im Browser ein neues Passwort fest.</value></data>
   <data name="Set a password first." xml:space="preserve"><value>Legen Sie zuerst ein Passwort fest.</value></data>
   <data name="Set these variables and restart MatMail." xml:space="preserve"><value>Setzen Sie diese Variablen und starten Sie MatMail neu.</value></data>
   <data name="Set through {0}." xml:space="preserve"><value>Über {0} festgelegt.</value></data>
@@ -1972,6 +1977,7 @@
   <data name="Turn off two-factor authentication?" xml:space="preserve"><value>Zwei-Faktor-Authentifizierung ausschalten?</value></data>
   <data name="Turn off your own two-factor authentication under Security in your account." xml:space="preserve"><value>Ihre eigene Zwei-Faktor-Authentifizierung schalten Sie in Ihrem Konto unter „Sicherheit“ aus.</value></data>
   <data name="Turn on" xml:space="preserve"><value>Einschalten</value></data>
+  <data name="Turn on two-factor authentication in the browser first." xml:space="preserve"><value>Schalten Sie zuerst im Browser die Zwei-Faktor-Authentifizierung ein.</value></data>
   <data name="Two-factor authentication" xml:space="preserve"><value>Zwei-Faktor-Authentifizierung</value></data>
   <data name="Two-factor authentication in {0} is required for administrators now." xml:space="preserve"><value>Die Zwei-Faktor-Authentifizierung in {0} ist jetzt für Administratoren vorgeschrieben.</value></data>
   <data name="Two-factor authentication in {0} is required for everybody now." xml:space="preserve"><value>Die Zwei-Faktor-Authentifizierung in {0} ist jetzt für alle vorgeschrieben.</value></data>

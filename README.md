@@ -763,6 +763,7 @@ The mail itself lives in the PostgreSQL volume. A backup contains both.
 | Mail core | External accounts, routing, catch-all, Unassigned, own IMAP and SMTP servers, smart host, outgoing queue | ✅ |
 | Web client | Folders, search (Gmail operators, select all hits), drafts, shared mailboxes, reader for foreign HTML, compose, print, phone layout | ✅ |
 | App | Installable (PWA), offline outbox, notifications for new mail (Web Push) | ✅ |
+| API for apps | What MatMail for the desktop and the phone will work with ([docs/APP-API.md](docs/APP-API.md)); apps are allowed in the browser and listed under *My account → Connected apps* | ✅ the API, the apps follow |
 | Signatures, footers, templates | Rich text editor, pictures, placeholders, added by the server, templates by rule | ✅ |
 | Companies and rights | Companies (tenants), roles, access to other mailboxes, branding per company | ✅ |
 | Several companies per person | Invitations, a switcher, roles per company; mail programs keep to the company the account belongs to | ✅ |

@@ -47,6 +47,7 @@ public static class ServiceRegistration
         services.AddScoped<AccountService>();
         services.AddScoped<TwoFactorPolicy>();
         services.AddScoped<AppPasswordService>();
+        services.AddScoped<AppDeviceRevocation>();
         services.AddSingleton<DirectoryPasswordCache>();
         services.AddSingleton<DirectoryAttemptLimiter>();
         services.AddSingleton<IDirectoryClientFactory, LdapDirectoryClientFactory>();

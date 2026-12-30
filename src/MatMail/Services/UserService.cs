@@ -83,11 +83,12 @@ public sealed class UserService
     private readonly MailboxService _mailboxes;
     private readonly SessionCache _cache;
     private readonly ActivityLogger _log;
+    private readonly AppDeviceRevocation _devices;
     private readonly MatAccess? _access;
 
     /// <param name="access">What MatPlatform remembers of people of MatIdentity; not there outside the web application.</param>
     public UserService(
-        MatMailDbContext db, CurrentUser current, AccountNames names, SignInService signIn, MailboxService mailboxes, SessionCache cache, ActivityLogger log, MatAccess? access = null)
+        MatMailDbContext db, CurrentUser current, AccountNames names, SignInService signIn, MailboxService mailboxes, SessionCache cache, ActivityLogger log, AppDeviceRevocation devices, MatAccess? access = null)
     {
         _db = db;
         _current = current;
@@ -96,6 +97,7 @@ public sealed class UserService
         _mailboxes = mailboxes;
         _cache = cache;
         _log = log;
+        _devices = devices;
         _access = access;
     }
 
@@ -458,6 +460,7 @@ public sealed class UserService
     private async Task EndSessionsAsync(long userId, Guid? keepSession)
     {
         await _db.UserSessions.Where(s => s.UserId == userId && (keepSession == null || s.Token != keepSession)).ExecuteDeleteAsync();
+        await _devices.EndAllAsync(userId);
         if (keepSession is null)
         {
             await _db.PushSubscriptions.Where(s => s.UserId == userId).ExecuteDeleteAsync();

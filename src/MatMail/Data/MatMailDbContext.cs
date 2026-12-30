@@ -30,6 +30,7 @@ public class MatMailDbContext : DbContext
     public DbSet<UserTotp> UserTotps => Set<UserTotp>();
     public DbSet<UserRecoveryCode> UserRecoveryCodes => Set<UserRecoveryCode>();
     public DbSet<AppPassword> AppPasswords => Set<AppPassword>();
+    public DbSet<AppDevice> AppDevices => Set<AppDevice>();
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
@@ -201,6 +202,17 @@ public class MatMailDbContext : DbContext
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        model.Entity<AppDevice>(e =>
+        {
+            e.HasIndex(x => x.KeyHash).IsUnique();
+            e.HasIndex(x => x.UserId);
+            e.Property(x => x.KeyHash).HasMaxLength(64);
+            e.Property(x => x.Client).HasMaxLength(40);
+            e.Property(x => x.DeviceName).HasMaxLength(80);
+            e.Property(x => x.LastUsedIp).HasMaxLength(64);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         model.Entity<PushSubscription>(e =>
         {
             e.HasIndex(x => x.Endpoint).IsUnique();
@@ -300,6 +312,7 @@ public class MatMailDbContext : DbContext
         {
             e.HasIndex(x => new { x.FolderId, x.Uid }).IsUnique();
             e.HasIndex(x => new { x.MailboxId, x.FolderId, x.ReceivedDate });
+            e.HasIndex(x => new { x.FolderId, x.ModSeq });   // what changed in a folder since (MailChangeService)
             e.HasIndex(x => x.TenantId);
             e.HasIndex(x => x.MessageIdHeader);
             e.HasIndex(x => x.ThreadKey);

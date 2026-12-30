@@ -117,6 +117,7 @@ public sealed class ShellMenus(CurrentUser user, ShellCompanies companies, IStri
             new(l["Security"].Value, "/Account/Security", "shield"),
             new(l["Sessions"].Value, "/Account/Sessions", "monitor"),
             new(l["Mail programs"].Value, "/Account/MailPrograms", "mail"),
+            new(l["Connected apps"].Value, "/Account/Devices", "link"),
         };
         if (user.HasMailbox && user.Can(Permissions.MailUse))   // whoever has no mailbox has nothing to sort
         {

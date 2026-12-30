@@ -12,7 +12,7 @@ namespace MatMail.Services;
 /// (<see cref="SessionCookieEvents"/>). What is still on its way to a session – the ticket of the code page, a pending link – is held by
 /// <see cref="EndedIdentitySessions"/>.
 /// </summary>
-public sealed class IdentitySessionService(MatMailDbContext db, SessionCache cache, EndedIdentitySessions ended, ActivityLogger log)
+public sealed class IdentitySessionService(MatMailDbContext db, SessionCache cache, EndedIdentitySessions ended, ActivityLogger log, AppDeviceRevocation devices)
 {
     public const int MaxSessionIdLength = 200;
 
@@ -63,6 +63,11 @@ public sealed class IdentitySessionService(MatMailDbContext db, SessionCache cac
             {
                 cache.Invalidate(token);
             }
+        }
+
+        if (sessionId is null)
+        {
+            await devices.EndAllAsync(userId!.Value, cancel);   // signed out everywhere: the apps as well
         }
 
         foreach (long user in gone.Select(s => s.UserId).Append(userId ?? 0).Where(id => id != 0).Distinct())

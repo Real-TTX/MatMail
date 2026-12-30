@@ -60,10 +60,11 @@ public sealed class DirectoryProvisioner
     private readonly DirectoryAttemptLimiter _limiter;
     private readonly CurrentUser _current;
     private readonly IServiceScopeFactory _scopes;
+    private readonly AppDeviceRevocation _devices;
 
     public DirectoryProvisioner(
         MatMailDbContext db, AccountNames names, DirectoryService directories, MailboxService mailboxes, PasswordHasher<User> hasher, ActivityLogger log, DirectoryPasswordCache cache,
-        SessionCache sessions, DirectoryAttemptLimiter limiter, CurrentUser current, IServiceScopeFactory scopes)
+        SessionCache sessions, DirectoryAttemptLimiter limiter, CurrentUser current, IServiceScopeFactory scopes, AppDeviceRevocation devices)
     {
         _db = db;
         _names = names;
@@ -76,6 +77,7 @@ public sealed class DirectoryProvisioner
         _limiter = limiter;
         _current = current;
         _scopes = scopes;
+        _devices = devices;
     }
 
     /// <summary>Whether any directory could let somebody in who has no user yet (the sign-in asks only then).</summary>
@@ -942,6 +944,7 @@ public sealed class DirectoryProvisioner
     private async Task EndSessionsAsync(long userId, CancellationToken cancel)
     {
         await _db.UserSessions.Where(s => s.UserId == userId).ExecuteDeleteAsync(cancel);
+        await _devices.EndAllAsync(userId, cancel);
         await _db.PushSubscriptions.Where(s => s.UserId == userId).ExecuteDeleteAsync(cancel);
     }
 

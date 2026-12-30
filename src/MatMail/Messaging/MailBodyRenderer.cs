@@ -26,6 +26,9 @@ public sealed record PrintRow(string Label, string Value);
 /// </summary>
 public sealed partial class MailBodyRenderer
 {
+    /// <summary>The most bytes of pictures that <see cref="EmbedPictures"/> puts into one document.</summary>
+    public const long MaxEmbeddedBytes = 40 * 1024 * 1024;
+
     public const string BlankImage = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
     private static readonly string[] ExtraTags =
@@ -76,10 +79,12 @@ public sealed partial class MailBodyRenderer
     /// The complete page a sandboxed iframe shows. The classes tell the style sheet (and the page that embeds it) how the mail wants
     /// to be treated: plain text, HTML without colours of its own, or HTML with them.
     /// </summary>
-    public static string BuildDocument(RenderedBody body)
+    /// <param name="policy">What the document may load, written into it (<c>Content-Security-Policy</c>): for one that is kept as a file.</param>
+    public static string BuildDocument(RenderedBody body, string? policy = null)
     {
+        string rules = policy is null ? string.Empty : "<meta http-equiv=\"Content-Security-Policy\" content=\"" + WebUtility.HtmlEncode(policy) + "\"><meta name=\"referrer\" content=\"no-referrer\">";
         string kind = body.WasPlainText ? "mm-plain" : body.HasOwnColours ? "mm-styled" : "mm-unstyled";
-        return "<!doctype html><html class=\"" + kind + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+        return "<!doctype html><html class=\"" + kind + "\"><head><meta charset=\"utf-8\">" + rules + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
             + "<base target=\"_blank\"><style>" + DocumentCss + "</style></head><body><div id=\"mm-body\">" + body.Html + "</div></body></html>";
     }
 
@@ -209,6 +214,25 @@ public sealed partial class MailBodyRenderer
 
     /// <summary>The attachment with this index (as numbered by <see cref="GetAttachments"/>).</summary>
     public MimeEntity? FindAttachment(MimeMessage message, int index) => AttachmentEntities(message).Skip(index).FirstOrDefault();
+
+    /// <summary>The body with the pictures of the message in it instead of their addresses. What is above <see cref="MaxEmbeddedBytes"/> in all, or no picture, stays blank.</summary>
+    public RenderedBody EmbedPictures(RenderedBody body, MimeMessage message, string urlBase)
+    {
+        long room = MaxEmbeddedBytes;
+        string html = Regex.Replace(body.Html, Regex.Escape(urlBase + "/cid/") + "([^\"'\\s()<>&]+)", found =>
+        {
+            if (FindByContentId(message, WebUtility.UrlDecode(found.Groups[1].Value)) is not { Content: not null } part || !part.ContentType.IsMimeType("image", "*"))
+            {
+                return BlankImage;
+            }
+
+            using var data = new MemoryStream();
+            part.Content.DecodeTo(data);
+            room -= data.Length;   // a mail may show one picture a thousand times
+            return room < 0 ? BlankImage : $"data:{part.ContentType.MimeType};base64,{Convert.ToBase64String(data.GetBuffer(), 0, (int)data.Length)}";
+        });
+        return body with { Html = html };
+    }
 
     /// <summary>The part with this Content-ID (for <c>cid:</c> images).</summary>
     public MimePart? FindByContentId(MimeMessage message, string contentId)

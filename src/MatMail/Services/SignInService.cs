@@ -469,6 +469,32 @@ public sealed class SignInService
         // System administrators work in any tenant; everybody else in their home tenant or in one they are a member of (the session
         // asks for a tenant, this decides, and a membership that ended or a tenant that was switched off sends them home).
         long tenantId = user.IsSystemAdmin ? session.TenantId : await ResolveActiveTenantAsync(user, session.TenantId);
+        SessionSnapshot? snapshot = await SnapshotOfAsync(user, tenantId, session.ExpiresDate);
+        if (snapshot is not null && touch && session.LastSeenDate < now - TouchInterval)
+        {
+            session.LastSeenDate = now;
+            session.ExpiresDate = now + SessionLifetime;
+            await _db.SaveChangesAsync();
+            snapshot = snapshot with { ExpiresDate = session.ExpiresDate };
+        }
+
+        return snapshot;
+    }
+
+    /// <summary>
+    /// The person a connected app acts for, as they are now; null: they may not sign in any more. An app has no company open: every request names one, and
+    /// only one the person belongs to counts, for platform administrators too (they go into other companies knowingly, in the browser). Else it is home.
+    /// </summary>
+    public async Task<SessionSnapshot?> LoadForAppAsync(long userId, long? company)
+    {
+        User? user = await _db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+        return user is null || !await CanSignInAsync(user)
+            ? null
+            : await SnapshotOfAsync(user, company is long asked ? await ResolveActiveTenantAsync(user, asked) : user.TenantId, DateTime.MaxValue);
+    }
+
+    private async Task<SessionSnapshot?> SnapshotOfAsync(User user, long tenantId, DateTime expires)
+    {
         Tenant? tenant = await _db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantId);
         if (tenant is null && tenantId != user.TenantId)
         {
@@ -500,13 +526,6 @@ public sealed class SignInService
         bool twoFactorRequired = TwoFactorPolicy.IsRequired(homeMode, user.IsSystemAdmin, homeRoles.SelectMany(r => r.Permissions), homeRoles.Any(r => r.RequiresTwoFactor))
             || (outside && TwoFactorPolicy.IsRequired(tenant.TwoFactorMode, false, permissions, activeRoles.Any(r => r.RequiresTwoFactor)));
 
-        if (touch && session.LastSeenDate < now - TouchInterval)
-        {
-            session.LastSeenDate = now;
-            session.ExpiresDate = now + SessionLifetime;
-            await _db.SaveChangesAsync();
-        }
-
         List<CompanyChoice> companies = await MembershipService.CompaniesOfAsync(_db, user);
         bool isGuest = tenant.Id != user.TenantId && await IsMemberAsync(user.Id, tenant.Id);
         bool hasMailbox = await _db.Mailboxes.IgnoreQueryFilters().AnyAsync(m => m.TenantId == tenant.Id && m.IsActive
@@ -529,7 +548,7 @@ public sealed class SignInService
             user.Density,
             user.TimeZone,
             user.ShowPreviews,
-            session.ExpiresDate,
+            expires,
             twoFactorEnabled,
             twoFactorRequired,
             user.ReadingPane,
@@ -544,7 +563,8 @@ public sealed class SignInService
             await MembershipService.OthersOfAsync(_db, user, companies, ShellCompanies.ShownAtOnce + 1));
     }
 
-    public static ClaimsPrincipal BuildPrincipal(SessionSnapshot snapshot, Guid token)
+    /// <param name="token">The session; <see cref="Guid.Empty"/> for a connected app, which has none.</param>
+    public static ClaimsPrincipal BuildPrincipal(SessionSnapshot snapshot, Guid token, string scheme = CookieAuthenticationDefaults.AuthenticationScheme)
     {
         var claims = new List<Claim>
         {
@@ -572,7 +592,7 @@ public sealed class SignInService
         AddIfSet(claims, AppClaims.ReadingPane, snapshot.ReadingPane);
         claims.Add(new Claim(AppClaims.ConversationView, snapshot.ConversationView ? "1" : "0"));
 
-        return new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
+        return new ClaimsPrincipal(new ClaimsIdentity(claims, scheme));
     }
 
     /// <summary>

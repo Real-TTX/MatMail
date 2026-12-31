@@ -1,0 +1,10 @@
+@page "/Account/Devices"
+@addTagHelper MatPlatform.MatDevicesTagHelper, MatMail
+@{
+    ViewData["Breadcrumb"] = "My account / Connected apps";
+    ViewData["Title"] = L["Connected apps"].Value;
+    ViewData["Description"] = L["MatMail on your computer and your phone."].Value;
+    ViewData["Width"] = "narrow";
+}
+
+<mat-devices />

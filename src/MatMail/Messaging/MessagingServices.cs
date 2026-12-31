@@ -17,6 +17,7 @@ public static class MessagingServices
         services.AddScoped<FolderService>();
         services.AddScoped<MailboxUsageService>();
         services.AddScoped<MailListService>();
+        services.AddScoped<MailChangeService>();
         services.AddScoped<MailboxQuotaService>();
         services.AddScoped<MailAccessService>();
         services.AddScoped<MailRuleEngine>();

@@ -131,6 +131,16 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.CookieScheme = CookieAuthenticationDefaults.AuthenticationScheme;
         options.LoginPath = "/Account/Login";
         options.AccessDeniedPath = "/Account/AccessDenied";
+    })
+    // MatMail on a computer or a phone signs in in the browser and gets a key of its own; it is good for /api/apps/v1 only (AppsApi).
+    .AddMatDeviceSignIn<AppDeviceStore>(options =>
+    {
+        options.AppName = "MatMail";
+        options.PagePath = "/Account/Devices";
+        options.Clients["matmail-desktop"] = "MatMail Desktop";
+        options.Clients["matmail-ios"] = "MatMail iOS";
+        options.Clients["matmail-android"] = "MatMail Android";
+        options.PublicUrl = _ => platform.AppPublicUrl;
     });
 
 // After MatIdentity: the code of the second factor (no session without it), the choice between invitations, or why somebody does not come in.
@@ -356,6 +366,8 @@ foreach (string moved in new[] { "Tenants", "Settings", "Backup" })
 
 app.MapRazorPages();
 app.MapMailApi();
+app.MapMatDeviceSignIn();
+app.MapAppsApi();
 app.MapMatPlatform();
 await app.RunAsync();
 return 0;

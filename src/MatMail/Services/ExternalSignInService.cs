@@ -99,7 +99,8 @@ public static class PlatformRoles
 /// </summary>
 /// <param name="access">What MatPlatform remembers of a person (role, permissions); not there outside the web application.</param>
 public sealed class ExternalSignInService(
-    MatMailDbContext db, IServiceScopeFactory scopes, CurrentUser current, SignInService signIn, EndedIdentitySessions ended, SessionCache cache, ActivityLogger log, MatAccess? access = null)
+    MatMailDbContext db, IServiceScopeFactory scopes, CurrentUser current, SignInService signIn, EndedIdentitySessions ended, SessionCache cache, ActivityLogger log, AppDeviceRevocation devices,
+    MatAccess? access = null)
 {
     public const int MaxSubjectLength = 200;
     public const string TimeIsOver = "The time to connect is over. Try again.";
@@ -268,6 +269,7 @@ public sealed class ExternalSignInService(
             await db.UserSessions.Where(s => s.UserId == userId && (byAdministrator || (s.IdentityToken != null && s.Token != keepSession))).ExecuteDeleteAsync(cancel);
             if (byAdministrator)
             {
+                await devices.EndAllAsync(userId, cancel);
                 await db.PushSubscriptions.Where(p => p.UserId == userId).ExecuteDeleteAsync(cancel);
             }
 

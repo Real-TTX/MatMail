@@ -33,6 +33,8 @@ public static partial class LogTexts
         ("Sign-in refused: '{0}' has two-factor authentication; IMAP and SMTP accept an app password only.",
             TextKey("Sign-in refused: the mail program of {0} needs an app password.")),
         ("'{0}' created the app password '{1}'.", TextKey("{0} created the app password “{1}”.")),
+        ("'{0}' connected the app on '{1}'.", TextKey("{0} connected the app on “{1}”.")),
+        ("'{0}' disconnected the app on '{1}'.", TextKey("{0} disconnected the app on “{1}”.")),
         ("'{0}' revoked the app password '{1}'.", TextKey("{0} revoked the app password “{1}”.")),
         ("'{0}' turned on two-factor authentication.", TextKey("{0} turned on two-factor authentication.")),
         ("'{0}' turned off two-factor authentication.", TextKey("{0} turned off two-factor authentication.")),

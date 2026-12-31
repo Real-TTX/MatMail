@@ -23,12 +23,28 @@ public static class MailApi
     /// <summary>The header with the number of the company the page of the client shows.</summary>
     public const string CompanyHeader = "X-MatMail-Company";
 
+    private const string WebRoot = "/api/mail";
+
     private static readonly string[] SafeInlineTypes = { "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "application/pdf", "text/plain" };
 
     public static void MapMailApi(this IEndpointRouteBuilder app)
     {
-        RouteGroupBuilder api = app.MapGroup("/api/mail").RequireAuthorization(Permissions.MailUse).AddEndpointFilter(RequireAntiforgery);
+        RouteGroupBuilder api = app.MapGroup(WebRoot).RequireAuthorization(Permissions.MailUse).AddEndpointFilter(RequireAntiforgery);
+        MapCalls(api);
 
+        // The app around the client: a fresh anti-forgery token for what runs without the page (the outbox, the service worker),
+        // and the devices that get notifications.
+        api.MapGet("/csrf", Csrf);
+        api.MapGet("/push/config", PushConfigOf);
+        api.MapPost("/push/status", PushStatus);
+        api.MapPost("/push/subscribe", PushSubscribe);
+        api.MapPost("/push/unsubscribe", PushUnsubscribe);
+        api.MapPost("/push/test", PushTest);
+    }
+
+    /// <summary>What the web client and the connected apps (<see cref="AppsApi"/>) both call. Who may call, and as whom, is the business of the group.</summary>
+    internal static void MapCalls(RouteGroupBuilder api)
+    {
         api.MapGet("/bootstrap", Bootstrap);
         api.MapGet("/counts", Counts);
         api.MapPost("/sync", SyncNow);
@@ -70,16 +86,10 @@ public static class MailApi
         api.MapPost("/send", Send);
         api.MapGet("/contacts", Contacts);
         api.MapGet("/events", Events);
-
-        // The app around the client: a fresh anti-forgery token for what runs without the page (the outbox, the service worker),
-        // and the devices that get notifications.
-        api.MapGet("/csrf", Csrf);
-        api.MapGet("/push/config", PushConfigOf);
-        api.MapPost("/push/status", PushStatus);
-        api.MapPost("/push/subscribe", PushSubscribe);
-        api.MapPost("/push/unsubscribe", PushUnsubscribe);
-        api.MapPost("/push/test", PushTest);
     }
+
+    /// <summary>Where the parts of a message are served for whoever asks: an app cannot open the addresses of the web client.</summary>
+    private static string RootOf(HttpContext http) => http.Request.Path.StartsWithSegments(AppsApi.Root) ? AppsApi.MailRoot : WebRoot;
 
     private static IResult Csrf(HttpContext http, IAntiforgery antiforgery, CurrentUser current)
     {
@@ -355,7 +365,7 @@ public static class MailApi
     }
 
     private static async Task<IResult> GetMessage(
-        long id, MailAccessService access, MailStore store, FolderService folders, MailBodyRenderer renderer, CancellationToken cancel)
+        long id, MailAccessService access, MailStore store, FolderService folders, MailBodyRenderer renderer, HttpContext http, CancellationToken cancel)
     {
         (MailUser? user, MailMessage? message, MailboxAccess accessLevel, IResult? error) = await RequireMessageAsync(access, store, id, MailboxAccess.Read, cancel);
         if (message is null)
@@ -371,7 +381,7 @@ public static class MailApi
 
         string folderKind = (await folders.GetKindAsync(message.FolderId, cancel)).ToString();
         return Results.Ok(DetailOf(
-            mime, renderer, $"/api/mail/messages/{id}", id, message.FolderId, message.MailboxId, folderKind, message.ReceivedDate, message.IsRead, message.IsStarred, message.IsDraft,
+            mime, renderer, $"{RootOf(http)}/messages/{id}", id, message.FolderId, message.MailboxId, folderKind, message.ReceivedDate, message.IsRead, message.IsStarred, message.IsDraft,
             accessLevel >= MailboxAccess.Edit, accessLevel >= MailboxAccess.Send, message.EnvelopeRecipients, message.SizeBytes));
     }
 
@@ -443,12 +453,12 @@ public static class MailApi
         string given = Uri.UnescapeDataString(http.Request.Headers["X-File-Name"].ToString());
         string name = Path.GetFileNameWithoutExtension(Path.GetFileName(given)) is { Length: > 0 } stem ? stem + ".eml" : "message.eml";
         StagedAttachment staged = await staging.SaveAsync(user.UserId, name, "message/rfc822", new MemoryStream(file.Raw), max, cancel);
-        return Results.Ok(new PreviewDto(staged.Id, name, PreviewDetail(file.Mime, renderer, staged.Id, file.Raw.LongLength)));
+        return Results.Ok(new PreviewDto(staged.Id, name, PreviewDetail(file.Mime, renderer, RootOf(http), staged.Id, file.Raw.LongLength)));
     }
 
-    private static MessageDetailDto PreviewDetail(MimeMessage mime, MailBodyRenderer renderer, string id, long size)
+    private static MessageDetailDto PreviewDetail(MimeMessage mime, MailBodyRenderer renderer, string root, string id, long size)
         => DetailOf(
-            mime, renderer, $"/api/mail/preview/{id}", 0, 0, 0, "Preview", mime.Date == DateTimeOffset.MinValue ? DateTime.UtcNow : mime.Date.UtcDateTime,
+            mime, renderer, $"{root}/preview/{id}", 0, 0, 0, "Preview", mime.Date == DateTimeOffset.MinValue ? DateTime.UtcNow : mime.Date.UtcDateTime,
             isRead: true, isStarred: false, isDraft: false, canEdit: false, canSend: false, envelopeRecipients: null, size);
 
     /// <summary>The message of a preview, parsed again from the file that was kept; null when the file is gone or is not the user's.</summary>
@@ -472,13 +482,13 @@ public static class MailApi
         return (MimeMessage.Load(new MemoryStream(raw)), raw);
     }
 
-    private static async Task<IResult> GetPreview(string id, MailAccessService access, AttachmentStaging staging, MailBodyRenderer renderer, CancellationToken cancel)
+    private static async Task<IResult> GetPreview(string id, MailAccessService access, AttachmentStaging staging, MailBodyRenderer renderer, HttpContext http, CancellationToken cancel)
     {
         (MimeMessage? mime, byte[]? raw) = await LoadPreviewAsync(access, staging, id, cancel);
-        return mime is null ? Results.NotFound() : Results.Ok(new PreviewDto(id, staging.Find(access.GetCurrentUser()!.UserId, id)?.FileName ?? "message.eml", PreviewDetail(mime, renderer, id, raw!.LongLength)));
+        return mime is null ? Results.NotFound() : Results.Ok(new PreviewDto(id, staging.Find(access.GetCurrentUser()!.UserId, id)?.FileName ?? "message.eml", PreviewDetail(mime, renderer, RootOf(http), id, raw!.LongLength)));
     }
 
-    private static async Task<IResult> GetPreviewBody(string id, bool? images, MailAccessService access, AttachmentStaging staging, MailBodyRenderer renderer, HttpContext http, CancellationToken cancel)
+    private static async Task<IResult> GetPreviewBody(string id, bool? images, bool? embed, MailAccessService access, AttachmentStaging staging, MailBodyRenderer renderer, HttpContext http, CancellationToken cancel)
     {
         (MimeMessage? mime, _) = await LoadPreviewAsync(access, staging, id, cancel);
         if (mime is null)
@@ -487,13 +497,7 @@ public static class MailApi
         }
 
         bool allowImages = images == true;
-        RenderedBody body = renderer.Render(mime, $"/api/mail/preview/{id}", allowImages);
-        string imageSources = allowImages ? "img-src 'self' data: https: http:" : "img-src 'self' data:";
-        http.Response.Headers.ContentSecurityPolicy = $"default-src 'none'; {imageSources}; style-src 'unsafe-inline'; font-src {(allowImages ? "data: https:" : "data:")}; base-uri 'none'; form-action 'none'";
-        http.Response.Headers.XContentTypeOptions = "nosniff";
-        http.Response.Headers["Referrer-Policy"] = "no-referrer";
-        http.Response.Headers.CacheControl = "private, max-age=0, must-revalidate";
-        return Results.Content(MailBodyRenderer.BuildDocument(body), "text/html; charset=utf-8");
+        return SendBody(http, renderer, mime, $"{RootOf(http)}/preview/{id}", allowImages, embed == true);
     }
 
     private static async Task<IResult> GetPreviewAttachment(
@@ -575,7 +579,7 @@ public static class MailApi
 
     /// <summary>The message text as a self-contained HTML document for a sandboxed iframe (no scripts, restricted resources).</summary>
     private static async Task<IResult> GetBody(
-        long id, bool? images, MailAccessService access, MailStore store, MailBodyRenderer renderer, HttpContext http, CancellationToken cancel)
+        long id, bool? images, bool? embed, MailAccessService access, MailStore store, MailBodyRenderer renderer, HttpContext http, CancellationToken cancel)
     {
         (_, MailMessage? message, _, IResult? error) = await RequireMessageAsync(access, store, id, MailboxAccess.Read, cancel);
         if (message is null)
@@ -590,14 +594,25 @@ public static class MailApi
         }
 
         bool allowImages = images == true;
-        RenderedBody body = renderer.Render(mime, id, allowImages);
+        return SendBody(http, renderer, mime, $"{RootOf(http)}/messages/{id}", allowImages, embed == true);
+    }
+
+    /// <param name="embed">
+    /// The document stands on its own, for an app that keeps it: the pictures of the message are in it, and so are the rules of what it may load (the header
+    /// that says them to a browser is gone once the document is a file).
+    /// </param>
+    private static IResult SendBody(HttpContext http, MailBodyRenderer renderer, MimeMessage mime, string urlBase, bool allowImages, bool embed)
+    {
+        RenderedBody body = renderer.Render(mime, urlBase, allowImages);
         string imageSources = allowImages ? "img-src 'self' data: https: http:" : "img-src 'self' data:";
-        http.Response.Headers.ContentSecurityPolicy = $"default-src 'none'; {imageSources}; style-src 'unsafe-inline'; font-src {(allowImages ? "data: https:" : "data:")}; base-uri 'none'; form-action 'none'";
+        string policy = $"default-src 'none'; {imageSources}; style-src 'unsafe-inline'; font-src {(allowImages ? "data: https:" : "data:")}; base-uri 'none'; form-action 'none'";
+        http.Response.Headers.ContentSecurityPolicy = policy;
         http.Response.Headers.XContentTypeOptions = "nosniff";
         http.Response.Headers["Referrer-Policy"] = "no-referrer";
         http.Response.Headers.CacheControl = "private, max-age=0, must-revalidate";
 
-        return Results.Content(MailBodyRenderer.BuildDocument(body), "text/html; charset=utf-8");
+        string document = embed ? MailBodyRenderer.BuildDocument(renderer.EmbedPictures(body, mime, urlBase), policy) : MailBodyRenderer.BuildDocument(body);
+        return Results.Content(document, "text/html; charset=utf-8");
     }
 
     /// <summary>
@@ -622,7 +637,7 @@ public static class MailApi
         }
 
         bool allowImages = images == true;
-        RenderedBody body = renderer.Render(mime, id, allowImages);
+        RenderedBody body = renderer.Render(mime, $"{RootOf(http)}/messages/{id}", allowImages);
         static string People(IEnumerable<MailboxAddress> addresses)
             => string.Join(", ", addresses.Select(a => string.IsNullOrWhiteSpace(a.Name) ? a.Address : $"{a.Name} <{a.Address}>"));
 
@@ -1165,7 +1180,7 @@ public static class MailApi
         {
             var localizer = http.RequestServices.GetRequiredService<IStringLocalizer<SharedResource>>();
             string text = string.IsNullOrEmpty(message) ? string.Empty : localizer[message].Value;
-            return (outdated ? Results.BadRequest(new { error = text, outdated }) : Results.BadRequest(new { error = text })).ExecuteAsync(http);
+            return (outdated ? Results.BadRequest(new { error = text, outdated }) : Results.BadRequest(new { error = text, message = text })).ExecuteAsync(http);
         }
     }
 }

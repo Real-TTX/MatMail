@@ -78,6 +78,61 @@ namespace MatMail.Migrations
                     b.ToTable("ActivityLog");
                 });
 
+            modelBuilder.Entity("MatMail.Data.AppDevice", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Client")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("CreateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("CreateUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DeviceName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("KeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("LastUsedDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastUsedIp")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("UpdateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("UpdateUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KeyHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("AppDevice");
+                });
+
             modelBuilder.Entity("MatMail.Data.AppPassword", b =>
                 {
                     b.Property<long>("Id")
@@ -998,6 +1053,8 @@ namespace MatMail.Migrations
                     b.HasIndex("TenantId");
 
                     b.HasIndex("ThreadKey");
+
+                    b.HasIndex("FolderId", "ModSeq");
 
                     b.HasIndex("FolderId", "Uid")
                         .IsUnique();
@@ -2486,6 +2543,15 @@ namespace MatMail.Migrations
                         .IsUnique();
 
                     b.ToTable("UserTotp");
+                });
+
+            modelBuilder.Entity("MatMail.Data.AppDevice", b =>
+                {
+                    b.HasOne("MatMail.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MatMail.Data.AppPassword", b =>

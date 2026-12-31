@@ -74,6 +74,7 @@ public sealed class TwoFactorService
     private readonly ActivityLogger _log;
     private readonly CurrentUser _current;
     private readonly TimeProvider _time;
+    private readonly AppDeviceRevocation _devices;
 
     public TwoFactorService(
         MatMailDbContext db,
@@ -85,7 +86,8 @@ public sealed class TwoFactorService
         SessionCache cache,
         ActivityLogger log,
         CurrentUser current,
-        TimeProvider time)
+        TimeProvider time,
+        AppDeviceRevocation devices)
     {
         _db = db;
         _secrets = secrets;
@@ -97,6 +99,7 @@ public sealed class TwoFactorService
         _log = log;
         _current = current;
         _time = time;
+        _devices = devices;
     }
 
     private DateTimeOffset Now => _time.GetUtcNow();
@@ -259,6 +262,7 @@ public sealed class TwoFactorService
 
         IReadOnlyList<string> recoveryCodes = await ReplaceRecoveryCodesAsync(user, cancel);
         await _db.UserSessions.Where(s => s.UserId == userId && (keepSession == null || s.Token != keepSession)).ExecuteDeleteAsync(cancel);
+        await _devices.EndAllAsync(userId, cancel);   // allowed without the second factor
         _cache.InvalidateUser(userId);
 
         await _log.InfoAsync(ActivityCategory.Auth, $"'{user.AccountName}' turned on two-factor authentication.", tenantId: user.TenantId, userId: userId, remoteIp: remoteIp);
@@ -556,6 +560,7 @@ public sealed class TwoFactorService
         {
             await RemoveAsync(userId, cancel);
             await _db.UserSessions.Where(s => s.UserId == userId).ExecuteDeleteAsync(cancel);
+            await _devices.EndAllAsync(userId, cancel);
             await _db.PushSubscriptions.Where(s => s.UserId == userId).ExecuteDeleteAsync(cancel);
             await transaction.CommitAsync(cancel);
         }

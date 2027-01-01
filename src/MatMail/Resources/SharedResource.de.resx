@@ -1320,6 +1320,7 @@
   <data name="Read the message" xml:space="preserve"><value>Nachricht lesen</value></data>
   <data name="Read, edit and send" xml:space="preserve"><value>Lesen, bearbeiten und senden</value></data>
   <data name="Reading pane" xml:space="preserve"><value>Lesebereich</value></data>
+  <data name="Reading the names of older attachments failed; it goes on in ten minutes." xml:space="preserve"><value>Die Namen älterer Anhänge ließen sich nicht lesen; in zehn Minuten geht es weiter.</value></data>
   <data name="Reading there needs IMAP and the use “Mail”." xml:space="preserve"><value>Dort lesen geht nur mit IMAP und der Verwendung „E-Mail“.</value></data>
   <data name="Received" xml:space="preserve"><value>Empfangen</value></data>
   <data name="Received after" xml:space="preserve"><value>Empfangen nach</value></data>

@@ -104,6 +104,7 @@ public sealed class MailStore
             IsDraft = input.IsDraft,
             IsDeleted = input.IsDeleted,
             HasAttachments = parsed.HasAttachments,
+            AttachmentNames = parsed.AttachmentNames,
             Keywords = input.Keywords ?? Array.Empty<string>(),
             Storage = input.Storage,
             SourceAccountId = input.SourceAccountId,

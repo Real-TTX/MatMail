@@ -930,6 +930,9 @@ namespace MatMail.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("AttachmentNames")
+                        .HasColumnType("text");
+
                     b.Property<DateTime>("CreateDate")
                         .HasColumnType("timestamp with time zone");
 
@@ -1045,6 +1048,10 @@ namespace MatMail.Migrations
                         .HasColumnType("bigint");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("MailboxId")
+                        .HasDatabaseName("IX_MailMessage_WithoutAttachmentNames")
+                        .HasFilter("\"HasAttachments\" AND \"AttachmentNames\" IS NULL");
 
                     b.HasIndex("MessageIdHeader");
 

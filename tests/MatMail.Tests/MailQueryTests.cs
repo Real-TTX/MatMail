@@ -41,6 +41,14 @@ public class MailQueryTests
     }
 
     [Fact]
+    public void The_name_of_an_attachment_is_a_term()
+    {
+        Assert.Equal("AND(filename:pdf, filename:offer 2026)", Tree("filename:pdf datei:\"offer 2026\""));
+        Assert.Equal("AND(OR(filename:a, filename:b), NOT(filename:ics))", Tree("dateiname:(a OR b) -anhang:ics"));
+        Assert.False(MailQuery.Parse(1, 5, "filename:", Now).IsSearch);
+    }
+
+    [Fact]
     public void Or_and_the_bar_mean_either_and_bind_weaker_than_the_blank()
     {
         Assert.Equal("OR(from:anna, from:ben)", Tree("from:anna OR from:ben"));
@@ -320,6 +328,36 @@ public class MailQueryDatabaseTests : IAsyncLifetime
         Assert.Equal(new[] { "Re: Offer for hosting" }, await FindAsync("is:answered"));
         Assert.Equal(new[] { "Offer for hosting" }, await FindAsync("has:attachment"));
         Assert.Equal(new[] { "Offer for hosting" }, await FindAsync("hat:anhang"));
+    }
+
+    [DbFact]
+    public async Task The_name_of_an_attachment_is_found_by_its_operator_and_by_a_free_word()
+    {
+        foreach (string text in new[] { "filename:pdf", "datei:LIST", "filename:list.pdf", "list.pdf", "filename:(pdf OR xlsx)" })
+        {
+            Assert.Equal((text, "Offer for hosting"), (text, string.Join(", ", await FindAsync(text))));
+        }
+
+        Assert.Empty(await FindAsync("filename:xlsx"));
+        Assert.Equal(new[] { "Contract", "Invoice 2026-10", "Lunch", "Re: Offer for hosting" }, await FindAsync("-filename:pdf"));   // also those without any attachment
+    }
+
+    /// <summary>Messages from before the names were kept: the apps hear when all of them are read, so that they load them once more.</summary>
+    [DbFact]
+    public async Task The_names_of_older_messages_are_read_afterwards()
+    {
+        using IServiceScope scope = _host.Scope();
+        var db = scope.ServiceProvider.GetRequiredService<MatMailDbContext>();
+        var changes = scope.ServiceProvider.GetRequiredService<MailChangeService>();
+        await db.MailMessages.Where(m => m.FolderId == _inbox).ExecuteUpdateAsync(s => s.SetProperty(m => m.AttachmentNames, (string?)null));
+        Assert.Empty(await FindAsync("filename:pdf"));
+        Assert.False(await changes.HasAttachmentNamesAsync([_seed.AliceMailbox.Id]));
+
+        Assert.Equal(1, await ActivatorUtilities.CreateInstance<AttachmentNamesService>(_host.Services).RunOnceAsync());
+
+        Assert.Equal(new[] { "Offer for hosting" }, await FindAsync("filename:pdf"));
+        Assert.True(await changes.HasAttachmentNamesAsync([_seed.AliceMailbox.Id]));
+        Assert.Equal(new[] { "list.pdf" }, (await changes.LoadAsync(_inbox, null, null, null)).Messages.Single(m => m.HasAttachments).AttachmentNames);
     }
 
     [DbFact]

@@ -21,6 +21,9 @@ public sealed class ParsedMessage
     public string? References { get; init; }
     public string ThreadKey { get; init; } = string.Empty;
     public bool HasAttachments { get; init; }
+
+    /// <summary>The file names of the attachments, one per line; null without attachments.</summary>
+    public string? AttachmentNames { get; init; }
     public string Preview { get; init; } = string.Empty;
 
     /// <summary>Plain text of the body (whitespace collapsed, truncated); what the body search looks at.</summary>
@@ -47,6 +50,7 @@ public static partial class MessageParser
 
     private const int PreviewLength = 200;
     private const int SearchTextLength = 100_000;
+    private const int AttachmentNamesLength = 4000;
 
     private static readonly string[] DeliveredToHeaders = { "Delivered-To", "X-Original-To", "Envelope-To", "X-Envelope-To", "X-Delivered-To" };
 
@@ -80,6 +84,7 @@ public static partial class MessageParser
             References = references.Length == 0 ? null : references,
             ThreadKey = Truncate(BuildThreadKey(message, subject, messageId, inReplyTo), MaxIdLength),
             HasAttachments = message.Attachments.Any(),
+            AttachmentNames = AttachmentNames(message),
             Preview = collapsed.Length <= PreviewLength ? collapsed : collapsed[..PreviewLength],
             SearchText = collapsed.Length <= SearchTextLength ? collapsed : collapsed[..SearchTextLength],
             HeaderBytes = ExtractHeaderBytes(raw),
@@ -88,6 +93,17 @@ public static partial class MessageParser
             DeliveredTo = ReadDeliveredTo(message),
         };
     }
+
+    /// <summary>The names of the attachments, one per line: empty when none has a name, null without attachments.</summary>
+    public static string? AttachmentNames(MimeMessage message)
+    {
+        List<MimeEntity> attachments = message.Attachments.ToList();
+        return attachments.Count == 0 ? null : JoinNames(attachments.Select(a => a.ContentDisposition?.FileName ?? a.ContentType.Name ?? (a as MessagePart)?.Message?.Subject));
+    }
+
+    /// <summary>One name per line; a line break inside a name would make two of it.</summary>
+    public static string JoinNames(IEnumerable<string?> names)
+        => Truncate(string.Join('\n', names.Select(n => Whitespace().Replace(n ?? string.Empty, " ").Trim()).Where(n => n.Length > 0)), AttachmentNamesLength);
 
     /// <summary>The root message id of the conversation, or the normalised subject when the message has no references.</summary>
     private static string BuildThreadKey(MimeMessage message, string subject, string? messageId, string? inReplyTo)

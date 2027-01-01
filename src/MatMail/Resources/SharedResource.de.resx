@@ -1041,6 +1041,7 @@
   <data name="Name (Z–A)" xml:space="preserve"><value>Name (Z–A)</value></data>
   <data name="Name and logo" xml:space="preserve"><value>Name und Logo</value></data>
   <data name="Name is required." xml:space="preserve"><value>Name ist erforderlich.</value></data>
+  <data name="Name of an attachment" xml:space="preserve"><value>Name des Anhangs</value></data>
   <data name="Name of the share" xml:space="preserve"><value>Name der Freigabe</value></data>
   <data name="Name on the sign-in page" xml:space="preserve"><value>Name auf der Anmeldeseite</value></data>
   <data name="needs attention" xml:space="preserve"><value>braucht Aufmerksamkeit</value></data>
@@ -1896,7 +1897,7 @@
   <data name="there is no share of this name" xml:space="preserve"><value>eine Freigabe mit diesem Namen gibt es nicht</value></data>
   <data name="There is no successful backup yet." xml:space="preserve"><value>Es gibt noch kein erfolgreiches Backup.</value></data>
   <data name="There must be at least one active platform administrator." xml:space="preserve"><value>Es muss mindestens einen aktiven Plattform-Administrator geben.</value></data>
-  <data name="These also work typed into the search box, for example from:anna has:attachment newer_than:7d. Combine with OR, leave out with -, group with ( )." xml:space="preserve"><value>Das geht auch direkt im Suchfeld: von:anna hat:anhang neuer_als:7d. OR verbindet, - schließt aus, ( ) gruppiert.</value></data>
+  <data name="These also work typed into the search box, for example from:anna filename:pdf newer_than:7d. Combine with OR, leave out with -, group with ( )." xml:space="preserve"><value>Das geht auch direkt im Suchfeld: von:anna datei:pdf neuer_als:7d. OR verbindet, - schließt aus, ( ) gruppiert.</value></data>
   <data name="These devices may send without signing in." xml:space="preserve"><value>Diese Geräte dürfen ohne Anmeldung senden.</value></data>
   <data name="These messages have not been sent yet." xml:space="preserve"><value>Diese Nachrichten sind noch nicht gesendet.</value></data>
   <data name="These people keep their access: {0}" xml:space="preserve"><value>Diese Personen behalten ihren Zugriff: {0}</value></data>

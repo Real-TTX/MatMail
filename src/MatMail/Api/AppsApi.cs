@@ -87,7 +87,8 @@ public static class AppsApi
         }
 
         IReadOnlyList<AccessibleMailbox> boxes = await access.GetMailboxesAsync(user, cancel);
-        return Results.Ok(new { folders = await changes.StateAsync(boxes.Select(b => b.Mailbox.Id), cancel) });
+        long[] ids = boxes.Select(b => b.Mailbox.Id).ToArray();
+        return Results.Ok(new { folders = await changes.StateAsync(ids, cancel), hasAttachmentNames = await changes.HasAttachmentNamesAsync(ids, cancel) });
     }
 
     private static async Task<IResult> Load(long id, string? before, DateTimeOffset? from, int? size, MailAccessService access, MailChangeService changes, CancellationToken cancel)

@@ -317,6 +317,8 @@ public class MatMailDbContext : DbContext
             e.HasIndex(x => x.MessageIdHeader);
             e.HasIndex(x => x.ThreadKey);
             e.HasIndex(x => x.SourceAccountId);
+            // Messages from before the names were kept; empty once AttachmentNamesService has been through them.
+            e.HasIndex(x => x.MailboxId).HasDatabaseName("IX_MailMessage_WithoutAttachmentNames").HasFilter("\"HasAttachments\" AND \"AttachmentNames\" IS NULL");
             e.Property(x => x.Subject).HasMaxLength(1000);
             e.Property(x => x.FromName).HasMaxLength(500);
             e.Property(x => x.FromAddress).HasMaxLength(320);

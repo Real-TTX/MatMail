@@ -10,7 +10,7 @@ namespace MatMail.Messaging;
 /// <summary>A message as an app keeps it. <see cref="IsDeleted"/>: marked by a mail program, not removed yet.</summary>
 public sealed record SyncMessage(
     long Id, long MailboxId, long FolderId, string? MessageId, string? ThreadKey, string Subject, string FromName, string FromAddress, string ToSummary, string Preview,
-    DateTime ReceivedDate, DateTime? SentDate, long SizeBytes, bool IsRead, bool IsStarred, bool IsAnswered, bool IsForwarded, bool IsDraft, bool IsDeleted, bool HasAttachments, string[] Keywords);
+    DateTime ReceivedDate, DateTime? SentDate, long SizeBytes, bool IsRead, bool IsStarred, bool IsAnswered, bool IsForwarded, bool IsDraft, bool IsDeleted, bool HasAttachments, string[] Keywords, string[] AttachmentNames);
 
 /// <summary>Where a folder stands: nothing happened in it while <see cref="Cursor"/> and <see cref="Total"/> are the ones an app knows.</summary>
 public sealed record SyncFolderState(long Id, long MailboxId, string Cursor, int Total, int Unread);
@@ -33,7 +33,16 @@ public sealed class MailChangeService(MatMailDbContext db, MailStore store)
 
     private static readonly Expression<Func<MailMessage, SyncMessage>> Describe = m => new SyncMessage(
         m.Id, m.MailboxId, m.FolderId, m.MessageIdHeader, m.ThreadKey, m.Subject, m.FromName, m.FromAddress, m.ToSummary, m.Preview,
-        m.ReceivedDate, m.SentDate, m.SizeBytes, m.IsRead, m.IsStarred, m.IsAnswered, m.IsForwarded, m.IsDraft, m.IsDeleted, m.HasAttachments, m.Keywords);
+        m.ReceivedDate, m.SentDate, m.SizeBytes, m.IsRead, m.IsStarred, m.IsAnswered, m.IsForwarded, m.IsDraft, m.IsDeleted, m.HasAttachments, m.Keywords, Lines(m.AttachmentNames));
+
+    private static string[] Lines(string? text) => string.IsNullOrEmpty(text) ? [] : text.Split('\n');
+
+    /// <summary>Whether the names of the attachments are known for every message, also for those from before they were kept.</summary>
+    public async Task<bool> HasAttachmentNamesAsync(IEnumerable<long> mailboxIds, CancellationToken cancel = default)
+    {
+        long[] ids = mailboxIds.ToArray();
+        return !await db.MailMessages.AnyAsync(m => ids.Contains(m.MailboxId) && m.HasAttachments && m.AttachmentNames == null, cancel);
+    }
 
     /// <summary>All folders of these mailboxes.</summary>
     public async Task<IReadOnlyList<SyncFolderState>> StateAsync(IEnumerable<long> mailboxIds, CancellationToken cancel = default)

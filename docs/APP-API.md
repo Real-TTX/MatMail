@@ -67,8 +67,11 @@ not among them. A message that moved keeps its `id` and shows up as a change of 
 
 **Reset.** `reset: true` says that the cursor is worth nothing (the server was restored from a backup): forget the folder and load it anew.
 
+**Names of attachments.** `attachmentNames` came later than the rest. `state` says `hasAttachmentNames: true` once the server has read them out of its older messages as
+well. An app that stored messages without them forgets its cursors once then and loads the folders anew; the texts it has stay.
+
 A message: `id, mailboxId, folderId, messageId, threadKey, subject, fromName, fromAddress, toSummary, preview, receivedDate, sentDate, sizeBytes, isRead, isStarred,
-isAnswered, isForwarded, isDraft, isDeleted, hasAttachments, keywords`. Messages with the same `threadKey` in a mailbox are a conversation. `isDeleted` was set by a mail
+isAnswered, isForwarded, isDraft, isDeleted, hasAttachments, keywords, attachmentNames`. Messages with the same `threadKey` in a mailbox are a conversation. `isDeleted` was set by a mail
 program that has not removed the message yet; the web client does not count it as unread.
 
 `GET /mail/events` is a stream (`text/event-stream`) that says when something happened, so an open app does not have to ask all the time. The server ends it after ten

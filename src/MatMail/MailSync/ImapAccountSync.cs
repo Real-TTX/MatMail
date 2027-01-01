@@ -3,6 +3,7 @@ using MailKit;
 using MailKit.Net.Imap;
 using MailKit.Search;
 using MatMail.Data;
+using MatMail.Messaging;
 using MatMail.Services;
 
 namespace MatMail.MailSync;
@@ -286,6 +287,7 @@ public sealed class ImapAccountSync : IAccountSync
     private Task<ImportResult> ImportAsync(IMailFolder folder, RemoteFolderInfo remote, IMessageSummary summary, SyncRun run, CancellationToken cancel)
     {
         MessageFlags flags = summary.Flags ?? MessageFlags.None;
+        List<BodyPartBasic> attachments = run.IsLiveAccess && summary.Body is not null ? summary.Attachments.ToList() : [];
         var message = new RemoteMessage
         {
             Folder = remote,
@@ -299,7 +301,8 @@ public sealed class ImapAccountSync : IAccountSync
             Keywords = summary.Keywords is { Count: > 0 } keywords ? keywords.ToArray() : null,
             MessageId = NormalizeMessageId(summary.Envelope?.MessageId),
             Stub = run.IsLiveAccess ? LiveStub.Build(summary.Headers) : null,
-            HasAttachments = run.IsLiveAccess && summary.Body is not null && summary.Attachments.Any(),
+            HasAttachments = attachments.Count > 0,
+            AttachmentNames = attachments.Count > 0 ? MessageParser.JoinNames(attachments.Select(a => a.FileName)) : null,
         };
 
         UniqueId uid = summary.UniqueId;

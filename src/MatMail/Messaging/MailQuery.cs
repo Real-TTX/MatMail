@@ -9,8 +9,9 @@ namespace MatMail.Messaging;
 /// <summary>
 /// A search/list request of the web client. The text is Google-like and understands English and German operator names:
 /// <list type="bullet">
-/// <item>free words and <c>"exact phrases"</c> (subject, sender, recipients, the first words and the text of the message);</item>
+/// <item>free words and <c>"exact phrases"</c> (subject, sender, recipients, the first words and the text of the message, the names of its attachments);</item>
 /// <item><c>from:</c> (<c>von:</c>) <c>to:</c> (<c>an:</c>, also the Cc recipients) <c>subject:</c> (<c>betreff:</c>);</item>
+/// <item><c>filename:</c> (<c>datei:</c>): part of the name of an attachment, so <c>filename:pdf</c> finds them by their type;</item>
 /// <item><c>has:attachment</c> (<c>hat:anhang</c>), <c>is:unread|read|starred|answered|draft</c> (<c>ist:ungelesen|gelesen|markiert|beantwortet|entwurf</c>);</item>
 /// <item><c>in:inbox|sent|drafts|archive|trash|spam|anywhere</c> or the name or path of a folder (<c>in:Customers/Meier</c>);</item>
 /// <item><c>before:</c> <c>after:</c> (yyyy-mm-dd, also dd.mm.yyyy), <c>older_than:</c> <c>newer_than:</c> (<c>7d</c> days, <c>2w</c> weeks, <c>3m</c> months, <c>1y</c> years),
@@ -129,6 +130,7 @@ public sealed class MailQuery
                 string pattern = Pattern(term.Text);
                 return m => EF.Functions.ILike(m.Subject, pattern, "\\") || EF.Functions.ILike(m.FromName, pattern, "\\") || EF.Functions.ILike(m.FromAddress, pattern, "\\")
                             || EF.Functions.ILike(m.ToSummary, pattern, "\\") || EF.Functions.ILike(m.Preview, pattern, "\\")
+                            || (m.AttachmentNames != null && EF.Functions.ILike(m.AttachmentNames, pattern, "\\"))
                             || db.MailMessageContents.Any(c => c.MessageId == m.Id && c.SearchText != null && EF.Functions.ILike(c.SearchText, pattern, "\\"));
             }
 
@@ -148,6 +150,12 @@ public sealed class MailQuery
             {
                 string pattern = Pattern(term.Text);
                 return m => EF.Functions.ILike(m.Subject, pattern, "\\");
+            }
+
+            case SearchField.FileName:
+            {
+                string pattern = Pattern(term.Text);
+                return m => m.AttachmentNames != null && EF.Functions.ILike(m.AttachmentNames, pattern, "\\");
             }
 
             case SearchField.Attachment: return m => m.HasAttachments;
@@ -537,6 +545,7 @@ public sealed class MailQuery
                 case "from": return new TermNode(SearchField.From, value);
                 case "to": return new TermNode(SearchField.To, value);
                 case "subject": return new TermNode(SearchField.Subject, value);
+                case "filename": return new TermNode(SearchField.FileName, value);
                 case "has": return AttachmentWords.Contains(value) ? new TermNode(SearchField.Attachment, "attachment") : null;
                 case "is":
                     return value.ToLowerInvariant() switch
@@ -565,13 +574,13 @@ public sealed class MailQuery
     /// <summary>The operators (canonical names) by every name that is accepted for them.</summary>
     private static readonly Dictionary<string, string> Operators = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["from"] = "from", ["to"] = "to", ["subject"] = "subject", ["has"] = "has", ["is"] = "is", ["in"] = "in",
+        ["from"] = "from", ["to"] = "to", ["subject"] = "subject", ["filename"] = "filename", ["has"] = "has", ["is"] = "is", ["in"] = "in",
         ["before"] = "before", ["after"] = "after", ["older_than"] = "older_than", ["newer_than"] = "newer_than", ["larger"] = "larger", ["smaller"] = "smaller",
     };
 
     private static readonly Dictionary<string, string> GermanKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["von"] = "from", ["an"] = "to", ["betreff"] = "subject", ["hat"] = "has", ["ist"] = "is", ["ordner"] = "in",
+        ["von"] = "from", ["an"] = "to", ["betreff"] = "subject", ["datei"] = "filename", ["dateiname"] = "filename", ["anhang"] = "filename", ["hat"] = "has", ["ist"] = "is", ["ordner"] = "in",
         ["vor"] = "before", ["nach"] = "after",
         ["älter_als"] = "older_than", ["aelter_als"] = "older_than", ["neuer_als"] = "newer_than",
         ["größer"] = "larger", ["groesser"] = "larger", ["grösser"] = "larger", ["kleiner"] = "smaller",
@@ -649,6 +658,7 @@ public sealed class MailQuery
         SearchField.From => "from",
         SearchField.To => "to",
         SearchField.Subject => "subject",
+        SearchField.FileName => "filename",
         SearchField.Attachment => "has",
         SearchField.Unread or SearchField.Read or SearchField.Starred or SearchField.Answered or SearchField.Draft => "is",
         SearchField.Folder => "in",
@@ -662,7 +672,7 @@ public sealed class MailQuery
     };
 }
 
-internal enum SearchField { Word, From, To, Subject, Attachment, Unread, Read, Starred, Answered, Draft, Folder, Before, After, OlderThan, NewerThan, Larger, Smaller }
+internal enum SearchField { Word, From, To, Subject, FileName, Attachment, Unread, Read, Starred, Answered, Draft, Folder, Before, After, OlderThan, NewerThan, Larger, Smaller }
 
 internal abstract record SearchNode;
 

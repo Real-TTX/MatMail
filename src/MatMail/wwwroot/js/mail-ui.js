@@ -953,8 +953,10 @@
 
       var check = App.el("input", { type: "checkbox", "aria-label": T("select"), tabindex: "-1" });
       check.checked = S.selected.has(item.id);
-      check.addEventListener("click", function (e) { e.stopPropagation(); });
-      check.addEventListener("change", function () { toggleSelect(item.id, check.checked, row); });
+      check.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (e.shiftKey) { selectTo(index, check.checked); } else { toggleSelect(item.id, check.checked, row); S.anchor = item.id; }
+      });
       row.appendChild(App.el("label", { class: "mail-row__check" }, [check]));
 
       var box = currentBox();
@@ -994,7 +996,15 @@
       row.draggable = true;
       row.addEventListener("dragstart", function (e) { dragRow(e, item); });
       row.addEventListener("dragend", endRowDrag);
-      row.addEventListener("click", function () { S.cursor = index; markCursor(); openItem(item); });
+      // With Ctrl, Cmd or Shift a click selects, as in a folder of the computer.
+      row.addEventListener("mousedown", function (e) { if (e.shiftKey) { e.preventDefault(); } });   // no text is marked
+      row.addEventListener("click", function (e) {
+        S.cursor = index;
+        markCursor();
+        if (e.shiftKey) { selectTo(index, true); return; }
+        if (e.ctrlKey || e.metaKey) { check.checked = !check.checked; toggleSelect(item.id, check.checked, row); S.anchor = item.id; return; }
+        openItem(item);
+      });
       row.addEventListener("focusin", function () { if (S.cursor !== index) { S.cursor = index; markCursor(); } });
       els.list.appendChild(row);
     });
@@ -1038,6 +1048,22 @@
   function openItem(item) {
     if (item.isDraft && currentBox().canEdit) { App.compose.openDraft(item.id); return; }   // else it is only read
     navigate({ m: item.id });
+  }
+
+  /** From the row that was ticked last to this one. */
+  function selectTo(index, on) {
+    var from = -1;
+    S.items.forEach(function (item, i) { if (item.id === S.anchor) { from = i; } });
+    if (from < 0) { from = index; }
+    S.allMatching = false;
+    S.items.slice(Math.min(from, index), Math.max(from, index) + 1).forEach(function (item) { if (on) { S.selected.add(item.id); } else { S.selected.delete(item.id); } });
+    S.anchor = S.items[index].id;
+    Array.prototype.forEach.call(els.list.children, function (row, i) {
+      var isOn = S.selected.has(S.items[i].id);
+      row.classList.toggle("is-selected", isOn);
+      row.querySelector(".mail-row__check input").checked = isOn;
+    });
+    renderListToolbar();
   }
 
   function toggleSelect(id, on, row) {

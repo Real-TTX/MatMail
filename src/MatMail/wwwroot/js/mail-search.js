@@ -14,7 +14,7 @@
   var SYSTEM_WORDS = ["inbox", "sent", "drafts", "archive", "spam", "trash", "anywhere"];
   // What the server accepts besides the English operators.
   var KEYS = {
-    from: "from", von: "from", to: "to", an: "to", subject: "subject", betreff: "subject", has: "has", hat: "has", is: "is", ist: "is", "in": "in", ordner: "in",
+    from: "from", von: "from", to: "to", an: "to", subject: "subject", betreff: "subject", filename: "filename", datei: "filename", dateiname: "filename", anhang: "filename", has: "has", hat: "has", is: "is", ist: "is", "in": "in", ordner: "in",
     before: "before", vor: "before", after: "after", nach: "after", newer_than: "newer_than", neuer_als: "newer_than",
     larger: "larger", "größer": "larger", groesser: "larger", "grösser": "larger", smaller: "smaller", kleiner: "smaller"
   };
@@ -75,7 +75,7 @@
 
   function composeQuery(v) {
     var parts = [];
-    [operator("from", v.from), operator("to", v.to), operator("subject", v.subject)].forEach(function (part) { if (part) { parts.push(part); } });
+    [operator("from", v.from), operator("to", v.to), operator("subject", v.subject), operator("filename", v.filename)].forEach(function (part) { if (part) { parts.push(part); } });
 
     var words = (v.words || "").trim();
     var others = [];
@@ -151,7 +151,7 @@
   /** Puts a piece into its field when that is free and the piece fits; false leaves it with the words. */
   function absorb(values, key, raw) {
     switch (key) {
-      case "from": case "to": case "subject":
+      case "from": case "to": case "subject": case "filename":
         var value = simpleValue(raw);
         if (value === null || values[key]) { return false; }
         values[key] = value;
@@ -191,7 +191,7 @@
   }
 
   function parseQuery(text) {
-    var values = { from: "", to: "", subject: "", words: "", without: "", folder: "", within: "", after: "", before: "", larger: "", smaller: "", attachment: false, unread: false, starred: false };
+    var values = { from: "", to: "", subject: "", filename: "", words: "", without: "", folder: "", within: "", after: "", before: "", larger: "", smaller: "", attachment: false, unread: false, starred: false };
     var tokens = tokenize(text || "");
     // With OR or brackets between the pieces their order matters: everything stays one text then.
     var tangled = tokens.some(function (t) {
@@ -269,6 +269,7 @@
         textField("subject", T("subject"), true),
         textField("words", T("hasWords")),
         textField("without", T("notWords")),
+        textField("filename", T("attachmentName"), true),
         field(T("searchIn"), fields.folder),
         field(T("dateWithin"), fields.within),
         dateField("after", T("receivedAfter")),
@@ -315,7 +316,7 @@
 
   function read() {
     var v = {};
-    ["from", "to", "subject", "words", "without", "folder", "within", "after", "before", "larger", "smaller"].forEach(function (name) { v[name] = fields[name].value; });
+    ["from", "to", "subject", "filename", "words", "without", "folder", "within", "after", "before", "larger", "smaller"].forEach(function (name) { v[name] = fields[name].value; });
     ["attachment", "unread", "starred"].forEach(function (name) { v[name] = fields[name].checked; });
     return v;
   }
@@ -324,7 +325,7 @@
     if (v.within && !Array.prototype.some.call(fields.within.options, function (o) { return o.value === v.within; })) {
       fields.within.appendChild(App.el("option", { value: v.within, text: v.within }));
     }
-    ["from", "to", "subject", "words", "without", "folder", "within", "after", "before", "larger", "smaller"].forEach(function (name) { fields[name].value = v[name]; });
+    ["from", "to", "subject", "filename", "words", "without", "folder", "within", "after", "before", "larger", "smaller"].forEach(function (name) { fields[name].value = v[name]; });
     ["attachment", "unread", "starred"].forEach(function (name) { fields[name].checked = v[name]; });
   }
 

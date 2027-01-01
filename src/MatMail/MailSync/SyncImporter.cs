@@ -41,6 +41,9 @@ public sealed record RemoteMessage
     public byte[]? Stub { get; init; }
 
     public bool HasAttachments { get; init; }
+
+    /// <summary>Live access: the names of the attachments, one per line.</summary>
+    public string? AttachmentNames { get; init; }
 }
 
 public enum ImportStatus
@@ -496,9 +499,11 @@ public sealed class SyncImporter
         }
 
         bool hasAttachments = remote.HasAttachments;
+        string? attachmentNames = remote.AttachmentNames;
         await _db.MailMessages.Where(m => created.Contains(m.Id)).ExecuteUpdateAsync(s => s
             .SetProperty(m => m.SizeBytes, size)
-            .SetProperty(m => m.HasAttachments, hasAttachments), cancel);
+            .SetProperty(m => m.HasAttachments, hasAttachments)
+            .SetProperty(m => m.AttachmentNames, attachmentNames), cancel);
     }
 
     /// <summary>Mail that only the "Unassigned" mailbox took goes to the account's fallback mailbox instead, when one is set.</summary>

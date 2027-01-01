@@ -47,6 +47,9 @@ public class MailMessage : AuditedEntity, ITenantEntity
     public bool IsDeleted { get; set; }
     public bool HasAttachments { get; set; }
 
+    /// <summary>The file names of the attachments, one per line, for the search. Null with <see cref="HasAttachments"/>: not read yet (<see cref="Messaging.AttachmentNamesService"/>).</summary>
+    public string? AttachmentNames { get; set; }
+
     /// <summary>Additional IMAP keywords/labels.</summary>
     public string[] Keywords { get; set; } = Array.Empty<string>();
 

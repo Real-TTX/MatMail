@@ -69,7 +69,7 @@ signatures and branding.
   takes up, as a bar against its limit and by folder. An administrator can give a mailbox a **storage limit**; a
   full mailbox takes no new mail until something is deleted. The use is also shown
   in the mailbox list of the administration (sortable) and per folder on the page of the mailbox
-- **Search like in Gmail**: `from:anna has:attachment newer_than:7d`, several operators at once,
+- **Search like in Gmail**: `from:anna filename:pdf newer_than:7d`, several operators at once,
   `OR`, `-` to leave out, brackets and quoted phrases; the operators work in German too (`von:`,
   `hat:anhang`, `ist:ungelesen`). An **advanced search** dialog (the button beside the search field) builds the text for you. When a search
   (or a folder) has more hits than a page, **select all** offers to take *all* of them – and then

@@ -82,6 +82,7 @@ builder.Services.AddMailSync();
 builder.Services.AddImapServer();
 builder.Services.AddSmtpServer();
 builder.Services.AddHostedService<MaintenanceService>();
+builder.Services.AddHostedService<AttachmentNamesService>();
 builder.Services.AddHostedService<PushNotifier>();
 builder.Services.AddHostedService<BackupScheduler>();
 builder.Services.AddHostedService<DirectorySyncService>();

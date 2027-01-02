@@ -97,6 +97,8 @@ public sealed class TestHost : IAsyncDisposable
         services.AddLogging(b => b.SetMinimumLevel(LogLevel.Warning));
         services.AddLocalization();
         services.AddMatMailServices(config);
+        // Else it takes /data, unless a test with the whole program ran before and named another folder.
+        services.AddSingleton(_ => new MatMail.Messaging.AttachmentStaging(Path.Combine(Path.GetTempPath(), "matmail-tests", databaseName)));
         services.AddDataProtection().UseEphemeralDataProtectionProvider();
         configureServices?.Invoke(services);
         ServiceProvider provider = services.BuildServiceProvider(validateScopes: true);
